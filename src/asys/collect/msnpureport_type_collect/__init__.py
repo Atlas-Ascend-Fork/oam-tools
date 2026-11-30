@@ -258,6 +258,29 @@ def _archive_type_output(type_dir_path, output_root_path, dirs):
     return archive_result
 
 
+def _has_module_status_lines(command_output):
+    """Tell whether an msnpureport command output carries module ERROR/WARNING logs.
+
+    msnpureport exits 0 even when a single module timed out or failed to
+    export; with --print 1 its whole process log lands on stdout, so a line
+    tagged ERROR or WARNING (log levels are upper-case) is the only in-band
+    trace of the missing data.
+
+    The matched lines are kept at debug level (capped per line): --print 1
+    reroutes msnpureport diagnostics from the host log files (which
+    collect_messages gathers) to stdout, so without this copy neither the
+    collect result nor the host log says WHICH module timed out or failed.
+    """
+    if not command_output:
+        return False
+    found = False
+    for line in command_output.splitlines():
+        if "ERROR" in line or "WARNING" in line:
+            found = True
+            log_debug("msnpureport module status: %s" % line.strip()[:1024])
+    return found
+
+
 def collect_msnpureport_type_info(output_root_path):
     """Collect typed msnpureport data and parse UB binary files in place."""
     if ParamDict().get_env_type() != "EP":
@@ -278,21 +301,34 @@ def collect_msnpureport_type_info(output_root_path):
 
     failed_list = []
     failed_details = []
+    # 命令成功但过程日志含 ERROR/WARNING（--print 1 已带进 stdout，如单模块
+    # 超时/导出失败但整体退出码为 0）的命令：循环后汇总为一条 WARNING。
+    # 只统计命令与归档都成功的（"executed successfully" 语境成立）：归档失败
+    # 的 type 已进 failed_list 走 ERROR 路径，同一故障不双报矛盾日志。
+    warned_list = []
     for type_id in type_ids:
         type_dir_path = os.path.join(export_root_path, "type_%s" % type_id)
         if not f.create_dir(type_dir_path):
             failed_list.append(type_id)
             continue
-        export_cmd = "cd {};{}{}".format(
+        export_cmd = "cd {};{}{} --print 1".format(
             shlex.quote(type_dir_path), CMD_PREFIX, type_id
         )
         cmd_res = run_cmd_output(export_cmd, timeout=MSNPUREPORT_TYPE_TIMEOUTS[type_id])
+        # debug 副本在归档判定之前留取：--print 1 已把状态行从 Host 侧日志
+        # 文件（collect_messages 采集）改道到 stdout，命令成功而期望目录缺失
+        # （单模块超时最常见的形态）时不留副本，现场将零处可查该模块。
+        has_status = _has_module_status_lines(cmd_res[1])
         if not cmd_res[0] or not _archive_type_output(
             type_dir_path, output_root_path, MSNPUREPORT_TYPE_TABLE[type_id]["dirs"]
         ):
             failed_list.append(type_id)
             failed_details.append((type_id, cmd_res[1] if not cmd_res[0] else ""))
             continue
+        # 只统计命令与归档都成功的（"executed successfully" 语境成立）：归档
+        # 失败的 type 已进 failed_list 走 ERROR 路径，同一故障不双报矛盾日志。
+        if has_status:
+            warned_list.append(type_id)
 
     if failed_list:
         failed_args = "/".join("-t %s" % type_id for type_id in sorted(failed_list))
@@ -302,6 +338,13 @@ def collect_msnpureport_type_info(output_root_path):
         )
         for type_id, detail in failed_details:
             log_debug("msnpureport report -t %s stderr: %s" % (type_id, detail.strip()))
+    if warned_list:
+        warned_args = "/".join("-t %s" % type_id for type_id in sorted(warned_list))
+        log_warning(
+            "msnpureport report %s executed successfully but module logs reported "
+            "errors or warnings, the corresponding data may be missing from the "
+            "collect result." % warned_args
+        )
 
     parse_ub_in_place(os.path.join(output_root_path, "dfx", "ub_info"))
     f.delete_dirs([export_root_path])

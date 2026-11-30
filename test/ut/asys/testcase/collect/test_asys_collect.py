@@ -104,6 +104,48 @@ class TestAsysCollect(AssertTest):
         # #399 拍板规格：全量导出命令必须携带 60s 预算
         self.assertTrue(timeouts[-1] == MSNPUREPORT_TYPE_TIMEOUTS["-f"])
 
+    def test_device_file_export_print_arg_warns_once(self, mocker, caplog):
+        # -f 全量导出带 --print 1；命令成功但过程日志含 ERROR/WARNING（多条）
+        # 时汇总为一条 WARNING。
+        commands = []
+
+        def fake_run_cmd_output(command, timeout=None, **_kwargs):  # noqa: ARG001
+            commands.append(command)
+            return (
+                True,
+                "msnpureport execute start\n"
+                "[MSNPUREPORT][ERROR] export slog failed, device os 0.\n"
+                "[MSNPUREPORT][WARNING] collect event_sched module timed out\n"
+                "msnpureport execute finish\n",
+            )
+
+        mocker.patch("common.FileOperate.create_dir", return_value=True)
+        mocker.patch("common.FileOperate.remove_dir")
+        mocker.patch(
+            "collect.asys_collect.run_cmd_output", side_effect=fake_run_cmd_output
+        )
+        mocker.patch("common.FileOperate.list_dir", return_value=["20261130000000"])
+
+        asys_collect = AsysCollect()
+        self.assertTrue(asys_collect._device_file_export())
+        self.assertTrue(any("--print 1" in command for command in commands))
+        self.assertTrue(caplog.text.count("executed successfully but module logs") == 1)
+        self.assertTrue("msnpureport report -f executed successfully" in caplog.text)
+
+    def test_device_file_export_no_status_lines_stays_silent(self, mocker, caplog):
+        # 正常输出（无 ERROR/WARNING 行）不产生误告警。
+        mocker.patch(
+            "collect.asys_collect.run_cmd_output",
+            return_value=(True, "msnpureport execute start\nfinish\n"),
+        )
+        mocker.patch("common.FileOperate.create_dir", return_value=True)
+        mocker.patch("common.FileOperate.remove_dir")
+        mocker.patch("common.FileOperate.list_dir", return_value=["20261130000000"])
+
+        asys_collect = AsysCollect()
+        self.assertTrue(asys_collect._device_file_export())
+        self.assertTrue("module logs" not in caplog.text)
+
     def test_clean_work_removes_typed_export_dir(self, mocker):
         typed_export_path = os.path.join(
             ParamDict().asys_output_timestamp_dir, "export_type_tmp"
