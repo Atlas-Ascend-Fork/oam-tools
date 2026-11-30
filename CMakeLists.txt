@@ -172,7 +172,7 @@ if(EXISTS "${BUNDLE_PKG}/aml")
     # 形态 so / kernel so / 算子输入数据(mx.bin)都放这里（算子 .o 已链接进
     # kernel so，不打包）。
     # 新增形态时在此追加子目录名（与 oam-tools-diag 的 STL_PLATFORM_DIRS 对应）。
-    set(_aml_stl_form_subdirs "ascend950_aicore_stl" "ascend960dt_aicore_stl")
+    set(_aml_stl_form_subdirs "ascend950_aicore_stl" "ascend960dt_aicore_stl" "ascend350_aicore_stl")
     # 已稳定发布的形态：产物不齐（形态目录 / 形态 so / kernel so 缺失）视为打包异常，
     # configure 期拦截。新形态在随 diag 出包前先只留在 _aml_stl_form_subdirs
     # （缺失时跳过并打 STATUS），发布稳定后挪入此列表转为强制校验。
@@ -280,7 +280,7 @@ if(EXISTS "${BUNDLE_PKG}/aml")
             COMPONENT oam-tools
         )
     endif()
-    # AICore STL(Ascend950/960DT)算子输入数据:与形态 so 同目录，入口 so 按
+    # AICore STL(_aml_stl_form_subdirs 所列形态)算子输入数据:与形态 so 同目录，入口 so 按
     # <自身目录>/<formSubDir>/mx.bin 读取。与 bin/ 下的 matmul_input_*.bin 同源。
     # （各形态的 mxfp4/mxfp8 算子读同一份 mx.bin，逐形态各放一份；
     #   形态产物缺失被跳过时[TEMP-STL-COMPAT]一并跳过，不留无 so 的孤儿数据文件）

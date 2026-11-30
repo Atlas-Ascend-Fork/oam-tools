@@ -66,6 +66,11 @@
         <file value="libaml_stl_kernel_ascend960dt.so" file_type="shared"  optional="true"/>
         <file value="mx.bin" optional="true"/>
     </file_info>
+    <file_info value="aicore_stl_ascend350" copy_type="delivery" src_path="" dst_path="tools/aml/lib64/aicore_stl/ascend350_aicore_stl" install_path="tools/aml/lib64/aicore_stl/ascend350_aicore_stl" install_mod="440">
+        <file value="libaml_stl_ascend350.so" file_type="shared"  optional="true"/>
+        <file value="libaml_stl_kernel_ascend350.so" file_type="shared"  optional="true"/>
+        <file value="mx.bin" optional="true"/>
+    </file_info>
     <file_info value="profiler_lib" copy_type="delivery" src_path="" dst_path="tools/profiler/lib64" install_path="tools/profiler/lib64" install_mod="440">
         <file value="libascend_profinj.so" file_type="shared" optional="true"/>
     </file_info>
