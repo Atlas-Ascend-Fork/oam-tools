@@ -23,7 +23,7 @@ import threading
 from common.const import GET_DEVICES_INFO_TIMEOUT, STACKTRACE
 from common import timeout_decorator
 from params import ParamDict
-from common import log_error, log_info
+from common import log_error, log_info, log_warning
 from common import run_cmd_output
 from common import FileOperate as f
 from drv.env_type import LoadSoType
@@ -41,6 +41,7 @@ from collect.ops import collect_ops
 from collect.trace import collect_trace
 from collect.data_dump import collect_data_dump
 from collect.msnpureport_type_collect import (
+    _has_module_status_lines,
     collect_msnpureport_type_info,
     MSNPUREPORT_TYPE_TIMEOUTS,
 )
@@ -76,7 +77,12 @@ class AsysCollect:
         def run_msnpureport(export_dir_path):
             f.create_dir(export_dir_path)
             export_dir_cmd = "cd " + shlex.quote(export_dir_path)
-            export_cmd = "{0};{1}".format(export_dir_cmd, "msnpureport report -f")
+            # --print 1: msnpureport 过程日志（含单模块超时/失败的 ERROR/
+            # WARNING 行）默认直写终端不进管道，加该参数输出到 stdout，asys
+            # 才能感知命令成功但模块数据缺失的情况。
+            export_cmd = "{0};{1} --print 1".format(
+                export_dir_cmd, "msnpureport report -f"
+            )
             # #399 拍板规格：msnpureport 全量导出(-f)超时 60s，挂死时按
             # 既有失败路径降级（清理临时目录、返回失败）
             cmd_res = run_cmd_output(
@@ -90,6 +96,12 @@ class AsysCollect:
                 # the same fault does not produce two error lines.
                 f.remove_dir(export_dir_path)
                 return False
+            if _has_module_status_lines(cmd_res[1]):
+                log_warning(
+                    "msnpureport report -f executed successfully but module logs "
+                    "reported errors or warnings, the corresponding data may be "
+                    "missing from the collect result."
+                )
             return True
 
         export_dir_path = os.path.join(self.output_root_path, "export_tmp")

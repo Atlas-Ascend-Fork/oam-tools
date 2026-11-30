@@ -79,6 +79,267 @@ class TestMsnpureportTypeCollect:
         assert not os.path.exists(os.path.join(self.output, "export_type_tmp"))
         assert "No device supports msnpureport typed export, skip." not in caplog.text
 
+    def test_commands_carry_print_arg_and_warn_once(self, mocker, caplog):
+        # --print 1 把过程日志带进 stdout；命令成功但过程日志含 ERROR/
+        # WARNING（单模块超时/失败而整体退出码为 0）时，所有命中命令合并成
+        # 一条 WARNING（execute failed ERROR 的同款汇总风格）。
+        commands = []
+
+        def fake_run_cmd_output(command, timeout=None, **_kwargs):  # noqa: ARG001  # timeout kwarg since #399
+            commands.append(command)
+            type_id = int(command.rsplit("-t ", 1)[1].split()[0])
+            type_dir = os.path.join(self.output, "export_type_tmp", f"type_{type_id}")
+            output_dir = os.path.join(type_dir, "20261107110000")
+            dir_name = {
+                5: "system_info",
+                6: "ub_info",
+                7: "ao_info",
+                8: "ao_info",
+                9: "ao_info",
+                10: "ccu_info",
+                11: "network_info",
+            }[type_id]
+            module_dir = os.path.join(output_dir, dir_name)
+            os.makedirs(module_dir, exist_ok=True)
+            with open(
+                os.path.join(module_dir, "data.log"), "w", encoding="utf-8"
+            ) as fw:
+                fw.write(f"type {type_id}")
+            if type_id in (5, 8):
+                # -t 5 命中 3 行、-t 8 命中 1 行：条数不影响汇总口径
+                return (
+                    True,
+                    "[MSNPUREPORT][ERROR] export tee failed, device os 0\n"
+                    "[MSNPUREPORT][WARNING] collect module timed out\n"
+                    "[MSNPUREPORT][ERROR] export proc failed, device os 0\n"
+                    if type_id == 5
+                    else "[MSNPUREPORT][WARNING] collect ao module timed out\n",
+                )
+            return True, "finish"
+
+        mocker.patch(
+            "collect.msnpureport_type_collect.run_cmd_output",
+            side_effect=fake_run_cmd_output,
+        )
+        mocker.patch("common.DeviceInfo.get_chip_info", return_value="Ascend950")
+        mocker.patch("common.DeviceInfo.get_device_count", return_value=1)
+        mocker.patch(
+            "collect.msnpureport_type_collect.parse_ub_in_place", return_value=True
+        )
+
+        assert collect_msnpureport_type_info(self.output) is True
+        assert all("--print 1" in command for command in commands)
+        assert caplog.text.count("executed successfully but module logs") == 1
+        assert "report -t 5/-t 8 executed successfully" in caplog.text
+        # 状态行不是命令失败：不触发 driver 版本误报
+        assert "execute failed, which may be caused by a low driver package" not in (
+            caplog.text
+        )
+
+    def test_archive_failure_not_double_reported(self, mocker, caplog):
+        # fujun19 意见：命令退出 0 但期望目录缺失（单模块超时把目录带走）时，
+        # 同一 -t 不能同时进 failed_list 和 warned_list——否则一条日志说
+        # "execute failed"（还带 driver 版本误导），另一条说 "executed
+        # successfully"，互相矛盾。状态行统计必须在归档成功之后。
+        commands = []
+
+        def fake_run_cmd_output(command, timeout=None, **_kwargs):  # noqa: ARG001  # timeout kwarg since #399
+            commands.append(command)
+            type_id = int(command.rsplit("-t ", 1)[1].split()[0])
+            type_dir = os.path.join(self.output, "export_type_tmp", f"type_{type_id}")
+            output_dir = os.path.join(type_dir, "20261107110000")
+            os.makedirs(output_dir, exist_ok=True)
+            if type_id == 5:
+                # 命令成功 + 状态行，但期望目录缺失（归档失败）
+                return (
+                    True,
+                    "[MSNPUREPORT][WARNING] collect system_info module timed out\n",
+                )
+            dir_name = {
+                6: "ub_info",
+                7: "ao_info",
+                8: "ao_info",
+                9: "ao_info",
+                10: "ccu_info",
+                11: "network_info",
+            }[type_id]
+            module_dir = os.path.join(output_dir, dir_name)
+            os.makedirs(module_dir, exist_ok=True)
+            with open(
+                os.path.join(module_dir, "data.log"), "w", encoding="utf-8"
+            ) as fw:
+                fw.write(f"type {type_id}")
+            return True, "finish"
+
+        mocker.patch(
+            "collect.msnpureport_type_collect.run_cmd_output",
+            side_effect=fake_run_cmd_output,
+        )
+        mocker.patch("common.DeviceInfo.get_chip_info", return_value="Ascend950")
+        mocker.patch("common.DeviceInfo.get_device_count", return_value=1)
+        mocker.patch(
+            "collect.msnpureport_type_collect.parse_ub_in_place", return_value=True
+        )
+
+        assert collect_msnpureport_type_info(self.output) is True
+        # -t 5 归档失败：只报 execute failed，不叠加"成功但有告警"的矛盾日志
+        assert "execute failed, which may be caused by a low driver package" in (
+            caplog.text
+        )
+        assert "executed successfully but module logs" not in caplog.text
+
+    def test_module_status_lines_logged_at_debug(self, mocker, caplog):
+        # fujun19 意见：--print 1 把 msnpureport 维测日志从 Host 侧日志文件
+        # （collect_messages 采集的 /var/log/messages 等）改道到 stdout，命中
+        # 行若直接折成布尔丢弃，哪个模块超时/失败在现场将无处可查——按
+        # debug 级留副本（单行截断 1024 字节）。
+        import logging
+
+        caplog.set_level(logging.DEBUG)
+
+        def fake_run_cmd_output(command, timeout=None, **_kwargs):  # noqa: ARG001  # timeout kwarg since #399
+            type_id = int(command.rsplit("-t ", 1)[1].split()[0])
+            type_dir = os.path.join(self.output, "export_type_tmp", f"type_{type_id}")
+            output_dir = os.path.join(type_dir, "20261107110000")
+            dir_name = {
+                5: "system_info",
+                6: "ub_info",
+                7: "ao_info",
+                8: "ao_info",
+                9: "ao_info",
+                10: "ccu_info",
+                11: "network_info",
+            }[type_id]
+            module_dir = os.path.join(output_dir, dir_name)
+            os.makedirs(module_dir, exist_ok=True)
+            with open(
+                os.path.join(module_dir, "data.log"), "w", encoding="utf-8"
+            ) as fw:
+                fw.write(f"type {type_id}")
+            if type_id == 8:
+                return (
+                    True,
+                    "[MSNPUREPORT][WARNING] collect ao_cnt module timed out\n",
+                )
+            return True, "finish"
+
+        mocker.patch(
+            "collect.msnpureport_type_collect.run_cmd_output",
+            side_effect=fake_run_cmd_output,
+        )
+        mocker.patch("common.DeviceInfo.get_chip_info", return_value="Ascend950")
+        mocker.patch("common.DeviceInfo.get_device_count", return_value=1)
+        mocker.patch(
+            "collect.msnpureport_type_collect.parse_ub_in_place", return_value=True
+        )
+
+        assert collect_msnpureport_type_info(self.output) is True
+        debug_lines = [
+            r.getMessage()
+            for r in caplog.records
+            if r.levelno == logging.DEBUG and "module status" in r.getMessage()
+        ]
+        assert len(debug_lines) == 1
+        assert "collect ao_cnt module timed out" in debug_lines[0]
+
+    def test_archive_failure_keeps_status_debug_copy(self, mocker, caplog):
+        # fujun19 意见：命令退出 0 但期望目录缺失（单模块超时最常见形态）时，
+        # 状态行既不进 warned_list（归档失败走 ERROR 路径），也进不了 Host
+        # 日志文件（--print 1 已改道到 stdout）——debug 副本必须在归档判定
+        # 之前留取，否则该模块在现场零处可查。
+        import logging
+
+        caplog.set_level(logging.DEBUG)
+
+        def fake_run_cmd_output(command, timeout=None, **_kwargs):  # noqa: ARG001  # timeout kwarg since #399
+            type_id = int(command.rsplit("-t ", 1)[1].split()[0])
+            type_dir = os.path.join(self.output, "export_type_tmp", f"type_{type_id}")
+            output_dir = os.path.join(type_dir, "20261107110000")
+            os.makedirs(output_dir, exist_ok=True)
+            if type_id == 5:
+                # 命令成功 + 状态行，但 system_info 目录缺失
+                return (
+                    True,
+                    "[MSNPUREPORT][WARNING] collect system_info module timed out\n",
+                )
+            dir_name = {
+                6: "ub_info",
+                7: "ao_info",
+                8: "ao_info",
+                9: "ao_info",
+                10: "ccu_info",
+                11: "network_info",
+            }[type_id]
+            module_dir = os.path.join(output_dir, dir_name)
+            os.makedirs(module_dir, exist_ok=True)
+            with open(
+                os.path.join(module_dir, "data.log"), "w", encoding="utf-8"
+            ) as fw:
+                fw.write(f"type {type_id}")
+            return True, "finish"
+
+        mocker.patch(
+            "collect.msnpureport_type_collect.run_cmd_output",
+            side_effect=fake_run_cmd_output,
+        )
+        mocker.patch("common.DeviceInfo.get_chip_info", return_value="Ascend950")
+        mocker.patch("common.DeviceInfo.get_device_count", return_value=1)
+        mocker.patch(
+            "collect.msnpureport_type_collect.parse_ub_in_place", return_value=True
+        )
+
+        assert collect_msnpureport_type_info(self.output) is True
+        # 归档失败：只报 execute failed，不叠加"成功"矛盾日志（回归上一轮语义）
+        assert "execute failed, which may be caused by a low driver package" in (
+            caplog.text
+        )
+        assert "executed successfully but module logs" not in caplog.text
+        # 但状态行的 debug 副本必须存在
+        debug_lines = [
+            r.getMessage()
+            for r in caplog.records
+            if r.levelno == logging.DEBUG and "module status" in r.getMessage()
+        ]
+        assert len(debug_lines) == 1
+        assert "collect system_info module timed out" in debug_lines[0]
+
+    def test_module_logs_absent_no_warning(self, mocker, caplog):
+        # 正常输出（无 ERROR/WARNING 行）不产生误告警。
+
+        def fake_run_cmd_output(command, timeout=None, **_kwargs):  # noqa: ARG001  # timeout kwarg since #399
+            type_id = int(command.rsplit("-t ", 1)[1].split()[0])
+            type_dir = os.path.join(self.output, "export_type_tmp", f"type_{type_id}")
+            output_dir = os.path.join(type_dir, "20261107110000")
+            dir_name = {
+                5: "system_info",
+                6: "ub_info",
+                7: "ao_info",
+                8: "ao_info",
+                9: "ao_info",
+                10: "ccu_info",
+                11: "network_info",
+            }[type_id]
+            module_dir = os.path.join(output_dir, dir_name)
+            os.makedirs(module_dir, exist_ok=True)
+            with open(
+                os.path.join(module_dir, "data.log"), "w", encoding="utf-8"
+            ) as fw:
+                fw.write(f"type {type_id}")
+            return True, "msnpureport execute start\nfinish\n"
+
+        mocker.patch(
+            "collect.msnpureport_type_collect.run_cmd_output",
+            side_effect=fake_run_cmd_output,
+        )
+        mocker.patch("common.DeviceInfo.get_chip_info", return_value="Ascend950")
+        mocker.patch("common.DeviceInfo.get_device_count", return_value=1)
+        mocker.patch(
+            "collect.msnpureport_type_collect.parse_ub_in_place", return_value=True
+        )
+
+        assert collect_msnpureport_type_info(self.output) is True
+        assert "module logs" not in caplog.text
+
     def test_950_runs_all_commands_and_merges_ao_dirs(self, mocker):
         commands = []
 

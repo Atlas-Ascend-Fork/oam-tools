@@ -98,5 +98,7 @@ class TestMsnpureportTypeTimeout(AssertTest):
         self.assertTrue(len(seen) == 7)
         for command, budget in seen.items():
             self.assertTrue(command.count("msnpureport report -t") == 1)
-            expected = MSNPUREPORT_TYPE_TIMEOUTS[int(command.rsplit(" -t ", 1)[-1])]
+            expected = MSNPUREPORT_TYPE_TIMEOUTS[
+                int(command.rsplit(" -t ", 1)[-1].split()[0])
+            ]
             self.assertTrue(budget == expected)
