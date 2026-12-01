@@ -223,7 +223,7 @@ enum MsprofCommandHandleType {
     PROF_COMMANDHANDLE_TYPE_MAX
 };
 
-enum MsprofGeTaskType { 
+enum MsprofGeTaskType {
     MSPROF_GE_TASK_TYPE_AI_CORE = 0,
     MSPROF_GE_TASK_TYPE_AI_CPU,
     MSPROF_GE_TASK_TYPE_AIV,
@@ -507,7 +507,7 @@ MSVP_PROF_API int32_t MsprofRegisterCallback(uint32_t moduleId, ProfCommandHandl
  * @ingroup libprofapi
  * @name  MsprofReportApi
  * @brief report api timestamp
- * @param[in] nonPersistantFlag  0 isn't aging, !0 is aging
+ * @param[in] nonPersistantFlag  0: persistent, !0: non-persistent (not saved to disk)
  * @param[in] api                api of timestamp data
  * @return 0:SUCCESS, !0:FAILED
  */
@@ -517,7 +517,7 @@ MSVP_PROF_API int32_t MsprofReportApi(uint32_t nonPersistantFlag, const struct M
  * @ingroup libprofapi
  * @name  MsprofReportEvent
  * @brief report event timestamp
- * @param[in] nonPersistantFlag  0 isn't aging, !0 is aging
+ * @param[in] nonPersistantFlag  0: persistent, !0: non-persistent (not saved to disk)
  * @param[in] event              event of timestamp data
  * @return 0:SUCCESS, !0:FAILED
  */
@@ -527,7 +527,7 @@ MSVP_PROF_API int32_t MsprofReportEvent(uint32_t nonPersistantFlag, const struct
  * @ingroup libprofapi
  * @name  MsprofReportCompactInfo
  * @brief report profiling compact information
- * @param[in] nonPersistantFlag  0 isn't aging, !0 is aging
+ * @param[in] nonPersistantFlag  0: persistent, !0: non-persistent (not saved to disk)
  * @param[in] data               profiling data of compact information
  * @param[in] length             length of profiling data
  * @return 0:SUCCESS, !0:FAILED
@@ -538,7 +538,7 @@ MSVP_PROF_API int32_t MsprofReportCompactInfo(uint32_t nonPersistantFlag, const 
  * @ingroup libprofapi
  * @name  MsprofReportAdditionalInfo
  * @brief report profiling additional information
- * @param[in] nonPersistantFlag  0 isn't aging, !0 is aging
+ * @param[in] nonPersistantFlag  0: persistent, !0: non-persistent (not saved to disk)
  * @param[in] data               profiling data of additional information
  * @param[in] length             length of profiling data
  * @return 0:SUCCESS, !0:FAILED
@@ -547,9 +547,9 @@ MSVP_PROF_API int32_t MsprofReportAdditionalInfo(uint32_t nonPersistantFlag, con
 
 /**
  * @ingroup libprofapi
- * @name  MsprofReportAdditionalInfo
+ * @name  MsprofReportBatchAdditionalInfo
  * @brief report profiling additional information
- * @param[in] nonPersistantFlag  0 isn't aging, !0 is aging
+ * @param[in] nonPersistantFlag  0: persistent, !0: non-persistent (not saved to disk)
  * @param[in] data               profiling data of additional information
  * @param[in] length             length of profiling data
  * @return 0:SUCCESS, !0:FAILED
@@ -558,7 +558,7 @@ MSVP_PROF_API int32_t MsprofReportBatchAdditionalInfo(uint32_t nonPersistantFlag
 
 /**
  * @ingroup libascend_devprof
- * @name  AdprofGetBatchReportMaxSize
+ * @name  MsprofGetBatchReportMaxSize
  * @brief get max batch report size
  * @param[in] type  type of batch report
  * @return >0:SUCCESS, <=0:FAILED

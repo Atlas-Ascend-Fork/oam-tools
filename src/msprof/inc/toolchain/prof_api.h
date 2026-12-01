@@ -138,18 +138,18 @@ MSVP_PROF_API int32_t MsprofNotifySetDevice(uint32_t chipId, uint32_t deviceId, 
  * @brief profiling start
  * @param dataType: MsprofCtrlCallbackType
  * @param data: MsprofConfig
- * @param dataLen: length of MsprofConfig
+ * @param length: length of MsprofConfig
  * @return 0:SUCCESS, !0:FAILED
  */
 int32_t MsprofStart(uint32_t dataType, const void *data, uint32_t length);
- 
+
 /**
  * @ingroup libprofapi
  * @name MsprofStop
  * @brief profiling stop
  * @param dataType: MsprofCtrlCallbackType
  * @param data: MsprofConfig
- * @param dataLen: length of MsprofConfig
+ * @param length: length of MsprofConfig
  * @return 0:SUCCESS, !0:FAILED
  */
 int32_t MsprofStop(uint32_t dataType, const void *data, uint32_t length);
