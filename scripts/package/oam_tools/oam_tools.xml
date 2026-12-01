@@ -98,6 +98,7 @@
         <path value="tools/aml/lib64/aicore_stl"/>
         <path value="tools/aml/lib64/aicore_stl/ascend950_aicore_stl"/>
         <path value="tools/aml/lib64/aicore_stl/ascend960dt_aicore_stl"/>
+        <path value="tools/aml/lib64/aicore_stl/ascend350_aicore_stl"/>
         <path value="tools/msaicerr"/>
         <path value="tools/hccl_test"/>
         <path value="tools/operator_cmp"/>
