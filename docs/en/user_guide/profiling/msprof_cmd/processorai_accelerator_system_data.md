@@ -23,6 +23,7 @@ msprof [options] <app>
 
 - For details about the app parameters, see [app Parameters](general_collect_commands.md#app-parameters). For details about the options parameters, see [Parameters](#parameters).
 - In the Ascend EP scenario, when you use the msprof CLI to collect inference profiling data of the entire network, if you configure the `--llc-profiling`, `--sys-cpu-profiling`, `--sys-profiling`, and `--sys-pid-profiling` collection items to collect the corresponding data, after the collection is complete, no data is generated for any collection item except `--sys-cpu-profiling`, which generates only TS CPU data. However, when no user program is passed in, data is generated for all the preceding collection items.
+- System-level collection (such as `--sys-lp`) does not support being started by multiple processes at the same time on the same Device. To start a new system-level collection task on the same Device, wait until the existing collection task is complete.
 <!-- end id1 -->
 
 <!-- npu="950,A3" id2 -->
