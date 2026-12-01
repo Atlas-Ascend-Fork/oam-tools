@@ -51,9 +51,8 @@ oam-tools/
 │   └── third_party/            # 依赖的第三方库头文件
 ├── test/                       # UT/ST 测试用例
 ├── docs/                       # 项目文档（中/英文）
-│   ├── zh/                     # 中文文档（asys/msaicerr/profiling/hccl_test 用户指南）
-│   ├── en/                     # 英文文档
-│   └── figures/                # 图片资源
+│   ├── zh/                     # 中文文档（安装指南 + 用户指南 + 设计文档，图片在 zh/design/profiling/figures/）
+│   └── en/                     # 英文文档
 ├── init_env.sh                 # 开发环境一键安装脚本
 ├── build.sh                    # 项目编译脚本
 ├── CMakeLists.txt              # CMake 主配置文件

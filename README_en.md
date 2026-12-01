@@ -53,9 +53,8 @@ oam-tools/
 │   └── third_party/            # Third-party library headers
 ├── test/                       # UT/ST test cases
 ├── docs/                       # Project documentation (Chinese/English)
-│   ├── zh/                     # Chinese documentation (asys/msaicerr/profiling/hccl_test user guides)
-│   ├── en/                     # English documentation
-│   └── figures/                # Image assets
+│   ├── zh/                     # Chinese documentation (installation guides + user guides + design docs; images under zh/design/profiling/figures/)
+│   └── en/                     # English documentation
 ├── init_env.sh                 # Development environment one-click setup script
 ├── build.sh                    # Project build script
 ├── CMakeLists.txt              # CMake main configuration file
