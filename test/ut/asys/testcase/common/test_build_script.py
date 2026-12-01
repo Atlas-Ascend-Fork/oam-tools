@@ -20,8 +20,90 @@
 
 # pylint: disable=protected-access,redefined-outer-name,attribute-defined-outside-init,unused-argument,broad-exception-caught,unused-import,unused-variable,redefined-builtin,reimported,no-member,function-redefined,possibly-used-before-assignment,no-self-argument,too-many-function-args,unexpected-keyword-arg,no-value-for-parameter  # pytest fixture/mock/cleanup patterns
 
+import os
 import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
 from pathlib import Path
+
+import pytest
+
+
+GETOPT_STUB = textwrap.dedent(
+    """\
+    #!__PYTHON__
+    import sys
+
+    argv = sys.argv[1:]
+    idx = argv.index("--")
+    short_spec = ""
+    long_spec = []
+    i = 0
+    while i < idx:
+        if argv[i] == "-o":
+            short_spec = argv[i + 1]
+            i += 2
+        elif argv[i] == "-l":
+            long_spec = [x for x in argv[i + 1].split(",") if x]
+            i += 2
+        else:
+            i += 1
+    short_val = set()
+    for ch_i, ch in enumerate(short_spec):
+        if ch != ":" and ch_i + 1 < len(short_spec) and short_spec[ch_i + 1] == ":":
+            short_val.add(ch)
+    long_val = {x[:-1] for x in long_spec if x.endswith(":")}
+
+    def q(s):
+        return "'" + s.replace("'", "'\\\\''") + "'"
+
+    out = []
+    user = argv[idx + 1 :]
+    j = 0
+    while j < len(user):
+        a = user[j]
+        if a == "--":
+            out.append("--")
+            out.extend(q(x) for x in user[j + 1 :])
+            break
+        if a.startswith("--"):
+            name, eq, val = a[2:].partition("=")
+            if name in long_val:
+                if eq:
+                    out.extend([f"--{name}", q(val)])
+                elif j + 1 < len(user):
+                    out.extend([f"--{name}", q(user[j + 1])])
+                    j += 1
+                else:
+                    sys.exit(1)
+            elif eq:
+                sys.exit(1)
+            else:
+                out.append(f"--{name}")
+        elif a.startswith("-") and len(a) > 1:
+            ch = a[1]
+            if ch in short_val:
+                if len(a) > 2:
+                    out.extend([f"-{ch}", q(a[2:])])
+                elif j + 1 < len(user):
+                    out.extend([f"-{ch}", q(user[j + 1])])
+                    j += 1
+                else:
+                    sys.exit(1)
+            else:
+                out.append(a)
+        else:
+            out.append(q(a))
+        j += 1
+    if "--" not in out:
+        out.append("--")
+    print(" ".join(out))
+    """
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -142,3 +224,107 @@ def test_profiling_target_builds_expected_cmake_targets():
     build_content = get_build_script_content()
     assert "-DOAM_BUILD_TARGET=${EFFECTIVE_BUILD_TARGET}" in build_content
     assert 'cmake --build "${BUILD_PATH}" --target ${BUILD_TARGETS}' in build_content
+
+
+def test_build_type_and_path_option_validation_structure():
+    build_content = get_build_script_content()
+    assert "validate_positive_int()" in build_content
+    assert "resolve_option_path()" in build_content
+    assert (
+        'ASCEND_HOME_PATH="$(resolve_option_path "$1" "$2" "false" "false")" || exit 1'
+        in build_content
+    )
+    assert (
+        'CANN_3RD_LIB_PATH="$(resolve_option_path "$1" "$2" "true" "true")" || exit 1'
+        in build_content
+    )
+    build_type_branch = re.search(
+        r"--build-type\)\n(?P<body>.*?)\n        ;;", build_content, re.S
+    )
+    assert build_type_branch is not None
+    assert "&& exit 1" not in build_type_branch.group("body")
+    assert "usage >&2" in build_type_branch.group("body")
+
+
+@pytest.mark.parametrize(
+    "args,expected_msg",
+    [
+        (["-j", "0"], "expected integer in 1..2147483647"),
+        (["-j", "-1"], "expected a positive integer"),
+        (["-j", "abc"], "expected a positive integer"),
+        (["-j", "2147483648"], "expected integer in 1..2147483647"),
+        (["--build-type=Foo"], "Invalid value 'Foo' for option '--build-type'"),
+        (["--ascend_install_path="], "requires a non-empty path"),
+        (["--cann_3rd_lib_path="], "requires a non-empty path"),
+        (["--cann_3rd_lib_path=/tmp/has space/3rd"], "spaces are not supported"),
+    ],
+)
+def test_checkopts_rejects_invalid_option_values(args, expected_msg):
+    res = _run_build_checkopts(args)
+    assert res.returncode != 0
+    assert expected_msg in res.stderr
+    if "spaces are not supported" not in expected_msg:
+        assert "Usage:" in res.stderr
+        assert "Usage:" not in res.stdout
+
+
+def test_checkopts_accepts_valid_options_and_spaces_in_ascend_install_path():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        spaced_dir = Path(tmpdir) / "ascend space"
+        spaced_dir.mkdir()
+        new_3rd_dir = Path(tmpdir) / "new_3rd"
+        args = [
+            "-j",
+            "08",
+            "--build-type=Debug",
+            f"--ascend_install_path={spaced_dir}",
+            f"--cann_3rd_lib_path={new_3rd_dir}",
+        ]
+        res = _run_build_checkopts(args)
+        assert res.returncode == 0, res.stderr
+        assert "THREAD_NUM=8" in res.stdout
+        assert "BUILD_TYPE=Debug" in res.stdout
+        assert f"ASCEND_HOME_PATH={spaced_dir.resolve()}" in res.stdout
+
+
+def _run_build_checkopts(args):
+    build_content = get_build_script_content()
+    body = build_content.split("\nmain() {", 1)[0]
+    bash_bin = shutil.which("bash") or "/bin/bash"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        env = os.environ.copy()
+        gnu_check = subprocess.run(
+            ["getopt", "-T"],
+            capture_output=True,
+            timeout=5,
+            stdin=subprocess.DEVNULL,
+        )
+        if gnu_check.returncode != 4:
+            stub = tmp / "getopt"
+            stub.write_text(
+                GETOPT_STUB.replace("__PYTHON__", sys.executable),
+                encoding="utf-8",
+            )
+            stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+            base_path = env.get("PATH", "")
+            env["PATH"] = f"{tmp}:{base_path}"
+        runner = tmp / "run_checkopts.sh"
+        runner_script = "\n".join(
+            [
+                body,
+                'checkopts "$@"',
+                'printf "THREAD_NUM=%s\\nBUILD_TYPE=%s\\nASCEND_HOME_PATH=%s\\n" \\',
+                '  "${THREAD_NUM}" "${BUILD_TYPE}" "${ASCEND_HOME_PATH}"',
+                "",
+            ]
+        )
+        runner.write_text(runner_script, encoding="utf-8")
+        return subprocess.run(
+            [bash_bin, str(runner), *args],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=5,
+            stdin=subprocess.DEVNULL,
+        )

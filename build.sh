@@ -22,6 +22,71 @@ BUILD_RELATIVE_PATH="build"
 BUILD_OUT="build_out"
 CORE_NUMS=$(cat /proc/cpuinfo| grep "processor"| wc -l)
 
+# Validate positive integer option value (1..2147483647)
+validate_positive_int() {
+  local opt="$1"
+  local val="$2"
+  case "${val}" in
+    '' | *[!0-9]*)
+      echo "Error: Invalid value '${val}' for option ${opt} (expected a positive integer)" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+  local stripped="${val}"
+  while [ "${#stripped}" -gt 1 ] && [ "${stripped#0}" != "${stripped}" ]; do
+    stripped="${stripped#0}"
+  done
+  local overflow=0
+  if [ "${#stripped}" -gt 10 ]; then
+    overflow=1
+  elif [ "${#stripped}" -eq 10 ]; then
+    local head="${stripped%?}"
+    local tail="${stripped#${head}}"
+    if [ "${head}" -gt 214748364 ] || { [ "${head}" -eq 214748364 ] && [ "${tail}" -gt 7 ]; }; then
+      overflow=1
+    fi
+  fi
+  if [ "${stripped}" = "0" ] || [ "${overflow}" -ne 0 ]; then
+    echo "Error: Invalid value '${val}' for option ${opt} (expected integer in 1..2147483647)" >&2
+    usage >&2
+    exit 1
+  fi
+  PARSED_POSITIVE_INT="${stripped}"
+}
+
+# Validate non-empty path option and resolve cleanly
+resolve_option_path() {
+  local opt="$1"
+  local raw="$2"
+  local allow_missing="${3:-true}"
+  local reject_spaces="${4:-false}"
+  if [ -z "${raw}" ]; then
+    echo "Error: Option ${opt} requires a non-empty path" >&2
+    usage >&2
+    exit 1
+  fi
+  local resolved=""
+  if [ "${allow_missing}" = "true" ]; then
+    if realpath -m -- / >/dev/null 2>&1; then
+      resolved="$(realpath -m -- "${raw}")" || { echo "Error: Failed to resolve path '${raw}' for ${opt}" >&2; exit 1; }
+    else
+      resolved="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${raw}")" || { echo "Error: Failed to resolve path '${raw}' for ${opt}" >&2; exit 1; }
+    fi
+  else
+    resolved="$(realpath -- "${raw}" 2>/dev/null)" || { echo "Error: Path '${raw}' for ${opt} cannot be resolved" >&2; exit 1; }
+  fi
+  if [ "${reject_spaces}" = "true" ]; then
+    case "${resolved}" in
+      *[[:space:]]*)
+        echo "Error: Invalid ${opt} '${resolved}': spaces are not supported." >&2
+        exit 1
+        ;;
+    esac
+  fi
+  printf '%s\n' "${resolved}"
+}
+
 # print usage message
 dotted_line="----------------------------------------------------------------"
 usage() {
@@ -117,7 +182,8 @@ checkopts() {
         exit 0
         ;;
         -j)
-        THREAD_NUM="$2"
+        validate_positive_int "-j" "$2"
+        THREAD_NUM="${PARSED_POSITIVE_INT}"
         shift 2
         ;;
         -v | --verbose)
@@ -142,7 +208,15 @@ checkopts() {
         shift
         ;;
         --build-type)
-        BUILD_TYPE=$2
+        case "$2" in
+          Release|Debug) ;;
+          *)
+            usage >&2
+            echo "Error: Invalid value '$2' for option '--build-type' (expected Release or Debug)" >&2
+            exit 1
+            ;;
+        esac
+        BUILD_TYPE="$2"
         shift 2
         ;;
         --pkg-type)
@@ -161,19 +235,11 @@ checkopts() {
         shift
         ;;
         --ascend_install_path)
-        ASCEND_HOME_PATH="$(realpath -- "$2")"
+        ASCEND_HOME_PATH="$(resolve_option_path "$1" "$2" "false" "false")" || exit 1
         shift 2
         ;;
         --cann_3rd_lib_path)
-        CANN_3RD_LIB_PATH="$(realpath -- "$2")"
-        # 同 --bundle_branch：该值拼进 CMAKE_ARGS 后经 cmake ${cmake_args} .. 非引号
-        # 展开，含空格路径会被拆成多个 CMake 参数导致配置失败。此处拒绝而非加
-        # 引号包裹（引号会作为字面量传给 CMake，见下方拼装处注释）；
-        # 支持含空格路径需先将 CMAKE_ARGS 数组化改造消费链。
-        if [[ "${CANN_3RD_LIB_PATH}" == *" "* ]]; then
-            echo "ERROR: invalid --cann_3rd_lib_path '${CANN_3RD_LIB_PATH}': spaces are not supported."
-            exit 1
-        fi
+        CANN_3RD_LIB_PATH="$(resolve_option_path "$1" "$2" "true" "true")" || exit 1
         shift 2
         ;;
         --bundle_branch)
