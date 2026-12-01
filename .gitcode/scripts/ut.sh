@@ -84,8 +84,12 @@ if [ -n "${TARGET_BRANCH}" ] && echo " ${UT_ALLOWED_BRANCHES} " | grep -q " ${TA
             coverage_save="false"
             ;;
         *)
-            echo "Skip UT test execution for ${ut_type} on ${TARGET_BRANCH} branch"
-            exit 0
+            # 流水线执行的 ut.sh 取自 master 的 .gitcode/scripts/ 副本（PreBuild_upload-scripts
+            # 以 ref: master 检出上传 OBS），本 PR 内对脚本的改动不会在本 PR 流水线生效，合入
+            # master 后对全部目标分支同时生效。新增 ut_type 需两步合入：先合本脚本进 master，
+            # 再合引用新类型的 workflow 改动，否则新类型会落至此兜底分支报错。
+            echo "[ERROR] unknown ut_type: ${ut_type}, valid types: asys|msaicerr|msprof|ut_package (on ${TARGET_BRANCH} branch)" >&2
+            exit 1
             ;;
     esac
 else
