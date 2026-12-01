@@ -90,7 +90,7 @@ checkinstalledtype() {
     [ "${_type}" != "full" ] &&
     [ "${_type}" != "devel" ]; then
         logandprint "[ERROR]: ERR_NO:${UNAME_NOT_EXIST};ERR_DES:Install type \
-[${_ugroup}] of oam-tools module is not right!"
+[${_type}] of oam-tools module is not right!"
         return 1
     else
         return 0
@@ -150,7 +150,7 @@ _VERSION_INFO_SUFFIX="${ops_base_platform_dir}/version.info"
 # avoid relative path caused errors by delete floders
 _ABS_INSTALL_PATH=$(cd ${_TARGET_INSTALL_PATH}; pwd)
 getinstallpath
-relative_path_info=${relative_path}
+relative_path_info=${relative_path_val}
 # init log file path
 _INSTALL_INFO_FILE="${_ABS_INSTALL_PATH}/${_INSTALL_INFO_SUFFIX}"
 if [ ! -f "${_INSTALL_INFO_FILE}" ]; then
