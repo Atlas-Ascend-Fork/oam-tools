@@ -1,6 +1,7 @@
 # AI Core Error 案例集
 
 ## CASE-AIC-001：MoeFinalizeRoutingV2Grad 缺少 MTE3 与向量单元同步
+
 ### 1. 问题现象描述及版本信息
 
 **1.1 问题描述**
@@ -57,6 +58,7 @@ moe_finalize_routing_v2_grad内核在MTE3与向量单元(V)访问共享UB数据�
 - 证据边界：direct_mechanism=日志可证；implementation_root_cause=按正文标注；fix_verification=按元信息标注
 
 ## CASE-AIC-002：QuantBatchMatMulV3 非法地址访问触发 AICore 异常
+
 ### 1. 问题现象描述及版本信息
 
 **1.1 问题描述**
@@ -112,6 +114,7 @@ QuantBatchMatMulV3融合算子实现存在非法地址访问，触发AICore MPU�
 - 证据边界：direct_mechanism=日志可证；implementation_root_cause=按正文标注；fix_verification=按元信息标注
 
 ## CASE-AIC-003：SDMA 目的地址越界导致 SMMU 页表翻译失败
+
 ### 1. 问题现象描述及版本信息
 
 **1.1 问题描述**
@@ -172,6 +175,7 @@ PyTorch 框架申请的固定内存区域（FixedFeatureMap）大小不足，SDM
 - 证据边界：direct_mechanism=日志可证；implementation_root_cause=按正文标注；fix_verification=按元信息标注
 
 ## CASE-AIC-004：CheckShape 误用 storage_shape 校验非连续输出
+
 ### 1. 问题现象描述及版本信息
 
 **1.1 问题描述**
@@ -225,6 +229,7 @@ PyTorch 框架申请的固定内存区域（FixedFeatureMap）大小不足，SDM
 - 证据边界：direct_mechanism=日志可证；implementation_root_cause=按正文标注；fix_verification=按元信息标注
 
 ## CASE-AIC-005：TP/FSDP 并行下 Tensor 与 DTensor 混用
+
 ### 1. 问题现象描述及版本信息
 
 **1.1 问题描述**
