@@ -22,6 +22,7 @@
 
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -111,6 +112,16 @@ REPO_ROOT = Path(__file__).resolve().parents[5]
 
 def get_build_script_content():
     return (REPO_ROOT / "build.sh").read_text(encoding="utf-8")
+
+
+def test_valid_components_match_test_runner():
+    def components(script):
+        match = re.search(r"^VALID_COMPONENTS=\(([^)]*)\)", script, re.M)
+        assert match is not None, "VALID_COMPONENTS 未定义"
+        return shlex.split(match.group(1))
+
+    run_tests = (REPO_ROOT / "scripts/run_tests.sh").read_text(encoding="utf-8")
+    assert components(get_build_script_content()) == components(run_tests)
 
 
 def test_safe_rm_dir_defined():

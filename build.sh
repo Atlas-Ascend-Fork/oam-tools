@@ -87,6 +87,14 @@ resolve_option_path() {
   printf '%s\n' "${resolved}"
 }
 
+VALID_COMPONENTS=("host" "asys" "msaicerr" "msprof" "install" "upgrade" "uninstall" "all")
+
+format_valid_components() {
+    local rest
+    rest=$(printf ', %s' "${VALID_COMPONENTS[@]:1}")
+    printf '%s%s' "${VALID_COMPONENTS[0]}" "$rest"
+}
+
 # print usage message
 dotted_line="----------------------------------------------------------------"
 usage() {
@@ -128,7 +136,7 @@ usage() {
     echo "    --cov          Enable code coverage for unit tests"
     echo "    --component <name>"
     echo "                   Specify component to test:"
-    echo "                   host, asys, msaicerr, msprof, install, upgrade, uninstall, all (default: all)"
+    echo "                   $(format_valid_components) (default: all)"
     echo "    --ut           Run UT tests only"
     echo "    --st           Run ST tests only"
     echo ""
@@ -508,6 +516,20 @@ generate_asys_chip_handler() {
 main() {
     cd "${BASEPATH}"
     checkopts "$@"
+    if [[ "${ENABLE_UT}" == "on" && "${EXEC_TEST}" == "on" ]]; then
+        local component valid_component="off"
+        for component in "${VALID_COMPONENTS[@]}"; do
+            if [[ "${TEST_COMPONENT}" == "${component}" ]]; then
+                valid_component="on"
+                break
+            fi
+        done
+        if [[ "${valid_component}" == "off" ]]; then
+            printf "ERROR: Invalid component '%s'. Valid options: %s\n" \
+                "${TEST_COMPONENT}" "$(format_valid_components)" >&2
+            exit 1
+        fi
+    fi
     if [ "$THREAD_NUM" -gt "$CORE_NUMS" ];then
         echo "compile thread num:$THREAD_NUM over core num:$CORE_NUMS, adjust to core num"
         THREAD_NUM=$CORE_NUMS
