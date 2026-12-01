@@ -19,6 +19,8 @@
 shape utils module
 """
 
+from math import prod
+
 import numpy as np
 from ms_interface.single_op_test_frame.common import dtype_trans
 
@@ -39,8 +41,7 @@ def calc_shape_size(shape):
     if len(shape_nums) == 0:
         return 0
 
-    size = np.prod(shape_nums, dtype=np.int64)
-    return int(size)
+    return prod(map(int, shape_nums))
 
 
 def calc_op_param_size(shape_size, dtype):

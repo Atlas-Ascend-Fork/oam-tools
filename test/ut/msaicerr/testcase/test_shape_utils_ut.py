@@ -54,3 +54,7 @@ def test_calc_op_param_size_normal():
 def test_calc_op_param_size_invalid_dtype():
     with pytest.raises(TypeError):
         shape_utils.calc_op_param_size(10, 123)
+
+
+def test_calc_shape_size_product_exceeds_int64():
+    assert shape_utils.calc_shape_size([2**32, 2**32]) == 2**64
