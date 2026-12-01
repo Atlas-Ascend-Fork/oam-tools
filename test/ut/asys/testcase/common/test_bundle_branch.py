@@ -27,6 +27,7 @@ cmake 部分不做字符串匹配，而是真正跑 cmake 求值 oam_resolve_bun
 """
 
 import re
+import runpy
 import shutil
 import subprocess
 import textwrap
@@ -385,18 +386,36 @@ def test_download_libs_exits_when_no_bundle_fetched():
     assert "sys.exit(1)" in content, "无任何 bundle 包下载成功时应以非零码退出"
 
 
-def test_download_single_file_removes_partial_file_on_failure():
-    # wget -O 失败会残留半截文件，留着会被后续当作可用预置包。
-    content = (REPO_ROOT / "cmake" / "download_libs.py").read_text(encoding="utf-8")
-    wget_block = re.search(
-        r'if result\.returncode != 0:(?P<body>.*?)raise RuntimeError\(f"wget download failed',
-        content,
-        re.S,
-    )
-    assert wget_block is not None
-    assert "os.remove(file_path)" in wget_block.group("body"), (
-        "wget 失败应删除残留的半截文件"
-    )
+@pytest.mark.parametrize("returncode", [0, 1])
+@pytest.mark.parametrize("filename", ["package.tar", "patch/x.patch"])
+def test_download_publishes_only_complete_file(
+    tmp_path, monkeypatch, returncode, filename
+):
+    download = runpy.run_path(str(REPO_ROOT / "cmake" / "download_libs.py"))[
+        "download_single_file"
+    ]
+    cached = tmp_path / filename
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(b"previous")
+    monkeypatch.setattr(shutil, "which", lambda name: name)
+
+    def fake_wget(command, **kwargs):
+        staged = Path(command[command.index("-O") + 1])
+        assert staged.parent.parent == cached.parent
+        staged.write_bytes(b"replacement")
+        assert cached.read_bytes() == b"previous"
+        return subprocess.CompletedProcess(command, returncode, stderr="interrupted")
+
+    monkeypatch.setattr(subprocess, "run", fake_wget)
+    url = ("https://example.org/package.tar", filename)
+    if returncode:
+        with pytest.raises(RuntimeError, match="wget download failed"):
+            download(url, str(tmp_path))
+        assert cached.read_bytes() == b"previous"
+    else:
+        assert download(url, str(tmp_path)) == str(cached)
+        assert cached.read_bytes() == b"replacement"
+    assert list(cached.parent.iterdir()) == [cached]
 
 
 def test_download_libs_whitelist_matches_cmake():

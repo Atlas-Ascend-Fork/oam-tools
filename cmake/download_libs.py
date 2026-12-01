@@ -22,6 +22,7 @@ import argparse
 import logging
 import subprocess
 import shutil
+import tempfile
 
 logging.basicConfig(level=logging.INFO)
 
@@ -107,7 +108,8 @@ def detect_bundle_branch():
         if behind_count.returncode != 0:
             logging.warning(
                 "git rev-list --count HEAD..%s failed: %s",
-                ref, behind_count.stderr.strip(),
+                ref,
+                behind_count.stderr.strip(),
             )
             continue
         behind = int(behind_count.stdout.strip() or "0")
@@ -207,17 +209,18 @@ def download_single_file(url, current_dir):
     wget_path = shutil.which("wget")
     if not wget_path:
         raise RuntimeError("wget not found in PATH")
-    result = subprocess.run(
-        [wget_path, "--no-check-certificate", "-O", file_path, actual_url],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        # wget -O 会先建目标文件，失败时残留半截内容；留着会被后续误当作可用预置包。
-        if os.path.exists(file_path):
-            os.remove(file_path)
-        raise RuntimeError(f"wget download failed: {result.stderr}")
+    # Keep staging on the target filesystem so os.replace remains atomic.
+    with tempfile.TemporaryDirectory(dir=parent_dir or ".") as staging_dir:
+        staged_path = os.path.join(staging_dir, "download")
+        result = subprocess.run(
+            [wget_path, "--no-check-certificate", "-O", staged_path, actual_url],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"wget download failed: {result.stderr}")
+        os.replace(staged_path, file_path)
     logging.info("Successfully saved to %s", file_path)
     return file_path
 
