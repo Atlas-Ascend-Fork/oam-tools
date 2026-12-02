@@ -39,15 +39,39 @@ MAX_WAIT=3600
 OUT=""
 PR=""; OWNER=""; REPO=""; SINCE=""
 
+require_option_value() {
+    local opt="$1" argc="$2" val="${3:-}"
+    if [[ "$argc" -lt 2 || -z "$val" ]]; then
+        echo "ERROR: $opt requires a non-empty value" >&2
+        exit 1
+    fi
+    if [[ "$val" == -* ]]; then
+        echo "ERROR: $opt value must not start with '-': $val" >&2
+        exit 1
+    fi
+}
+
+require_positive_int() {
+    local opt="$1" val="$2"
+    if [[ ! "$val" =~ ^[1-9][0-9]*$ ]]; then
+        echo "ERROR: $opt must be a positive integer: $val" >&2
+        exit 1
+    fi
+    if [[ ${#val} -gt 10 ]] || (( 10#$val > 2147483647 )); then
+        echo "ERROR: $opt exceeds maximum allowed value (2147483647): $val" >&2
+        exit 1
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --pr) PR="$2"; shift 2 ;;
-        --owner) OWNER="$2"; shift 2 ;;
-        --repo) REPO="$2"; shift 2 ;;
-        --interval) INTERVAL="$2"; shift 2 ;;
-        --max-wait) MAX_WAIT="$2"; shift 2 ;;
-        --since) SINCE="$2"; shift 2 ;;
-        --out) OUT="$2"; shift 2 ;;
+        --pr) require_option_value "$1" "$#" "${2:-}"; require_positive_int "$1" "$2"; PR="$2"; shift 2 ;;
+        --owner) require_option_value "$1" "$#" "${2:-}"; OWNER="$2"; shift 2 ;;
+        --repo) require_option_value "$1" "$#" "${2:-}"; REPO="$2"; shift 2 ;;
+        --interval) require_option_value "$1" "$#" "${2:-}"; require_positive_int "$1" "$2"; INTERVAL="$2"; shift 2 ;;
+        --max-wait) require_option_value "$1" "$#" "${2:-}"; require_positive_int "$1" "$2"; MAX_WAIT="$2"; shift 2 ;;
+        --since) require_option_value "$1" "$#" "${2:-}"; SINCE="$2"; shift 2 ;;
+        --out) require_option_value "$1" "$#" "${2:-}"; OUT="$2"; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
