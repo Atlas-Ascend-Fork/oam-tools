@@ -475,9 +475,21 @@ void Platform::L2CacheAdaptor(std::string& npuEvents, std::string& l2Switch, std
     }
 }
 
-std::string Platform::GetL2CacheEvents() const { return platform_->GetL2CacheEvents(); }
+std::string Platform::GetL2CacheEvents() const
+{
+    if (platform_ == nullptr) {
+        return "";
+    }
+    return platform_->GetL2CacheEvents();
+}
 
-std::string Platform::GetSmmuEventStr() const { return platform_->GetSmmuEventStr(); }
+std::string Platform::GetSmmuEventStr() const
+{
+    if (platform_ == nullptr) {
+        return "";
+    }
+    return platform_->GetSmmuEventStr();
+}
 
 uint32_t Platform::GetSmmuDFXOffset() const
 {

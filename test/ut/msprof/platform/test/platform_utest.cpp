@@ -532,3 +532,16 @@ TEST_F(PLATFORM_UTEST, MiniV3_GetMemoryUBMetrics)
     auto platform = std::make_shared<MiniV3Platform>();
     EXPECT_EQ(std::string("0x37,0x38,0x1a5,0x1a6,0x17f,0x180,0x191"), platform->GetMemoryUBMetrics());
 }
+
+TEST_F(PLATFORM_UTEST, PlatformNullGuardForEventStrings)
+{
+    auto sysPlatform = Analysis::Dvvp::Common::Platform::Platform::instance();
+    auto originPlatform = sysPlatform->platform_;
+    sysPlatform->platform_ = nullptr;
+    EXPECT_EQ(std::string(""), sysPlatform->GetL2CacheEvents());
+    EXPECT_EQ(std::string(""), sysPlatform->GetSmmuEventStr());
+    sysPlatform->platform_ = std::make_shared<RcPlatformStub>();
+    EXPECT_EQ(std::string("0x78,0x79,0x77,0x71,0x6a,0x6c,0x74,0x62"), sysPlatform->GetL2CacheEvents());
+    EXPECT_EQ(sysPlatform->platform_->GetSmmuEventStr(), sysPlatform->GetSmmuEventStr());
+    sysPlatform->platform_ = originPlatform;
+}
