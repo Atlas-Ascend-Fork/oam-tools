@@ -103,7 +103,7 @@ bash build.sh -u --component asys    # Run only the specified component (options
 | New asys / msaicerr tool capabilities (new commands, subcommands, parameters, or parsing capabilities) | Feature code + UT / ST cases + user guide updates in both Chinese and English (`docs/zh/user_guide/`, `docs/en/user_guide/`) | [asys User Guide](docs/en/user_guide/asys/README.md), [msaicerr User Guide](docs/en/user_guide/msaicerr/README.md) |
 | msprof / hccl_test component features (C++ collector, collective communication tests) | Feature code + gtest UT cases + user guide updates in both Chinese and English (`docs/zh/user_guide/`, `docs/en/user_guide/`) | [msprof User Guide](docs/en/user_guide/profiling/README.md), [hccl_test User Guide](docs/en/user_guide/hccl_test/README.md) |
 | Experimental features (`experiment/`) | Feature code + README documentation | [experiment/](experiment/) |
-| Running examples (`examples/`) | Example scripts + example documentation | [examples/README.md](examples/README.md) |
+| Running examples (`examples/`) | Example scripts + example documentation | [examples/README_en.md](examples/README_en.md) |
 
 If your feature has not undergone strong generalization testing, it is recommended to merge the feature code into the `experiment/` directory. For directory organization, refer to existing features (such as [msprof_experience_demo](experiment/task-book/msprof_experience_demo/)). For the complete structure, see [Appendix A](#appendix-a-delivery-directory-structure).
 
