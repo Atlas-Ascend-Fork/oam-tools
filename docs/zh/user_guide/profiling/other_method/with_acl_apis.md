@@ -80,7 +80,7 @@ ret = aclmdlExecute(modelId, input, output);
 
 // 9.释放描述模型输入/输出信息、内存等资源，卸载模型
 
-// 10.关闭Profiling配置,释放配置资源,释放Profiling组件资源
+// 10.关闭Profiling配置，释放配置资源，释放Profiling组件资源
 aclprofStop(config);
 aclprofDestroyConfig(config);
 aclprofFinalize();
@@ -102,7 +102,7 @@ aclprofFinalize();
 |接口|说明|
 |--|--|
 |aclprofCreateStamp|创建msproftx事件标记，用于描述瞬时事件。|
-|aclprofSetStampTraceMessage|为msproftx事件标记携带描述信息，在Profiling解析结果中msprof_tx summary数据展示。|
+|aclprofSetStampTraceMessage|为msproftx事件标记携带描述信息，该信息在Profiling解析结果中msprof_tx summary数据展示。|
 |aclprofMark|msproftx标记瞬时事件。|
 |aclprofMarkEx|aclprofMarkEx打点接口。|
 |aclprofPush|msproftx用于记录事件发生的时间跨度的开始时间。与aclprofPop成对使用，仅能在单线程内使用。|
@@ -164,7 +164,7 @@ aclprofFinalize();
     int ret = aclprofGetStepTimestamp(stepInfo, ACL_STEP_END, stream_);
     aclprofDestroyStepInfo(stepInfo);
 
-    // 10.关闭Profiling配置,释放配置资源,释放Profiling组件资源
+    // 10.关闭Profiling配置，释放配置资源，释放Profiling组件资源
     aclprofStop(config);
     aclprofDestroyConfig(config);
     aclprofFinalize();
@@ -231,7 +231,7 @@ aclprofFinalize();
     int ret = aclprofGetStepTimestamp(stepInfo, ACL_STEP_END, stream_);
     aclprofDestroyStepInfo(stepInfo);
 
-    // 10.关闭Profiling配置,释放配置资源,释放Profiling组件资源
+    // 10.关闭Profiling配置，释放配置资源，释放Profiling组件资源
     aclprofStop(config);
     aclprofDestroyConfig(config);
     aclprofFinalize();
@@ -284,7 +284,7 @@ aclprofFinalize();
     int ret = aclprofGetStepTimestamp(stepInfo, ACL_STEP_END, stream_);
     aclprofDestroyStepInfo(stepInfo);
 
-    // 10.关闭Profiling配置,释放配置资源,释放Profiling组件资源
+    // 10.关闭Profiling配置，释放配置资源，释放Profiling组件资源
     aclprofStop(config);
     aclprofDestroyConfig(config);
     aclprofFinalize();

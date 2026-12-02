@@ -59,7 +59,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 
 ### ai-core
 
---ai-core=<aicore-value\>：可选，AI Core数据采集开关。取值可选on或off，--task-time配置为on、l1时，默认为on；--task-time配置为off、l0时，默认为off。
+--ai-core=<aicore-value\>：可选，AI Core数据采集开关。取值可选on或off，--task-time配置为on、l1、l2和l3时，默认为on；--task-time配置为off、l0时，默认为off。
 
 ### aic-mode
 

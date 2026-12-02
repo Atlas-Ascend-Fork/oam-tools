@@ -190,7 +190,7 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大支持配�
 
 --sys-profiling=<sys-profiling-value\>：可选，系统CPU usage及System memory采集开关。可选on或off，默认值为off。
 
-使用该命令后，Profiling工具会调用Device侧的Perf工具，Perf仅执行相关性能数据采集，无法获取其他运行态信息，实际风险小。
+使用该参数后，Profiling工具会调用Device侧的Perf工具，Perf仅执行相关性能数据采集，无法获取其他运行态信息，实际风险小。
 
 ### sys-sampling-freq
 
