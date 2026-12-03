@@ -46,8 +46,10 @@ _OPP_COMMON_FILE="${_CURR_PATH}/oam_common.sh"
 . "${version_cfg}"
 . "${_OPP_COMMON_FILE}"
 
+FILE_WRITE_FAILED="0x0081"
 FILE_READ_FAILED="0x0082"
 FILE_READ_FAILED_DES="File read failed."
+PERM_DENIED="0x0093"
 UPGRADE_FAILED="0x0000"
 UPGRADE_FAILED_DES="Update successfully."
 
@@ -151,45 +153,61 @@ getrunpkginfo() {
     fi
 }
 
-updateinstallinfo() {
+_upsert_install_info_kv() {
     _key_val="$1"
     _val="$2"
     _is_new_gen="$3"
-    _old_val=$(getinstalledinfo "${_key_val}")
-    _target_install_dir="${install_version_dir}/$4"
-    if [ -f "${_target_install_dir}" ]; then
-        chmod 644 "${_target_install_dir}"
-        if [ "${_old_val}"x = ""x ] || [ "${_is_new_gen}" = "true" ]; then
-            echo "${_key_val}=${_val}" >> "${_target_install_dir}"
-        else
-            sed -i "/${_key_val}/c ${_key_val}=${_val}" "${_target_install_dir}"
-        fi
+    _target_install_info="$4"
+    if [ ! -f "${_target_install_info}" ]; then
+        echo "${_key_val}=${_val}" > "${_target_install_info}"
+        return $?
+    fi
+    chmod 644 "${_target_install_info}"
+    if [ "${_is_new_gen}" = "true" ] || ! _OAM_KEY="${_key_val}" awk -F= '
+        BEGIN { k = ENVIRON["_OAM_KEY"]; found = 0 }
+        $1 == k { found = 1; exit }
+        END { exit !found }
+    ' "${_target_install_info}"; then
+        echo "${_key_val}=${_val}" >> "${_target_install_info}"
+        return $?
+    fi
+    local _target_dir
+    _target_dir=$(dirname "${_target_install_info}")
+    if [ ! -w "${_target_dir}" ]; then
+        logandprint "[ERROR]: ERR_NO:${PERM_DENIED};ERR_DES:Directory (${_target_dir}) is not writable, cannot update ${_key_val} in ${_target_install_info}."
+        return 1
+    fi
+    local _tmp_info
+    _tmp_info=$(mktemp "${_target_install_info}.tmp.XXXXXX") || {
+        logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to create temporary file in (${_target_dir}) for ${_key_val}."
+        return 1
+    }
+    if _OAM_KEY="${_key_val}" _OAM_VAL="${_val}" awk -F= '
+        BEGIN { k = ENVIRON["_OAM_KEY"]; v = ENVIRON["_OAM_VAL"]; updated = 0 }
+        $1 == k { print k "=" v; updated = 1; next }
+        { print $0 }
+        END { if (!updated) print k "=" v }
+    ' "${_target_install_info}" > "${_tmp_info}"; then
+        chmod --reference="${_target_install_info}" "${_tmp_info}" 2>/dev/null || chmod 644 "${_tmp_info}"
+        chown --reference="${_target_install_info}" "${_tmp_info}" 2>/dev/null || true
+        mv -f "${_tmp_info}" "${_target_install_info}" || {
+            rm -f "${_tmp_info}"
+            logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to replace ${_target_install_info} while updating ${_key_val}."
+            return 1
+        }
     else
-        echo "${_key_val}=${_val}" > "${_target_install_dir}"
+        rm -f "${_tmp_info}"
+        logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to update ${_key_val} in ${_target_install_info}."
+        return 1
     fi
 }
 
+updateinstallinfo() {
+    _upsert_install_info_kv "$1" "$2" "$3" "${install_version_dir}/$4"
+}
+
 updatefeatureandchipinfo() {
-    _key_val="$1"
-    _val="$2"
-    # _old_val=$(getinstalledinfo "${_key_val}")
-    _is_new_gen="$3"
-    _target_install_dir="${install_version_dir}/$4"
-    if [ -f "${_target_install_dir}" ]; then
-        chmod 644 "${_target_install_dir}"
-        if [ "${_is_new_gen}" = "true" ]; then
-            echo "${_key_val}=${_val}" >> "${_target_install_dir}"
-        else
-            grep_res=$(cat ${_target_install_info} | grep "$_key_val")
-            if [ "${grep_res}x" = "x" ]; then
-                echo "${_key_val}=${_val}" >> "${_target_install_info}"
-            else
-                sed -i "/${_key_val}/c ${_key_val}=${_val}" "${_target_install_info}"
-            fi
-        fi
-    else
-        echo "${_key_val}=${_val}" > "${_target_install_dir}"
-    fi
+    _upsert_install_info_kv "$1" "$2" "$3" "${install_version_dir}/$4"
 }
 
 updateinstallinfos() {
@@ -205,13 +223,15 @@ updateinstallinfos() {
     if [ ! -f "${_target_install_info}" ]; then
         _is_new_gen_param="true"
     fi
-    updateinstallinfo "${KEY_INSTALLED_UNAME}" "${_uname}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_UGROUP}" "${_ugroup}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_TYPE}" "${_type}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updatefeatureandchipinfo "${KEY_INSTALLED_FEATURE}" "${in_feature_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_PATH}" "${_path}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_VERSION}" "${_version}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updatefeatureandchipinfo "${KEY_INSTALLED_CHIP}" "${chip_type_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
+    _ret=0
+    updateinstallinfo "${KEY_INSTALLED_UNAME}" "${_uname}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    updateinstallinfo "${KEY_INSTALLED_UGROUP}" "${_ugroup}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    updateinstallinfo "${KEY_INSTALLED_TYPE}" "${_type}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    updatefeatureandchipinfo "${KEY_INSTALLED_FEATURE}" "${in_feature_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    updateinstallinfo "${KEY_INSTALLED_PATH}" "${_path}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    updateinstallinfo "${KEY_INSTALLED_VERSION}" "${_version}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    updatefeatureandchipinfo "${KEY_INSTALLED_CHIP}" "${chip_type_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _ret=1
+    return ${_ret}
 }
 
 aicpuupdateinstallinfo(){
