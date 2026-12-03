@@ -22,7 +22,7 @@ logger
 import sys
 import inspect
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 # 'pylint: disable=too-few-public-methods
@@ -55,7 +55,8 @@ def log(level, file_name, line, msg):
     """
 
     def _get_time_str():
-        return datetime.utcnow()
+        # Naive UTC, same text as the former datetime.utcnow() (deprecated in 3.12+).
+        return datetime.now(timezone.utc).replace(tzinfo=None)
 
     print(
         '[%s] %s [File "%s", line %d] %s'

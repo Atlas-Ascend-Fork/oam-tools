@@ -16,7 +16,10 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
+import re
 import sys
+import warnings
+from datetime import datetime, timezone
 
 import pytest
 
@@ -78,6 +81,29 @@ def test_log_info_disabled(capsys):
 def test_log_err_no_trace(capsys):
     logger.log_err("err message")
     assert "ERROR" in capsys.readouterr().out
+
+
+def test_log_timestamp_avoids_deprecated_utcnow(capsys):
+    # datetime.utcnow() is deprecated in Python 3.12+ and warns on every log line.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        logger.log("ERROR", "file.py", 1, "a message")
+    out = capsys.readouterr().out
+    # The timestamp must stay a *naive UTC* "YYYY-MM-DD HH:MM:SS[.ffffff]" text.
+    # Anchoring on the [File ...] suffix rejects an aware value ("...+00:00"),
+    # and the UTC comparison rejects a local-time value (any TZ offset).
+    match = re.search(
+        r"\[ERROR\] (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?) \[File ",
+        out,
+    )
+    assert match is not None, out
+    text = match.group(1)
+    fmt = "%Y-%m-%d %H:%M:%S.%f" if "." in text else "%Y-%m-%d %H:%M:%S"
+    logged = datetime.strptime(text, fmt)
+    assert logged.tzinfo is None
+    expected = datetime.now(timezone.utc).replace(tzinfo=None)
+    assert abs((expected - logged).total_seconds()) <= 5, (text, expected)
+    assert "a message" in out
 
 
 def test_log_err_with_trace(capsys):
