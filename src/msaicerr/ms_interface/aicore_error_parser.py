@@ -158,7 +158,7 @@ class AicoreErrorParser:
             for arg_before in args_before:
                 if arg_after == arg_before:
                     return True
-            return False
+        return False
 
     @staticmethod
     def _find_sk_host_o(kernel_path: str, kernel_name: str) -> str:

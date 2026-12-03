@@ -298,6 +298,17 @@ def test_check_args_no_match():
     assert getattr(AicoreErrorParser, CHECK_ARGS)([1, 2], [9]) is False
 
 
+def test_check_args_match_not_first():
+    assert (
+        getattr(AicoreErrorParser, CHECK_ARGS)([0x1000, 0x2000], [0x3000, 0x2000])
+        is True
+    )
+
+
+def test_check_args_after_empty():
+    assert getattr(AicoreErrorParser, CHECK_ARGS)([1, 2], []) is False
+
+
 def test_kernel_info_default():
     ret = [("2", "6", "GatherV2", "123")]
     stream_id, task_id, kernel, h = AicoreErrorParser.parser_kernel_info(
