@@ -421,7 +421,8 @@ def main():
         if r.returncode:
             die("failed", "hbm", (r.stderr or r.stdout)[-800:], stages=stages)
         try:
-            series = json.load(open(os.path.join(hbm_outputs, "hbm_series.json")))
+            with open(os.path.join(hbm_outputs, "hbm_series.json"), encoding="utf-8") as fh:
+                series = json.load(fh)
             stages["hbm"] = {
                 "bandwidth_points": len(series.get("bandwidth", {}).get("points") or []),
                 "occupancy_points": len(series.get("occupancy", {}).get("points") or []),
