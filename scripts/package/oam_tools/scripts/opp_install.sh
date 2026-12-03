@@ -158,45 +158,56 @@ getrunpkginfo() {
     fi
 }
 
-updateinstallinfo() {
+_upsert_install_info_kv() {
     _key_val="$1"
     _val="$2"
     _is_new_gen="$3"
-    _old_val=$(getinstalledinfo "${_key_val}")
-    _target_install_info="${version_install_dir}/$4"
-    if [ -f "${_target_install_info}" ]; then
-        chmod 644 "${_target_install_info}"
-        if [ "${_old_val}"x = ""x ] || [ "${_is_new_gen}" = "true" ]; then
-            echo "${_key_val}=${_val}" >> "${_target_install_info}"
-        else
-            sed -i "/${_key_val}/c ${_key_val}=${_val}" "${_target_install_info}"
-        fi
-    else
+    _target_install_info="$4"
+    if [ ! -f "${_target_install_info}" ]; then
         echo "${_key_val}=${_val}" > "${_target_install_info}"
+        return $?
+    fi
+    chmod 644 "${_target_install_info}"
+    if [ "${_is_new_gen}" = "true" ] || ! _OAM_KEY="${_key_val}" awk -F= '
+        BEGIN { k = ENVIRON["_OAM_KEY"]; found = 0 }
+        $1 == k { found = 1; exit }
+        END { exit !found }
+    ' "${_target_install_info}"; then
+        echo "${_key_val}=${_val}" >> "${_target_install_info}"
+        return $?
+    fi
+    local _target_dir
+    _target_dir=$(dirname "${_target_install_info}")
+    if [ ! -w "${_target_dir}" ]; then
+        logandprint "[ERROR]: ERR_NO:${PERM_DENIED};ERR_DES:Directory (${_target_dir}) is not writable, cannot update ${_key_val}."
+        return 1
+    fi
+    local _tmp_info
+    _tmp_info=$(mktemp "${_target_install_info}.tmp.XXXXXX") || {
+        logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to create temporary file in (${_target_dir}) for ${_key_val}."
+        return 1
+    }
+    if _OAM_KEY="${_key_val}" _OAM_VAL="${_val}" awk -F= '
+        BEGIN { k = ENVIRON["_OAM_KEY"]; v = ENVIRON["_OAM_VAL"]; updated = 0 }
+        $1 == k { print k "=" v; updated = 1; next }
+        { print $0 }
+        END { if (!updated) print k "=" v }
+    ' "${_target_install_info}" > "${_tmp_info}"; then
+        chmod --reference="${_target_install_info}" "${_tmp_info}" 2>/dev/null || chmod "${_INSTALL_INFO_PERM:-644}" "${_tmp_info}"
+        chown --reference="${_target_install_info}" "${_tmp_info}" 2>/dev/null || true
+        mv -f "${_tmp_info}" "${_target_install_info}" || { rm -f "${_tmp_info}"; return 1; }
+    else
+        rm -f "${_tmp_info}"
+        return 1
     fi
 }
 
+updateinstallinfo() {
+    _upsert_install_info_kv "$1" "$2" "$3" "${version_install_dir}/$4"
+}
+
 updatefeatureandchipinfo() {
-    _key_val="$1"
-    _val="$2"
-    _old_val=$(getinstalledinfo "${_key_val}")
-    _is_new_gen="$3"
-    _target_install_info="${version_install_dir}/$4"
-    if [ -f "${_target_install_info}" ]; then
-        chmod 644 "${_target_install_info}"
-        if [ "${_is_new_gen}" = "true" ]; then
-            echo "${_key_val}=${_val}" >> "${_target_install_info}"
-        else
-            grep_res=$(cat ${_target_install_info} | grep "$_key_val")
-            if [ "${grep_res}x" = "x" ]; then
-                echo "${_key_val}=${_val}" >> "${_target_install_info}"
-            else
-                sed -i "/${_key_val}/c ${_key_val}=${_val}" "${_target_install_info}"
-            fi
-        fi
-    else
-        echo "${_key_val}=${_val}" > "${_target_install_info}"
-    fi
+    _upsert_install_info_kv "$1" "$2" "$3" "${version_install_dir}/$4"
 }
 
 updateinstallinfos() {
@@ -211,6 +222,8 @@ updateinstallinfos() {
     _is_new_gen_param="false"
     if [ ! -f "${_target_install_dir}" ]; then
         _is_new_gen_param="true"
+    else
+        checkascendinfo
     fi
     updateinstallinfo "${KEY_INSTALLED_UNAME}" "${_uname}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
     updateinstallinfo "${KEY_INSTALLED_UGROUP}" "${_ugroup}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
