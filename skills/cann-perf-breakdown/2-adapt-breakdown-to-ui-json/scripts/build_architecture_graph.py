@@ -24,6 +24,7 @@ a fixed layer count and MTP layout), so it cannot build another model's graph. T
 same schema from whatever the breakdown declares.
 """
 import argparse
+import heapq
 import json
 import os
 import sys
@@ -385,17 +386,20 @@ def build(analysis, breakdown):
                 continue
             successors[left].add(right)
             indegree[right] += 1
-        ready = sorted((node_id for node_id in original if indegree[node_id] == 0),
-                       key=position.get)
+        ready = [
+            (position[node_id], node_id)
+            for node_id in original
+            if indegree[node_id] == 0
+        ]
+        heapq.heapify(ready)
         ordered = []
         while ready:
-            node_id = ready.pop(0)
+            _, node_id = heapq.heappop(ready)
             ordered.append(node_id)
-            for target in sorted(successors[node_id], key=position.get):
+            for target in successors[node_id]:
                 indegree[target] -= 1
                 if indegree[target] == 0:
-                    ready.append(target)
-                    ready.sort(key=position.get)
+                    heapq.heappush(ready, (position[target], target))
         if len(ordered) != len(original):
             raise SystemExit(
                 "dataflow contains a same-invocation cycle; declare a previous-invocation "

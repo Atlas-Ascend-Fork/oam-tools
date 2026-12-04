@@ -353,3 +353,50 @@ def test_dataflow_port_must_belong_to_its_endpoint_structure():
 
     with pytest.raises(SystemExit, match="does not resolve inside a"):
         graph.build(analysis, {"structures": {}})
+
+
+def test_stable_topological_order_preserves_declaration_order_and_rejects_cycles():
+    # Declaration order is [n0, n1, n2, n3, n4]; constraints force n3 -> n1 and n4 -> n0.
+    # Valid zero-indegree picks by declaration index must yield: n2, n3, n1, n4, n0.
+    names = ["n0", "n1", "n2", "n3", "n4"]
+    stages = {
+        name: module(f"model/{name}", name, [leaf(f"model/{name}/op", "op")])
+        for name in names
+    }
+    analysis = {
+        "_metric_node_ids": [f"model/{name}/op" for name in names],
+        "architecture": {"source_of_truth": ["model.py:1"]},
+        "stages": stages,
+        "layer_structure": {},
+        "runtime_auxiliary": [],
+        "dataflow": {
+            "nodes": [{"id": name, "structure": name} for name in names],
+            "edges": [
+                {"source": "n3", "target": "n1", "kind": "activation"},
+                {"source": "n4", "target": "n0", "kind": "activation"},
+            ],
+        },
+    }
+
+    result = graph.build(analysis, {"structures": {}})
+    top_ids = [child["id"] for child in result["roots"][0]["children"]]
+    assert top_ids == [
+        "model/n2",
+        "model/n3",
+        "model/n1",
+        "model/n4",
+        "model/n0",
+    ]
+
+    cyclic_analysis = {
+        **analysis,
+        "dataflow": {
+            "nodes": [{"id": name, "structure": name} for name in names],
+            "edges": [
+                {"source": "n1", "target": "n2", "kind": "activation"},
+                {"source": "n2", "target": "n1", "kind": "activation"},
+            ],
+        },
+    }
+    with pytest.raises(SystemExit, match="same-invocation cycle"):
+        graph.build(cyclic_analysis, {"structures": {}})
