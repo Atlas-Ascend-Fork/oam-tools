@@ -52,6 +52,38 @@ class TestCompileFileMethods(CommonAssert):
         result = get_compile_from_tik("Ascend910B1", str(tmp_path))
         self.assertEqual(result, [])
 
+    def test_get_compile_from_tik_runtime_error(self, mocker, tmp_path):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                raise RuntimeError("Heap-allocated DType base requires Python >= 3.12")
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        from ms_interface.compile_file import get_compile_from_tik
+
+        result = get_compile_from_tik("Ascend910B1", str(tmp_path))
+        self.assertEqual(result, [])
+
+    def test_get_compile_from_tik_system_error(self, mocker, tmp_path):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                raise SystemError("returned a result with an exception set")
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        from ms_interface.compile_file import get_compile_from_tik
+
+        result = get_compile_from_tik("Ascend910B1", str(tmp_path))
+        self.assertEqual(result, [])
+
     def test_get_compile_file_with_handler(self, mocker, tmp_path):
         mock_handler = Mock()
         mock_handler.is_chip_handler.return_value = True

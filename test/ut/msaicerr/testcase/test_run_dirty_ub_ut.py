@@ -59,6 +59,40 @@ def test_run_dirty_ub_tik_attribute_error(mocker, tmp_path):
     assert result is False
 
 
+def test_run_dirty_ub_tik_runtime_error(mocker, tmp_path):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def mock_import(name, *args, **kwargs):
+        if name.startswith("tbe"):
+            raise RuntimeError("Heap-allocated DType base requires Python >= 3.12")
+        return real_import(name, *args, **kwargs)
+
+    mocker.patch("builtins.__import__", side_effect=mock_import)
+    result = rdu.run_dirty_ub_tik(
+        {"compile_temp_dir": str(tmp_path / "x")}, "Ascend910B", 0
+    )
+    assert result is False
+
+
+def test_run_dirty_ub_tik_system_error(mocker, tmp_path):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def mock_import(name, *args, **kwargs):
+        if name.startswith("tbe"):
+            raise SystemError("returned a result with an exception set")
+        return real_import(name, *args, **kwargs)
+
+    mocker.patch("builtins.__import__", side_effect=mock_import)
+    result = rdu.run_dirty_ub_tik(
+        {"compile_temp_dir": str(tmp_path / "x")}, "Ascend910B", 0
+    )
+    assert result is False
+
+
 def test_run_dirty_ub_dispatch_to_handler(mocker):
     handler = Mock()
     handler.is_chip_handler.return_value = True

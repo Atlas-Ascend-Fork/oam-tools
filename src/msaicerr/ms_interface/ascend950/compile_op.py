@@ -44,14 +44,25 @@ class CompileOP:
     def get_ub_size():
         try:
             from tbe.common import platform
-        except (ImportError, AttributeError) as e:
+        except (ImportError, AttributeError, RuntimeError, SystemError) as e:
             utils.print_warn_log(f"failed to import tbe, skipped it. error: {e}")
             return 0
         try:
             soc_version = DSMIInterface().get_chip_info(0).get_complete_platform()
             platform.set_current_compile_soc_info(soc_version)
             ub_size = platform.get_soc_spec("UB_SIZE")
-        except OSError:
+        except (
+            OSError,
+            AttributeError,
+            UnicodeDecodeError,
+            IndexError,
+            RuntimeError,
+        ) as e:
+            # get_chip_info() 在无 NPU 设备或驱动查询失败时返回 None，
+            # 对其取 get_complete_platform() 会抛 AttributeError；tbe 平台
+            # 接口对不支持的 soc 亦可能抛 RuntimeError。与 single_op_case 等
+            # 处对同一表达式的兜底保持一致
+            utils.print_warn_log(f"failed to get ub size from platform. error: {e}")
             return 0
         # float32数据类型每个数4字节, 数据个数=size/4
         return ub_size // 4

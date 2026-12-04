@@ -55,6 +55,22 @@ class TestCompileOp:
         assert get_compile_from_tik("Ascend910B1", str(tmp_path)) == []
 
     @staticmethod
+    def test_get_compile_from_tik_runtime_error(mocker, tmp_path):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                raise RuntimeError("Heap-allocated DType base requires Python >= 3.12")
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        from ms_interface.compile_file import get_compile_from_tik
+
+        assert get_compile_from_tik("Ascend910B1", str(tmp_path)) == []
+
+    @staticmethod
     def test_get_ub_size_import_error(mocker):
         import builtins
 
@@ -83,6 +99,59 @@ class TestCompileOp:
         assert compile_op.get_ub_size() == 0
 
     @staticmethod
+    def test_get_ub_size_chip_info_none(mocker):
+        # 模拟装有 CANN 但无 NPU 设备的环境：tbe 可导入（mock 掉真实导入，
+        # 与宿主 CANN/numpy 环境解耦），dsmi_get_chip_info 查询失败，
+        # get_chip_info 返回 None，应兜底返回 0 而非抛 AttributeError
+        import builtins
+        import types
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                return types.SimpleNamespace(
+                    platform=types.SimpleNamespace(
+                        set_current_compile_soc_info=lambda soc_version: None,
+                        get_soc_spec=lambda key: 0,
+                    )
+                )
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        mocked_dsmi = mocker.patch("ms_interface.ascend950.compile_op.DSMIInterface")
+        mocked_dsmi.return_value.get_chip_info.return_value = None
+        assert compile_op.get_ub_size() == 0
+
+    @staticmethod
+    def test_get_ub_size_runtime_error(mocker):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                raise RuntimeError("Heap-allocated DType base requires Python >= 3.12")
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        assert compile_op.get_ub_size() == 0
+
+    @staticmethod
+    def test_get_ub_size_system_error(mocker):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                raise SystemError("returned a result with an exception set")
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        assert compile_op.get_ub_size() == 0
+
+    @staticmethod
     def test_run_dirty_ub_tik_attribute_error(mocker, tmp_path):
         import builtins
 
@@ -91,6 +160,25 @@ class TestCompileOp:
         def mock_import(name, *args, **kwargs):
             if name.startswith("tbe"):
                 raise AttributeError("module 'numpy' has no attribute 'bool'")
+            return real_import(name, *args, **kwargs)
+
+        mocker.patch("builtins.__import__", side_effect=mock_import)
+        from ms_interface.run_dirty_ub import run_dirty_ub_tik
+
+        assert (
+            run_dirty_ub_tik({"compile_temp_dir": str(tmp_path / "x")}, "Ascend910B", 0)
+            is False
+        )
+
+    @staticmethod
+    def test_run_dirty_ub_tik_runtime_error(mocker, tmp_path):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name.startswith("tbe"):
+                raise RuntimeError("Heap-allocated DType base requires Python >= 3.12")
             return real_import(name, *args, **kwargs)
 
         mocker.patch("builtins.__import__", side_effect=mock_import)
