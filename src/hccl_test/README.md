@@ -323,6 +323,7 @@ Ascend 950/960支持通过`-a`参数指定加速器配置：
 | ccu_ms_only | CCU MS Only模式 |
 | ccu_sched_only | CCU调度Only模式 |
 | aicpu | AI CPU模式 |
+| aiv_urma | AIV直驱URMA模式 |
 
 加速器配置通过`HcclCommConfig.hcclOpExpansionMode`在通信域初始化时传入HCCL。
 

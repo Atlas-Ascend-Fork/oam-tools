@@ -29,17 +29,18 @@
 #include <thread>
 constexpr s32 HCCL_TEST_REDUCE_RESERVED = 4;
 constexpr s32 HCCL_TEST_DATA_TYPE_RESERVED = 17;
-constexpr s32 HCCL_TEST_ACCELERATOR_CONFIG_RESERVED = 10;
+constexpr s32 HCCL_TEST_ACCELERATOR_CONFIG_RESERVED = 11;
 constexpr u32 HCCL_TEST_DATATYPE_BF16_SAT = 13;
 HcclReduceOp test_ops[HCCL_TEST_REDUCE_RESERVED]
     = {HCCL_REDUCE_SUM, HCCL_REDUCE_PROD, HCCL_REDUCE_MAX, HCCL_REDUCE_MIN};
 const char* test_opnames[HCCL_TEST_REDUCE_RESERVED] = {"sum", "prod", "max", "min"};
 const char* test_accelerator_config[HCCL_TEST_ACCELERATOR_CONFIG_RESERVED]
-    = {"default", "host_ts",   "aicpu_ts", "aiv",         "aiv_only",
-       "ccu_ms",  "ccu_sched", "aicpu",    "ccu_ms_only", "ccu_sched_only"};
+    = {"default", "host_ts",     "aicpu_ts",       "aiv",     "aiv_only", "ccu_ms", "ccu_sched",
+       "aicpu",   "ccu_ms_only", "ccu_sched_only", "aiv_urma"};
 constexpr s32 HCCL_TEST_ACCELERATOR_CONFIG_AICPU_TS = 2;
 constexpr s32 HCCL_TEST_ACCELERATOR_CONFIG_CCU_SCHED = 6;
 constexpr s32 HCCL_TEST_ACCELERATOR_CONFIG_CCU_SCHED_ONLY = 9;
+constexpr s32 HCCL_TEST_ACCELERATOR_CONFIG_AIV_URMA = 10;
 
 HcclDataType test_types[HCCL_TEST_DATA_TYPE_RESERVED] = {
     HCCL_DATA_TYPE_INT8,    /**< int8 */
@@ -321,7 +322,8 @@ void HcclTest::print_help()
 {
     printf("USAGE: ./test \n\t");
     if (IsNewGenSoc()) {
-        printf("[-a --accelerator <default/aicpu_ts/aiv/aiv_only/ccu_ms/ccu_sched/ccu_ms_only/ccu_sched_only>] \n\t");
+        printf("[-a --accelerator "
+               "<default/aicpu_ts/aiv/aiv_only/ccu_ms/ccu_sched/ccu_ms_only/ccu_sched_only/aiv_urma>] \n\t");
     }
     printf("[-b,--minbytes <min size in bytes>] \n\t");
     printf("[-e,--maxbytes <max size in bytes>] \n\t");
