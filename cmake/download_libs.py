@@ -306,7 +306,7 @@ if __name__ == "__main__":
         # CANN_CMAKE_TAG 保持一致，离线联编时供其 FetchContent 本地缓存分支使用。
         (
             "https://cann-3rd.obs.cn-north-4.myhuaweicloud.com/cmake"
-            "/cmake-master-059.tar.gz",
+            "/cmake-master-066.tar.gz",
         ),
     ]
     # 闭源 bundle 包按解析出的分支拼地址（各架构一份），不再硬编码 master。
