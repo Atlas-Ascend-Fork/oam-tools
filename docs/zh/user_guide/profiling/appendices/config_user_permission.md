@@ -346,10 +346,10 @@ sudo setcap cap_perfmon+ep <INSTALL_DIR>/tools/profiler/bin/msprof
 getcap <INSTALL_DIR>/tools/profiler/bin/msprof
 ```
 
-执行`getcap`应输出`cap_perfmon=ep`。该方式只放开指定程序，不影响其它用户；注意升级、替换或重新安装该二进制文件后能力会丢失，需要重新授予。内核版本低于5.8时没有`CAP_PERFMON`，只能使用`cap_sys_admin+ep`，其权限范围大得多，不推荐。
+执行`getcap`应输出`cap_perfmon=ep`。该方式只放开指定程序，不影响其他用户；注意升级、替换或重新安装该二进制文件后能力会丢失，需要重新授予。内核版本低于5.8时没有`CAP_PERFMON`，只能使用`cap_sys_admin+ep`，其权限范围大得多，不推荐。
 
 ### 使用约束
 
 - 容器内无法修改该等级：容器的`/proc/sys`通常为只读，写入会返回`Read-only file system`。需要在宿主机上调整，或让容器以`--privileged`启动。
-- 调整后未生效时，先确认是否有其它`/etc/sysctl.d/`配置文件覆盖了该值；执行`sudo sysctl --system`后再次`cat`确认。
+- 调整后未生效时，先确认是否有其他`/etc/sysctl.d/`配置文件覆盖了该值；执行`sudo sysctl --system`后再次`cat`确认。
 - 加固环境下该值可能被设为2或3，应按表1对照实际取值，不能只判断“是否等于1”。

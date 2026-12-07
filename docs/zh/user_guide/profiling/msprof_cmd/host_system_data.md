@@ -32,10 +32,9 @@ msprof --output=<path> --sys-devices=<ID> --sys-period=<period> [options]
 |--ftrace-period|可选| Host侧ftrace的采集窗口，单位为秒，取值范围[0, 86400]，默认值0。取值为0时表示跟随profiling的生命周期，即从采集开始持续到采集结束；取值为正整数时，从采集开始计时，达到该时长后停止ftrace采集。窗口越长数据量越大，1秒窗口在256核节点上约产生400MB原始数据，建议按需设置。 |
 |--ftrace-bufsize|可选| Host侧ftrace每个CPU的ring buffer大小，单位为KB，取值范围[1024, 4194304]，默认值4096。buffer越大越不容易丢事件，但会占用更多Host侧内核内存。 |
 |--event-sample|可选| CPU PMU计数采集开关，取值为`none`或`system-wide`，默认值为`none`。取值`system-wide`时对所有online CPU逐个按核计数，统计该核上所有进程的合计。配置`--cpu-core-events`或`--os-events`中的任一项即视为开启，无需再单独配置本参数。<br>**说明**：<br>- 本参数只表示“是否采集”，不改变采集范围；采集范围由online CPU集合决定，与`--host-sys-pid`无关，配置了`--host-sys-pid`也不会缩小到该进程。<br>- 按核计数需要`/proc/sys/kernel/perf_event_paranoid`为0（或具备CAP_PERFMON权限）；该值为1时每个计数器打开都会失败，采集日志会给出下调该值或授予权限的提示；各等级的取值范围与三种调整方式参见[配置用户权限](../appendices/config_user_permission.md)。<br>- 采集结果按核写入`data/pmu/host_pmu_cpu<N>.data`，数值为该核上的累计值，分析后按区间差分使用。 |
-|--cpu-core-events|可选| 硬件PMU计数器事件名列表，多个事件用英文逗号分隔，例如`--cpu-core-events=cycles,instructions,l1d_cache`。取值为`help`时打印当前节点支持的事件名后退出，不启动采集。<br>**说明**：<br>- 只能填事件名：既不支持Nsight Systems那种按机型编号的数字ID（同一个ID在不同架构上含义不同，照抄会采到错误数据），也不支持`raw:0x13`这类raw编码（编码依赖具体CPU型号，同一条命令在不同节点上可能数到不同事件）。可用取值见`--cpu-core-events=help`。<br>- 事件名允许字母、数字、下划线和连字符（不含冒号），单个事件名长度不超过64。<br>- 与`--os-events`合计去重后不超过32个，两类事件落在同一文件的同一行，按来源区分（见下）。<br>- 事件名在本机不存在或本机PMU不支持时，该列保留但对应数值为空，其它事件照常采集。 |
+|--cpu-core-events|可选| 硬件PMU计数器事件名列表，多个事件用英文逗号分隔，例如`--cpu-core-events=cycles,instructions,l1d_cache`。取值为`help`时打印当前节点支持的事件名后退出，不启动采集。<br>**说明**：<br>- 只能填事件名：既不支持Nsight Systems那种按机型编号的数字ID（同一个ID在不同架构上含义不同，照抄会采到错误数据），也不支持`raw:0x13`这类raw编码（编码依赖具体CPU型号，同一条命令在不同节点上可能数到不同事件）。可用取值见`--cpu-core-events=help`。<br>- 事件名允许字母、数字、下划线和连字符（不含冒号），单个事件名长度不超过64。<br>- 与`--os-events`合计去重后不超过32个，两类事件落在同一文件的同一行，按来源区分（见下）。<br>- 事件名在本机不存在或本机PMU不支持时，该列保留但对应数值为空，其他事件照常采集。 |
 |--os-events|可选| 内核软件事件列表，取值为以下9个之一或多项，多项时用英文逗号分隔：`page-faults`、`minor-faults`、`major-faults`、`context-switches`、`cpu-migrations`、`alignment-faults`、`emulation-faults`、`task-clock`、`cpu-clock`。取值为`help`时打印支持的取值后退出。<br>**说明**：<br>- 只能取上述固定取值，拼写错误会被拒绝并列出支持的取值。<br>- 与`--cpu-core-events`共用32个事件的上限；同名事件不会被硬件事件顶替，例如`page-faults`始终解析为内核计数器而不是某个同名PMU事件。<br>- 软件事件不依赖PMU硬件，节点无可用PMU时仍可采集。 |
-|--event-sampling-interval|可选| 计数采样间隔，单位为毫秒，取值范围[1, 3600000]，默认值100。<br>**说明**：间隔越小数据量越大。以256核、4个事件、100ms间隔为例，每分钟约产生150万行样本（256 × 4 × 600），调小间隔前请确认磁盘余量。 |
-
+|--event-sampling-interval|可选| 计数采样间隔，单位为毫秒，取值范围[1, 3600000]，默认值100。<br>**说明**：间隔越小数据量越大。以256核、4个事件、100ms间隔为例，每个CPU每分钟600个采样点：数据文件每点1行，时序旁路文件（.timing）每点每个事件1行，合计约77万行（256 × 600 × (1 + 4)），调小间隔前请确认磁盘余量。 |
 
 ## 资源与权限前提
 
