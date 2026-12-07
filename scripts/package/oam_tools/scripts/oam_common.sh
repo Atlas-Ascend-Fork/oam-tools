@@ -18,6 +18,45 @@
 is_for_all="${is_for_all:-n}"
 is_quiet="${is_quiet:-n}"
 
+# Migrate legacy install-info keys once and retain the first current value.
+migrate_install_info() {
+    local info="$1" prefix="$2" staged
+    [ -f "${info}" ] || return 0
+    staged=$(mktemp "${info}.tmp.XXXXXX") || return 1
+    if ! awk -v prefix="${prefix}" -F= '
+        BEGIN {
+            legacy["Opp_Install_Type"] = prefix "_INSTALL_TYPE"
+            legacy["UserName"] = "USERNAME"
+            legacy["UserGroup"] = "USERGROUP"
+            legacy["Opp_Install_path_Param"] = prefix "_INSTALL_PATH_VAL"
+            legacy["Opp_Install_Path_Param"] = prefix "_INSTALL_PATH_PARAM"
+            legacy["Opp_Version"] = prefix "_VERSION"
+            for (key in legacy) current[legacy[key]] = 1
+        }
+        {
+            key = $1
+            if (key in legacy && !(legacy[key] in old)) {
+                old[legacy[key]] = substr($0, length(key) + 2)
+            }
+            if (key in current && seen[key]++) next
+            print
+        }
+        END {
+            for (key in old) if (!(key in seen) && old[key] != "") print key "=" old[key]
+        }
+    ' "${info}" > "${staged}"; then
+        rm -f "${staged}"
+        return 1
+    fi
+    if cmp -s "${info}" "${staged}"; then
+        rm -f "${staged}"
+        return 0
+    fi
+    chmod --reference="${info}" "${staged}" || { rm -f "${staged}"; return 1; }
+    chown --reference="${info}" "${staged}" 2>/dev/null || true
+    mv -f "${staged}" "${info}" || { rm -f "${staged}"; return 1; }
+}
+
 
 if [ "$(id -u)" != "0" ]; then
     _LOG_PATH=$(echo "${HOME}")"/var/log/ascend_seclog"

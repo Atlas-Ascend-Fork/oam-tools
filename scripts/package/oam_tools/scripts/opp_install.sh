@@ -75,34 +75,7 @@ logwitherrorlevel() {
 
 #check ascend_install.info for the change in code warning
 checkascendinfo() {
-    file_param="${version_install_dir}/${_INSTALL_INFO_SUFFIX}"
-    if [ -f "${file_param}" ]; then
-        inst_type=$(cat ${file_param} | grep "Opp_Install_Type" | awk -F = '{print $2}')
-        uname_param=$(cat ${file_param} | grep "UserName" | awk -F = '{print $2}')
-        ugroup_param=$(cat ${file_param} | grep "UserGroup" | awk -F = '{print $2}')
-        path_param=$(cat ${file_param} | grep "Opp_Install_path_Param" | awk -F = '{print $2}')
-        path_params=$(cat ${file_param} | grep "Opp_Install_Path_Param" | awk -F = '{print $2}')
-        version_param=$(cat ${file_param} | grep "Opp_Version" | awk -F = '{print $2}')
-        if [ "$inst_type" != "" ]; then
-            echo "${upper_ops_base_platform}_INSTALL_TYPE=${inst_type}" >> ${file_param}
-        fi
-        if [ "$uname_param" != "" ]; then
-            echo "USERNAME=${uname_param}" >> ${file_param}
-        fi
-        if [ "$ugroup_param" != "" ]; then
-            echo "USERGROUP=${ugroup_param}" >> ${file_param}
-        fi
-        if [ "$path_param" != "" ]; then
-		echo "${upper_ops_base_platform}_INSTALL_PATH_VAL=${path_param}" >> ${file_param}
-        fi
-        if [ "$path_params" != "" ]; then
-            echo "${upper_ops_base_platform}_INSTALL_PATH_PARAM=${path_params}" >> ${file_param}
-        fi
-
-        if [ "$version_param" != "" ]; then
-            echo "${upper_ops_base_platform}_VERSION=${version_param}" >> ${file_param}
-        fi
-    fi
+    migrate_install_info "${version_install_dir}/${_INSTALL_INFO_SUFFIX}" "${upper_ops_base_platform}"
 }
 
 # keys of infos in ascend_install.info

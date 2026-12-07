@@ -153,8 +153,10 @@ getinstallpath
 relative_path_info=${relative_path_val}
 # init log file path
 _INSTALL_INFO_FILE="${_ABS_INSTALL_PATH}/${_INSTALL_INFO_SUFFIX}"
+_IS_ADAPTER_MODE="false"
 if [ ! -f "${_INSTALL_INFO_FILE}" ]; then
     _INSTALL_INFO_FILE="/etc/ascend_install.info"
+    _IS_ADAPTER_MODE="true"
 fi
 # this is oam-tools version info file
 _VERSION_INFO_FILE="${_ABS_INSTALL_PATH}/${_VERSION_INFO_SUFFIX}"
@@ -204,6 +206,10 @@ logandprint "[INFO]: Begin uninstall the oam-tools module."
 # check install folder existed
 checkfileexist "${_INSTALL_INFO_FILE}"
 logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall oam-tools module failed."
+if [ "${_IS_ADAPTER_MODE}" != "true" ]; then
+    migrate_install_info "${_INSTALL_INFO_FILE}" "${upper_opp_platform}"
+    logwitherrorlevel "$?" "warn" "[WARNING]: Failed to migrate install info (${_INSTALL_INFO_FILE}), continuing uninstall with existing file."
+fi
 checkfileexist "${_FILELIST_FILE}"
 logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall oam-tools module failed."
 checkfileexist "${_COMMON_PARSER_FILE}"
