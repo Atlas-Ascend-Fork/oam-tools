@@ -4,11 +4,11 @@
 
 采集性能原始数据成功后，可将采集的原始数据上传到装有工具的开发环境上进行性能数据解析，展示性能数据解析结果。
 
-<!-- npu="950,A3,910b,910,310p,310b" id1 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
 解析操作请参见[使用msprof命令解析、查询与导出性能数据](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/msprof_parsing_instruct.md)，解析结果文件介绍请参见[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)。
 <!-- end id1 -->
 
-<!-- npu="950,A3,910b,910,310p,310b" id50 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id50 -->
 本节仅介绍如何在推理程序中开启性能数据采集，推理应用完整开发过程请参见[《应用开发 \(C&C++\)》](https://hiascend.com/document/redirect/cannCommunityadevguide)。
 <!-- end id50 -->
 
@@ -51,7 +51,7 @@
    各参数解释请参考[参数说明](#参数说明)。
 
 3. 配置acl.json文件完成后，请重新编译应用工程，并运行应用工程。
-   <!-- npu="950,A3,910b,910,310p,310b" id51 -->
+   <!-- npu="960,950,A3,910b,910,310p,310b" id51 -->
    应用开发详细内容请参考[《应用开发 \(C&C++\)》](https://hiascend.com/document/redirect/cannCommunityadevguide)
    <!-- end id51 -->
 
@@ -101,7 +101,7 @@ Profiling性能数据落盘路径。未配置本参数时，性能数据默认�
 <br>范围\[200, 4294967295\]，单位为MB，例如`storage_limit=200MB`，默认未配置本参数。
 <br>未配置本参数时，采集前，如果磁盘可用空间小于20MB，则不落盘数据。
 
-<!-- npu="950,A3,910b,910,310p,310b" id2 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id2 -->
 
 ### aicpu
 
@@ -122,6 +122,9 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   <!-- npu="310p" id3 -->
   - Atlas推理系列产品：不支持
   <!-- end id3 -->
+  <!-- npu="960" id53 -->
+  - Ascend 960PR&960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
+  <!-- end id53 -->
 - PipelineExecuteUtilization：计算类和搬运类指令耗时和占比，统计`fixpipe_exe_ratio`时，需要使用该取值。
 
   <!-- npu="310p" id4 -->
@@ -139,6 +142,9 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   <!-- npu="950" id8 -->
   - Ascend 950PR&950DT系列产品：不支持
   <!-- end id8 -->
+  <!-- npu="960" id56 -->
+  - Ascend 960PR&960DT系列产品：不支持
+  <!-- end id56 -->
 
 - MemoryAccess：算子在核上访存的带宽数据量。
 
@@ -154,13 +160,23 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   <!-- npu="950" id12 -->
   - Ascend 950PR&950DT系列产品：不支持
   <!-- end id12 -->
+  <!-- npu="960" id57 -->
+  - Ascend 960PR&960DT系列产品：不支持
+  <!-- end id57 -->
   <!-- @ref: oam-tools/res/docs/zh/user_guide/profiling/other_method/with_acljson_config_file_res.md#id1 -->
 
 - Custom：支持自定义需要采集的寄存器，例如："aic_metrics":"Custom:0x49,0x8,0x15,0x1b,0x64,0x10"。Custom字段表示自定义类型，配置为具体的寄存器值，范围[0x1, 0x7FFFFFFF]。并非所有的可取值都有对应的PMU寄存器，若配置的值无对应PMU寄存器，则采集结果可能为0。配置的寄存器数最多不能超过8个，寄存器通过“,”区分开。寄存器的值支持十六进制或十进制。
 
-  <!-- npu="950" id58 -->
-  > [!NOTE]说明
-  >Ascend 950PR&950DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  <!-- npu="960,950" id58 -->
+  **说明**
+  <!-- npu="950" id60 -->
+  Ascend 950PR&950DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  <!-- end id60 -->
+
+  <!-- npu="960" id59 -->
+  Ascend 960PR&960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  <!-- end id59 -->
+
   <!-- end id58 -->
 
 默认值：
@@ -183,6 +199,9 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
 <!-- npu="950" id18 -->
 - Ascend 950PR&950DT系列产品：PipeUtilization
 <!-- end id18 -->
+<!-- npu="960" id61 -->
+- Ascend 960PR&960DT系列产品：PipeUtilization
+<!-- end id61 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/other_method/with_acljson_config_file_res.md#id00001 -->
 
@@ -208,6 +227,9 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
 <!-- npu="950" id24 -->
 - Ascend 950PR&950DT系列产品：支持采集L2 Cache和TLB页表缓存的命中率；分析AI Core命中L2次数推荐使用aic\_metrics=L2Cache。
 <!-- end id24 -->
+<!-- npu="960" id55 -->
+- Ascend 960PR&960DT系列产品：当`l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
+<!-- end id55 -->
 
 ### hccl
 
@@ -252,6 +274,10 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
 Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
 <!-- end id25 -->
 
+<!-- npu="960" id62 -->
+Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
+<!-- end id62 -->
+
 已知在安装有glibc<2.34的环境上采集memory数据，可能触发glibc的一个已知[Bug 19329](https://sourceware.org/bugzilla/show_bug.cgi?id=19329)，通过升级环境的glibc版本可解决此问题。
 
 <!-- npu="A3,910b,310b" id26 -->
@@ -274,7 +300,7 @@ LLC Profiling采集事件。采集该数据需要设置sys\_hardware\_mem\_freq�
 - read：读事件，三级缓存读速率，默认为read。
 - write：写事件，三级缓存写速率。
 
- <!-- npu="950,A3,910b,910,310p,310b" id30 -->
+ <!-- npu="960,950,A3,910b,910,310p,310b" id30 -->
 
 ### sys\_io\_sampling\_freq
 
@@ -299,8 +325,11 @@ LLC Profiling采集事件。采集该数据需要设置sys\_hardware\_mem\_freq�
 <!-- npu="950" id36 -->
 - Ascend 950PR&950DT系列产品：UB带宽数据
 <!-- end id36 -->
+<!-- npu="960" id63 -->
+- Ascend 960PR&960DT系列产品：UB带宽数据
+<!-- end id63 -->
 
-<!-- npu="950,A3,910b,910,310p" id37 -->
+<!-- npu="960,950,A3,910b,910,310p" id37 -->
 ### sys\_interconnection\_freq
 
 集合通信带宽数据（HCCS）、集合通信硬件加速单元（CCU）带宽数据、SIO数据、PCIe数据采集频率，片间传输带宽信息、UB带宽数据采集频率。不同产品的采集内容略有差异，请以实际结果为准。范围\[1,50\]，单位Hz。默认不采集。
@@ -324,22 +353,34 @@ LLC Profiling采集事件。采集该数据需要设置sys\_hardware\_mem\_freq�
 <!-- npu="950" id43 -->
 - Ascend 950PR&950DT系列产品：支持采集PCIe数据、片间传输带宽信息、SIO数据、CCU带宽数据、UB带宽数据
 <!-- end id43 -->
-
-<!-- npu="950,A3,910b,910,310p,310b" id44 -->
+<!-- npu="960" id64 -->
+- Ascend 960PR&960DT系列产品：支持采集PCIe数据、片间传输带宽信息、SIO数据、CCU带宽数据、UB带宽数据
+<!-- end id64 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id44 -->
 
 ### dvpp\_freq
 
 DVPP采集频率。范围\[1,100\]，单位Hz。
 <!-- end id44 -->
 
-<!-- npu="950" id45 -->
+<!-- npu="960,950" id45 -->
 
 ### instr\_profiling
 
 AI Core和AI Vector的带宽和延时采集频率开关。
 
-<br>仅单算子场景支持。仅Ascend 950PR&950DT系列产品支持。
+<br>仅单算子场景支持。
 <br>可能会因最后一段指令的统计时间超长导致统计不准确，建议使用msprof op方式采集。
+<br>支持的产品如下。
+<!-- npu="950" id65 -->
+- Ascend 950PR&950DT系列产品
+<!-- end id65 -->
+<!-- npu="960" id66 -->
+- Ascend 960PR&960DT系列产品
+<!-- end id66 -->
+<!-- npu="960" id54 -->
+<br>对于Ascend 960PR&960DT系列产品，当`instr_profiling=on`时，会将软件采集`instr_profiling`数据的耗时统计到task duration。
+<!-- end id54 -->
 <!-- end id45 -->
 
 <!-- npu="A3,910b" id46 -->
@@ -358,7 +399,7 @@ AI Core和AI Vector的带宽和延时采集频率，范围\[300,30000\]，单位
 - Atlas A3系列产品
 <!-- end id48 -->
 
-<!-- npu="950,A3,910b,910,310p,310b" id52 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id52 -->
 ### host\_sys
 
 Host侧性能数据采集开关，取值包括：
@@ -372,7 +413,7 @@ Host侧性能数据采集开关，取值包括：
 可选其中的一项或多项，选多项时用英文逗号隔开，例如"host\_sys": "cpu,mem"。
 <!-- end id52 -->
 
-<!-- npu="950,A3,910b,910,310p,310b" id49 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id49 -->
 
 ### host\_sys\_usage
 

@@ -2,14 +2,15 @@
 
 当用户需要定位应用程序或上层框架程序的性能瓶颈时，可通过特定接口，记录应用程序执行期间特定事件发生的时间跨度，写入性能数据文件。
 
-<!-- npu="950,A3,910b,910,310p,310b" id1 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
 - 通用场景：推荐使用[mstx API](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/menu_Pytorch_API.md)（也可选[msproftx API](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/latest/API/runtimeapi/docs/zh/api_ref/19-02_msproftx_extension_apis.md)）。
 - PyTorch场景：使用[TorchNPU Profiler API](https://gitcode.com/Ascend/pytorch/blob/master/docs/zh/developer_notes/ascend_pytorch_profiler_user_guide.md)。
+
 <!-- end id1 -->
 
 ## 前提条件
 
-<!-- npu="950,A3,910b,910,310p,310b" id2 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id2 -->
 在用户程序代码内调用mstx API、msproftx API或TorchNPU Profiler API，记录应用程序执行期间特定事件发生的时间跨度。
 <!-- end id2 -->
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/msproftx_data_res.md#id00001 -->
@@ -30,7 +31,7 @@ app参数说明请参见[app参数说明](general_collect_commands.md#app参数�
 ## 参数说明
 
 - --msproftx：必选，控制msproftx用户应用程序和上层框架输出性能数据的开关，可选on或off，默认值为off。
-<!-- npu="950,A3,910b,910,310p,310b" id4 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id4 -->
 - --mstx-domain-include：可选，输出需要的domain数据。用户程序调用前缀为“mstxDomain”的接口，指定domain进行打点时，可选择只输出本参数配置的domain数据。
 
     开关内容填写mstxDomainCreateA接口的“name”。可指定多个domain，使用逗号隔开，default表示默认domain。需配置--msproftx=on。

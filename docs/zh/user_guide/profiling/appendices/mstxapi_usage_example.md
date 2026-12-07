@@ -4,7 +4,7 @@
 
 1. 请确保安装Ascend-cann-toolkit包。
 
-   <!-- npu="950,A3,910b,910,310p,310b" id1 -->
+   <!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
    参见[《CANN软件安装》](https://hiascend.com/document/redirect/CannCommunityInstSoftware)。
    <!-- end id1 -->
 2. mstx API样例代码集成在Ascend-cann-toolkit包中，路径为$\{INSTALL\_DIR\}/tools/mstx/samples。

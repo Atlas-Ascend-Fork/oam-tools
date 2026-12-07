@@ -4,7 +4,7 @@
 
 msprof支持采集AI任务运行时相关的性能数据，并且在采集后可以自动进行性能数据解析和文件落盘。
 
-<!-- npu="950,A3,910b,910,310p,310b" id1 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
 ## 命令格式
 
 登录运行环境，可在任意目录下执行以下命令。
@@ -24,7 +24,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 
 --ascendcl=<ascendcl-value\>：可选，控制acl接口性能数据采集的开关，可选on或off，默认为on。可采集acl接口性能数据，包括Host与Device之间、Device间的同步异步内存复制时延等。
 
-<!-- npu="950,A3,910b,910,310p,310b" id29 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id29 -->
 ### model-execution
 
 --model-execution=<model-execution-value\>：可选，控制ge model execution性能数据采集开关，可选on或off，默认为off。此开关后续版本会废弃，请使用--task-time开关控制相关数据采集。
@@ -34,7 +34,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 
 --runtime-api=<runtime-api-value\>：可选，控制runtime API性能数据采集开关，可选on或off，默认为off。可采集runtime API性能数据，包括Host与Device之间、Device间的同步异步内存复制时延等。
 
-<!-- npu="950,A3,910b,910,310p,310b" id28 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id28 -->
 ### hccl
 
 --hccl=<hccl-value\>：可选，控制通信数据采集开关，可选on或off，默认为off。该数据只在多卡、多节点或集群场景下生成。此开关后续版本会废弃，请使用--task-time开关控制相关数据采集。
@@ -86,6 +86,9 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
     <!-- npu="310p" id3 -->
   - Atlas推理系列产品：不支持
     <!-- end id3 -->
+    <!-- npu="960" id31 -->
+  - Ascend 960PR&960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
+    <!-- end id31 -->
 - PipelineExecuteUtilization：计算类和搬运类指令耗时和占比，统计`fixpipe_exe_ratio`时，需要使用该取值。
 
     <!-- npu="310p" id4 -->
@@ -103,6 +106,9 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
     <!-- npu="950" id8 -->
   - Ascend 950PR&950DT系列产品：不支持
     <!-- end id8 -->
+    <!-- npu="960" id37 -->
+  - Ascend 960PR&960DT系列产品：不支持
+    <!-- end id37 -->
 
 - MemoryAccess：算子在核上访存的带宽数据量。
 
@@ -118,13 +124,23 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
     <!-- npu="950" id12 -->
   - Ascend 950PR&950DT系列产品：不支持
     <!-- end id12 -->
+    <!-- npu="960" id38 -->
+  - Ascend 960PR&960DT系列产品：不支持
+    <!-- end id38 -->
   <!-- @ref: oam-tools/res/docs/zh/user_guide/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id2 -->
 
 - Custom：支持自定义需要采集的寄存器，例如：--aic-metrics=Custom:0x49,0x8,0x15,0x1b,0x64,0x10。Custom字段表示自定义类型，配置为具体的寄存器值，范围[0x1, 0x7FFFFFFF]。并非所有的可取值都有对应的PMU寄存器，若配置的值无对应PMU寄存器，则采集结果可能为0。配置的寄存器数最多不能超过8个，寄存器通过“,”区分开。寄存器的值支持十六进制或十进制。
 
-  <!-- npu="950" id36 -->
-  > [!NOTE]说明
-  >Ascend 950PR&950DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  <!-- npu="960,950" id36 -->
+  **说明：**
+
+  <!-- npu="950" id39 -->
+  Ascend 950PR&950DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  <!-- end id39 -->
+
+  <!-- npu="960" id40 -->
+  Ascend 960PR&960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  <!-- end id40 -->
   <!-- end id36 -->
 
 默认值：
@@ -147,6 +163,9 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 <!-- npu="950" id18 -->
 - Ascend 950PR&950DT系列产品：PipeUtilization
 <!-- end id18 -->
+<!-- npu="960" id41 -->
+- Ascend 960PR&960DT系列产品：PipeUtilization
+<!-- end id41 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id00002 -->
 
@@ -158,7 +177,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 
 已知在安装有glibc<2.34的环境上采集memory数据，可能触发glibc的一个已知[Bug 19329](https://sourceware.org/bugzilla/show_bug.cgi?id=19329)，通过升级环境的glibc版本可解决此问题。
 
-<!-- npu="950,A3,910b,910,310p,310b" id30 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id30 -->
 
 ### sys-hardware-mem-freq
 
@@ -167,6 +186,10 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 <!-- npu="950" id19 -->
 Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大可配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
 <!-- end id19 -->
+
+<!-- npu="960" id42 -->
+Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大可配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
+<!-- end id42 -->
 
 设置该参数需要`--sys-hardware-mem`参数设置为on。
 
@@ -194,6 +217,9 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大可配置10
 <!-- npu="A3" id25 -->
 - Atlas A3系列产品：分析AI Core命中L2次数推荐使用--aic-metrics=L2Cache。
 <!-- end id25 -->
+<!-- npu="960" id32 -->
+- Ascend 960PR&960DT系列产品：当`--l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
+<!-- end id32 -->
 
 ### ge-api
 
@@ -219,7 +245,7 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大可配置10
 - on：开启
 - off：关闭，默认为off
 
-<!-- npu="950" id26 -->
+<!-- npu="960,950" id26 -->
 
 ### task-block
 
@@ -227,12 +253,24 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大可配置10
 
 仅以下型号支持该参数：
 
-Ascend 950PR&950DT系列产品：可选on或off，默认值为off。
+<!-- npu="950" id33 -->
+- Ascend 950PR&950DT系列产品：可选on或off，默认值为off。
+<!-- end id33 -->
+<!-- npu="960" id34 -->
+- Ascend 960PR&960DT系列产品：可选on或off，默认值为off。用户使能`--task-block=all`采集block pmu时，每条流第一个采集Profiling的算子会引入额外的调度开销，每个核10-15ns，后续算子不受影响。
+<!-- end id34 -->
+
 <!-- end id26 -->
 
+<!-- npu="960" id35 -->
+### optype
+
+--optype=<optype-value\>：可选，`--task-block=all`时必选，算子的操作类型，用于使能算子以task为粒度打开stars log和profile。取值为字符串，以英文逗号分隔。
+
+<!-- end id35 -->
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id00005 -->
 
-<!-- npu="950,A3,910b,910,310p,310b" id27 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id27 -->
 
 ## 使用示例
 

@@ -12,7 +12,7 @@
 |方式二：使用msproftx扩展接口采集并落盘性能数据|当用户需要定位应用程序或上层框架程序的性能瓶颈时，可在Profiling采集进程内（acl.prof.start接口、acl.prof.stop接口之间）调用msproftx，开启记录应用程序执行期间特定事件发生的时间跨度，并将数据写入性能数据文件，再使用msprof工具解析该文件，并导出展示性能分析数据。|
 |方式三：订阅算子信息|将采集到的性能数据解析后写入管道，由用户读入内存，再由用户调用API获取性能数据。|
 
-<!-- npu="950,A3,910b,910,310p,310b" id22 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id22 -->
 注：接口详细说明，请参见《[Runtime运行时API](https://gitcode.com/cann/runtime/blob/master/docs/zh/api_ref/README.md)》。
 <!-- end id22 -->
 
@@ -41,7 +41,7 @@
 
 > [!NOTE]说明
 >aclprofInit接口传入的性能采集数据的落盘路径，需要确保用户进程具有读写权限。
-<!-- npu="950,A3,910b,910,310p,310b,IPV350" id23 -->
+<!-- npu="960,950,A3,910b,910,310p,310b,IPV350" id23 -->
 >接口详细说明，请参见《[Runtime运行时API](https://gitcode.com/cann/runtime/blob/master/docs/zh/api_ref/README.md)》。
 <!-- end id23 -->
 
@@ -113,7 +113,7 @@ aclprofFinalize();
 
 > [!NOTE]说明
 >当只开启msproftx功能时，aclprofCreateConfig接口的deviceIdList参数值需设为空，deviceNums参数值设为0。
-<!-- npu="950,A3,910b,910,310p,310b,IPV350" id24 -->
+<!-- npu="960,950,A3,910b,910,310p,310b,IPV350" id24 -->
 >接口详细说明，请参见《[Runtime运行时API](https://gitcode.com/cann/runtime/blob/master/docs/zh/api_ref/README.md)》。
 <!-- end id24 -->
 
@@ -320,11 +320,11 @@ aclprofFinalize();
 ## 采集数据说明
 
 采集性能数据后请将原始数据文件解析并导出为可视化的性能数据文件，保存在PROF\_XXX/mindstudio\_profiler\_output目录下。
-<!-- npu="950,A3,910b,910,310p,310b" id1 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
 解析详细操作请参见[使用msprof命令解析、查询与导出性能数据](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/msprof_parsing_instruct.md)。
 <!-- end id1 -->
 
-<!-- npu="950,A3,910b,910,310p,310b" id21 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id21 -->
 各参数对应的性能数据文件如下：
 
 - ACL_PROF_TASK_TIME/ACL_PROF_TASK_TIME_L0:
@@ -338,7 +338,7 @@ aclprofFinalize();
 - ACL_PROF_ACL_API:msprof_\*.json中的CANN_AscendCL层级和api_statistic_*.csv文件
 - ACL_PROF_RUNTIME_API:msprof_\*.json中的CANN_Runtime层级和api_statistic_*.csv文件
 - ACL_PROF_HCCL_TRACE:msprof_\*.json中的Communication层级和communication_statistic_*.csv文件
-<!-- npu="950,A3,910b,910,310p,310b" id2 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id2 -->
 - ACL_PROF_AICPU:aicpu_\*.csv
 - ACL_PROF_L2CACHE:l2_cache_\*.csv
 <!-- end id2 -->
@@ -351,44 +351,44 @@ aclprofFinalize();
 - ACL_PROF_SYS_HARDWARE_MEM_FREQ：
   - 片上内存读写速率文件
   - msprof_\*.json中的LLC层级和llc_read_write_*.csv文件
-  <!-- npu="950,A3,910b,310b" id4 -->
+  <!-- npu="960,950,A3,910b,310b" id4 -->
   - msprof_\*.json中的acc_pmu层级
   <!-- end id4 -->
-  <!-- npu="950,A3,910b,310b" id5 -->
+  <!-- npu="960,950,A3,910b,310b" id5 -->
   - msprof_*.json中的Stars Soc Info层级
   <!-- end id5 -->
-  <!-- npu="950,A3,910b,910,310p,310b" id6 -->
+  <!-- npu="960,950,A3,910b,910,310p,310b" id6 -->
   - msprof_\*.json中的NPU MEM层级和npu_mem_*.csv文件
   <!-- end id6 -->
   - npu_module_mem_\*.csv
 <!-- npu="A3,910b,910,310b" id13 -->
 - ACL_PROF_SYS_IO_FREQ：msprof_\*.json中的NIC层级和nic_*.csv文件和msprof_*.json中的RoCE层级和roce_*.csv文件
 <!-- end id13 -->
-<!-- npu="950,A3,910b,910,310p" id14 -->
+<!-- npu="960,950,A3,910b,910,310p" id14 -->
 - ACL_PROF_SYS_INTERCONNECTION_FREQ：
 <!-- end id14 -->
-  <!-- npu="950,A3,910b,910,310p" id15 -->
+  <!-- npu="960,950,A3,910b,910,310p" id15 -->
   - msprof_\*.json中的PCIe层级和pcie_*.csv文件
   <!-- end id15 -->
-  <!-- npu="950,A3,910b" id16 -->
+  <!-- npu="960,950,A3,910b" id16 -->
   - msprof_\*.json中的HCCS层级和hccs_*.csv文件
   <!-- end id16 -->
-  <!-- npu="950,A3,910b" id17 -->
+  <!-- npu="960,950,A3,910b" id17 -->
   - msprof_\*.json中的Stars Chip Trans层级
   <!-- end id17 -->
-<!-- npu="950,A3,910b,910,310b" id18 -->
+<!-- npu="960,950,A3,910b,910,310b" id18 -->
 - ACL_PROF_DVPP_FREQ：dvpp_*.csv
 <!-- end id18 -->
-<!-- npu="950,A3,910b,910,310p,310b" id3 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id3 -->
 - ACL_PROF_HOST_SYS:
   - msprof_\*.json中的CPU Usage层级和host_cpu_usage_\*.csv文件
   - msprof_\*.json中的Memory Usage层级和host_mem_usage_\*.csv文件
 <!-- end id3 -->
-<!-- npu="950,A3,910b,910,310p,310b" id19 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id19 -->
 - ACL_PROF_HOST_SYS_USAGE/ACL_PROF_HOST_SYS_USAGE_FREQ:Host侧进程CPU利用率数据和Host侧进程内存利用率数据
 <!-- end id19 -->
 
-<!-- npu="950,A3,910b,910,310p,310b" id20 -->
+<!-- npu="960,950,A3,910b,910,310p,310b" id20 -->
 详细的性能数据信息请参考[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)。
 <!-- end id20 -->
 

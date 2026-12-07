@@ -7,11 +7,11 @@
 ## 环境准备
 
 1. 根据实际用户场景选择CANN相关软件包安装并配置CANN环境变量。
-   <!-- npu="950,A3,910b,910,310p,310b" id6 -->
+   <!-- npu="960,950,A3,910b,910,310p,310b" id6 -->
    具体请参见[《CANN软件安装》](https://hiascend.com/document/redirect/CannCommunityInstSoftware)。
    <!-- end id6 -->
 
-    <!-- npu="950,A3,910b,910,310p,310b" id1 -->
+    <!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
     Ascend EP场景下msprof工具路径为：\$\{INSTALL\_DIR\}/tools/profiler/bin，\$\{INSTALL\_DIR\}请替换为CANN软件安装后文件存储路径。以root用户安装为例，安装后文件默认存储路径为：/usr/local/Ascend/cann。
     <!-- end id1 -->
 
@@ -60,6 +60,9 @@
     <!-- npu="950" id7 -->
     <br>Ascend 950PR&950DT系列产品场景下，支持同一个Device同时拉起多个task-time采集任务；当aic-mode取值为task-based时，支持同一个Device同时拉起多个aic-metrics采集任务。
     <!-- end id7 -->
+    <!-- npu="960" id8 -->
+    <br>Ascend 960PR&960DT系列产品场景下，支持同一个Device同时拉起多个task-time采集任务；当aic-mode取值为task-based时，支持同一个Device同时拉起多个aic-metrics采集任务。
+    <!-- end id8 -->
   - 不建议性能数据的采集功能与Dump功能同时使用。Dump操作会影响系统性能，如果同时开启采集功能与Dump功能，会造成采集的性能数据指标不准确，启动采集前请关闭数据Dump。
 
 - 数据落盘约束
@@ -75,10 +78,10 @@
 - 兼容性和场景约束
   - 工具要求Python 3.7.5及以上版本。
   - 调用`aclInit()`接口完成初始化和调用`aclFinalize()`接口完成去初始化，才能获取到完整的性能数据。
-  <!-- npu="950,A3,910b,910,310p,310b,IPV350" id5 -->
+  <!-- npu="960,950,A3,910b,910,310p,310b,IPV350" id5 -->
   - 应用工程开发务必遵循[《应用开发 \(C&C++\)》](https://hiascend.com/document/redirect/cannCommunityadevguide)手册。如果应用程序已调用`aclInit()`接口完成初始化和调用`aclFinalize()`接口导致工具采集流程未正常结束，采集数据会不完整。最后1秒内已采集的数据可能因未及时落盘而丢失，但丢失的数据不大于2M，不影响已落盘的性能数据分析。
   <!-- end id5 -->
-  <!-- npu="950,A3,910b,910,310p,310b" id3 -->
+  <!-- npu="960,950,A3,910b,910,310p,310b" id3 -->
   - 使用pyACL API开发的应用工程在通过msprof命令行方式采集性能数据时，不支持在工程Python脚本中打开相对路径文件。Python脚本中包含打开相对路径文件的操作会导致采集性能数据报错。
   <!-- end id3 -->
   <!-- npu="910b,910,310p" id4 -->
