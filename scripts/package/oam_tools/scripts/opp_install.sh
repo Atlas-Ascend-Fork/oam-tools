@@ -191,20 +191,43 @@ updateinstallinfos() {
     in_feature_new="$5"
     chip_type_new="$6"
     _version=$(getrunpkginfo "${KEY_RUNPKG_VERSION}")
-    _target_install_dir="${version_install_dir}/${_INSTALL_INFO_SUFFIX}"
+    local _target_install_dir="${version_install_dir}/${_INSTALL_INFO_SUFFIX}"
+    local _stage_info
+    _stage_info=$(mktemp "${_target_install_dir}.tmp.XXXXXX") || {
+        logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to stage ${_target_install_dir}."
+        return 1
+    }
     _is_new_gen_param="false"
     if [ ! -f "${_target_install_dir}" ]; then
         _is_new_gen_param="true"
     else
+        cp -p "${_target_install_dir}" "${_stage_info}" || {
+            logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to copy ${_target_install_dir} to staging file."
+            rm -f "${_stage_info}"
+            return 1
+        }
+    fi
+    local _INSTALL_INFO_SUFFIX="${_stage_info#"${version_install_dir}"/}"
+    if [ "${_is_new_gen_param}" != "true" ]; then
         checkascendinfo
     fi
-    updateinstallinfo "${KEY_INSTALLED_UNAME}" "${_uname}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_UGROUP}" "${_ugroup}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_TYPE}" "${_type}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updatefeatureandchipinfo "${KEY_INSTALLED_FEATURE}" "${in_feature_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_PATH}" "${_path}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updateinstallinfo "${KEY_INSTALLED_VERSION}" "${_version}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-    updatefeatureandchipinfo "${KEY_INSTALLED_CHIP}" "${chip_type_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
+    local _update_result=0
+    updateinstallinfo "${KEY_INSTALLED_UNAME}" "${_uname}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    updateinstallinfo "${KEY_INSTALLED_UGROUP}" "${_ugroup}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    updateinstallinfo "${KEY_INSTALLED_TYPE}" "${_type}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    updatefeatureandchipinfo "${KEY_INSTALLED_FEATURE}" "${in_feature_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    updateinstallinfo "${KEY_INSTALLED_PATH}" "${_path}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    updateinstallinfo "${KEY_INSTALLED_VERSION}" "${_version}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    updatefeatureandchipinfo "${KEY_INSTALLED_CHIP}" "${chip_type_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}" || _update_result=1
+    if [ "${_update_result}" -ne 0 ]; then
+        rm -f "${_stage_info}"
+        return 1
+    fi
+    mv -f "${_stage_info}" "${_target_install_dir}" || {
+        logandprint "[ERROR]: ERR_NO:${FILE_WRITE_FAILED};ERR_DES:Failed to replace ${_target_install_dir} with staging file."
+        rm -f "${_stage_info}"
+        return 1
+    }
 }
 
 checkfileexist() {
