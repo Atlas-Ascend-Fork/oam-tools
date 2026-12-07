@@ -123,3 +123,18 @@ def test_invalid_mapping_line_is_ignored_before_numeric_conversion(analyzer, add
         == previous
     )
     assert analyzer.map_info == original
+
+
+def test_stack_frame_at_mapping_start_is_kept(analyzer):
+    analyzer.symbol = False
+    analyzer.reg_level = None
+    row = ["0x400000", "0x401000", "0x1000", "0x0", "/lib/example.so"]
+    analyzer.collect_info(None, row, "      " + " ".join(row), "")
+
+    stack = analyzer.parse_stackcore(
+        "", ["#0  0x400000 in ?? ()", "#1  0x401000 in ?? ()"]
+    )
+
+    assert stack.splitlines() == [
+        "#00 0x0000000000400000 0x0000000000400000 /lib/example.so"
+    ]

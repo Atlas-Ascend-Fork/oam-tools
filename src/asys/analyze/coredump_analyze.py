@@ -198,7 +198,7 @@ class CoreDump:
             start_address, end_address, key = values
             if (
                 int(start_address, ADDR_BIT_LEN)
-                < int(address, ADDR_BIT_LEN)
+                <= int(address, ADDR_BIT_LEN)
                 < int(end_address, ADDR_BIT_LEN)
             ):
                 stack_txt += (
