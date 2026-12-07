@@ -61,9 +61,9 @@ and legacy score conclusions as formal conversion authority.
   labels belong to the breakdown's `metrics_report.md`; optimization advice
   belongs to `cann-npu-perfanalysis`. Emitting either here is a contract violation.
 
-Read [references/schema-mapping.md](references/schema-mapping.md) before changing
+Read [references/schema-mapping_en.md](references/schema-mapping_en.md) before changing
 field names or identity rules, and
-[references/worked-example.md](references/worked-example.md) for a full run with
+[references/worked-example_en.md](references/worked-example_en.md) for a full run with
 the numbers each step produced.
 
 ## Identity contract
@@ -236,7 +236,7 @@ know it, because "no kernel attributed" describes the symptom, not the cause.
 The fourth fact — `outputs/model_architecture_graph.json` — needs the declared
 `branches` and top-level `dataflow`. Build it with the UI Skill's
 `build-source-overlay.mjs`, or emit it directly per
-[references/schema-mapping.md](references/schema-mapping.md) § Graph. Derive
+[references/schema-mapping_en.md](references/schema-mapping_en.md) § Graph. Derive
 activation edges from sequential `children` order and residual edges from
 `structures.<group>.branches`, then resolve cross-structure endpoints and optional
 ports from `dataflow.edges`, one edge identity per declaration. Never infer an

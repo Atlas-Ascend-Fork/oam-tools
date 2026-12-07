@@ -9,10 +9,10 @@ Render backend and source facts without inventing architecture, performance, own
 
 ## Read the relevant contracts
 
-- Read [references/data-contract.md](references/data-contract.md) before changing input paths, schemas, mapping identity, capabilities, or provenance.
-- Read [references/input-files.md](references/input-files.md) when identifying which model-side JSON, CSV, Trace, source, or Markdown files Skill 3 reads.
-- Read [references/ui-contract.md](references/ui-contract.md) before changing architecture, Layer navigation, Inspector, Operator List, TraceView, HBM, selection, styling, or tooltips.
-- Read [references/validation-matrix.md](references/validation-matrix.md) before changing validators, generation transactions, template synchronization, or final acceptance.
+- Read [references/data-contract_en.md](references/data-contract_en.md) before changing input paths, schemas, mapping identity, capabilities, or provenance.
+- Read [references/input-files_en.md](references/input-files_en.md) when identifying which model-side JSON, CSV, Trace, source, or Markdown files Skill 3 reads.
+- Read [references/ui-contract_en.md](references/ui-contract_en.md) before changing architecture, Layer navigation, Inspector, Operator List, TraceView, HBM, selection, styling, or tooltips.
+- Read [references/validation-matrix_en.md](references/validation-matrix_en.md) before changing validators, generation transactions, template synchronization, or final acceptance.
 - When changing architecture projection or graph rendering, also read the installed `pto-json-architecture-graph` Skill and its architecture contract. Keep the vendored graph validator synchronized.
 
 ## Preserve fact boundaries
