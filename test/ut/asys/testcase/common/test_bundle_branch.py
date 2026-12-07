@@ -30,6 +30,7 @@ import re
 import runpy
 import shutil
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -375,8 +376,8 @@ def test_download_libs_metadata_only_for_fetched_tars():
     )
     assert "fetched_bundle_tars" in content, "应只给本轮下载成功的 bundle tar 写元数据"
     assert "write_bundle_branch_metadata(bundle_branch, fetched_bundle_tars)" in content
-    # 本轮未取到的包若留着旧元数据，会被联编当成"已核对"错误放行。
-    assert "stale_meta" in content, "本轮未下载到的包应清掉其陈旧元数据"
+    # 下载失败时旧包未被替换，旧元数据仍描述该包的真实来源。
+    assert "os.remove(stale_meta)" not in content
 
 
 def test_download_libs_exits_when_no_bundle_fetched():
@@ -384,6 +385,30 @@ def test_download_libs_exits_when_no_bundle_fetched():
     content = (REPO_ROOT / "cmake" / "download_libs.py").read_text(encoding="utf-8")
     assert "if not fetched_bundle_tars:" in content
     assert "sys.exit(1)" in content, "无任何 bundle 包下载成功时应以非零码退出"
+
+
+def test_download_failure_preserves_old_bundle_branch(tmp_path, monkeypatch):
+    old_tar = tmp_path / "cann-oam-tools-release-aarch64.tar.gz"
+    old_tar.write_bytes(b"old master bundle")
+    old_meta = Path(f"{old_tar}.branch")
+    old_meta.write_text("master\n", encoding="utf-8")
+
+    def fake_run(command, **kwargs):
+        if command[0] == "wget" and command[-1].endswith("release-x86_64.tar.gz"):
+            Path(command[command.index("-O") + 1]).write_bytes(b"new release bundle")
+            return subprocess.CompletedProcess(command, 0, stderr="")
+        return subprocess.CompletedProcess(command, 1, stderr="download failed")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["download_libs.py", "--bundle_branch=9.1.0"])
+    monkeypatch.setattr(shutil, "which", lambda name: name)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    runpy.run_path(str(REPO_ROOT / "cmake" / "download_libs.py"), run_name="__main__")
+
+    assert old_tar.read_bytes() == b"old master bundle"
+    assert old_meta.read_text(encoding="utf-8") == "master\n"
+    new_meta = tmp_path / "cann-oam-tools-release-x86_64.tar.gz.branch"
+    assert new_meta.read_text(encoding="utf-8") == "9.1.0\n"
 
 
 @pytest.mark.parametrize("returncode", [0, 1])

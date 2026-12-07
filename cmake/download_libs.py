@@ -338,13 +338,8 @@ if __name__ == "__main__":
         )
         sys.exit(1)
     write_bundle_branch_metadata(bundle_branch, fetched_bundle_tars)
-    # 本轮没取到的包若还留着上一轮的元数据，会被联编时当成"已核对"而错误放行；
-    # 删掉元数据让 install_bundle.cmake 走"无元数据"告警分支，而非错误通过校验。
+    # 下载失败时旧包没有被替换，应保留与旧包配套的元数据供构建时校验。
     for tar in bundle_tars:
         if tar in downloaded:
             continue
         logging.warning("bundle tarball not fetched this run: %s", tar)
-        stale_meta = f"{tar}.branch"
-        if os.path.exists(stale_meta):
-            os.remove(stale_meta)
-            logging.warning("removed stale branch metadata %s", stale_meta)
