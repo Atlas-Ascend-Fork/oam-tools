@@ -1421,6 +1421,98 @@ class TestAnalyze(AssertTest):
         res_path = os.path.join(test_case_tmp, dirs, coretrace)
         self.assertTrue(check_file_contents(res_path, content))
 
+    def test_asys_analyze_coretrace_batch_and_fallback(self, mocker, caplog):
+        import subprocess as _subprocess
+        from types import SimpleNamespace
+        from collect.coretrace.coretrace_collect import ParseCoreTrace, ParseData
+
+        coretrace_txt = os.path.join(
+            st_root_path, "data/coredump/coretrace_1738757896_22994_test"
+        )
+        lib_path = os.path.join(st_root_path, "data/coredump/")
+
+        # 1) Full batched addr2line -a path through asys.main()
+        def _fake_batch_run_timed(cmd, **_kwargs):
+            deltas = cmd[cmd.index("-a") + 1 :]
+            lines = []
+            for d in deltas:
+                lines.append(f"0x{int(d, 16):016x}: fn_{d} at /src/app.c:10\n")
+            return SimpleNamespace(stdout="".join(lines))
+
+        sys.argv = [
+            CONF_SRC_PATH,
+            "analyze",
+            "-r=coretrace",
+            f"--file={coretrace_txt}",
+            f"--symbol_path={lib_path}",
+        ]
+        ParamDict().set_env_type("EP")
+        mocker.patch(
+            "collect.coretrace.coretrace_collect.check_command", return_value=True
+        )
+        mocker.patch(
+            "collect.coretrace.coretrace_collect.run_timed",
+            side_effect=_fake_batch_run_timed,
+        )
+        self.assertTrue(asys.main())
+        dirs = find_dir(test_case_tmp, "asys_output_")
+        coretrace = find_dir(os.path.join(test_case_tmp, dirs), "coretrace_")
+        res_path = os.path.join(test_case_tmp, dirs, coretrace)
+        self.assertTrue(check_file_contents(res_path, "fn_0x594"))
+        self.assertTrue(check_file_contents(res_path, "fn_0x4ac"))
+
+        # 2) Fallback path when batch output mismatches / times out / errors
+        calls = {"n": 0}
+
+        def _fake_fallback_run_timed(cmd, **_kwargs):
+            calls["n"] += 1
+            deltas = cmd[cmd.index("-a") + 1 :]
+            if len(deltas) > 1:
+                return SimpleNamespace(stdout="0xdeadbeef: mismatch\n")
+            if calls["n"] == 2:
+                raise _subprocess.TimeoutExpired(cmd=cmd, timeout=1)
+            if calls["n"] == 3:
+                raise OSError("addr2line failed")
+            return SimpleNamespace(stdout=f"0x{int(deltas[0], 16):016x}: serial_fn\n")
+
+        mocker.patch(
+            "collect.coretrace.coretrace_collect.run_timed",
+            side_effect=_fake_fallback_run_timed,
+        )
+        self.assertTrue(asys.main())
+
+        # 3) Exercise ParseData dynamic map mutations and dirty-flag invalidation
+        pdata = ParseData()
+        pdata.maps["/bin/a"] = [(0x1000, 0x2000)]
+        self.assertTrue(pdata.lookup(0x1100) == ("/bin/a", 0x1000))
+        pdata.maps["/bin/a"].append((0x3000, 0x4000))
+        self.assertTrue(pdata.lookup(0x3100) == ("/bin/a", 0x1000))
+        pdata.maps["/bin/a"][0] = (0x5000, 0x6000)
+        self.assertTrue(pdata.lookup(0x1100) is None)
+        self.assertTrue(pdata.lookup(0x5100) == ("/bin/a", 0x3000))
+        pdata.maps["/bin/a"].extend([(0x6500, 0x6800)])
+        pdata.maps["/bin/a"].insert(0, (0x0800, 0x0900))
+        pdata.maps["/bin/a"].pop()
+        pdata.maps["/bin/a"].remove((0x0800, 0x0900))
+        pdata.maps["/bin/a"].clear()
+        self.assertTrue(pdata.lookup(0x5100) is None)
+        pdata.maps.update({"/bin/c": [(0x9000, 0x9500)]})
+        self.assertTrue(pdata.lookup(0x9100) == ("/bin/c", 0x9000))
+        pdata.maps.setdefault("/bin/d", [(0xA000, 0xA500)])
+        self.assertTrue(pdata.lookup(0xA100) == ("/bin/d", 0xA000))
+        pdata.maps = {"/bin/b": [(0x7000, 0x8000)]}
+        self.assertTrue(pdata.lookup(0x7100) == ("/bin/b", 0x7000))
+        pdata.maps.pop("/bin/b")
+        self.assertTrue(pdata.lookup(0x7100) is None)
+        pdata.maps.clear()
+        self.assertTrue(
+            ParseCoreTrace._parse_batch_output(["0x10"], ["no_addr_header\n"]) is None
+        )
+        self.assertTrue(
+            ParseCoreTrace._parse_batch_output(["0x10", "0x20"], ["0x10: only_one\n"])
+            is None
+        )
+
     def test_asys_analyze_coretrace_files(self, mocker, caplog):
         coretrace_path = os.path.join(st_root_path, "data/coredump/")
         sys.argv = [
