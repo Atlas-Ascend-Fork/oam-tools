@@ -39,8 +39,11 @@ FULL_INSTALL_TYPES = frozenset({"full", "debug"})
 # 打包过程生成的元数据（cann-cmake scripts/package/filelist.py 的
 # generate_filelist/generate_record_file 生成并显式 chmod）。载荷权限随构建
 # 环境引入的 cann-cmake 版本漂移（master-058 chmod 0440、master-059 chmod 0640，
-# 与 root/非 root 无关）；安装阶段由安装器按 filelist install_mod 强制，
-# 安装树不受影响。CI 证据：PR #799 install ST 的
+# 与 root/非 root 无关）。注意：master-066 起安装树权限同样随 cann-cmake 版本
+# 演进（install_common_parser.sh 对 share/info/<pkg>/script/ 分两段 chmod：
+# 非 *.sh 文件 file_mod 640/644、*.sh 文件 script_mod 740/744；cann_uninstall.sh
+# TOTAL_UNINSTALL_MOD 750→740，--install_for_all 对齐 744），升级 cann-cmake
+# tag 时 installed_tree.tsv 基线需同步更新。CI 证据：PR #799 install ST 的
 # test_package_payload_matches_baseline 中仅这两个条目出现 owner-write 位差异
 # （基线 0440 / CI 实际 0640），其余 1400+ 条目一致。
 PACKAGE_GENERATED_METADATA = frozenset(

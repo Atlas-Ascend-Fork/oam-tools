@@ -5,7 +5,7 @@
 # http://www.apache.org/licenses/LICENSE-2.0
 type	mode_private	mode_shared	target	path
 l	0777	0777	{{ARCH}}-linux/bin	bin
-f	0750	0755		cann_uninstall.sh
+f	0740	0744		cann_uninstall.sh
 l	0777	0777	{{ARCH}}-linux/conf	conf
 l	0777	0777	{{ARCH}}-linux/include	include
 l	0777	0777	{{ARCH}}-linux/lib64	lib64
@@ -149,20 +149,20 @@ f	0640	0644		share/info/oam_tools/RECORD
 f	0640	0644		share/info/oam_tools/ascend_install.info
 f	0640	0644		share/info/oam_tools/scene.info
 d	0750	0755		share/info/oam_tools/script
-f	0740	0744		share/info/oam_tools/script/check_version_required.awk
+f	0640	0644		share/info/oam_tools/script/check_version_required.awk
 f	0740	0744		share/info/oam_tools/script/cleanup.sh
-f	0740	0744		share/info/oam_tools/script/common_func.inc
-f	0740	0744		share/info/oam_tools/script/common_func_v2.inc
-f	0740	0744		share/info/oam_tools/script/common_installer.inc
-f	0740	0744		share/info/oam_tools/script/common_interface.csh
-f	0740	0744		share/info/oam_tools/script/common_interface.fish
+f	0640	0644		share/info/oam_tools/script/common_func.inc
+f	0640	0644		share/info/oam_tools/script/common_func_v2.inc
+f	0640	0644		share/info/oam_tools/script/common_installer.inc
+f	0640	0644		share/info/oam_tools/script/common_interface.csh
+f	0640	0644		share/info/oam_tools/script/common_interface.fish
 f	0740	0744		share/info/oam_tools/script/common_interface.sh
-f	0740	0744		share/info/oam_tools/script/filelist.csv
-f	0740	0744		share/info/oam_tools/script/help.info
+f	0640	0644		share/info/oam_tools/script/filelist.csv
+f	0640	0644		share/info/oam_tools/script/help.info
 f	0740	0744		share/info/oam_tools/script/install.sh
 f	0740	0744		share/info/oam_tools/script/install_common_parser.sh
 f	0740	0744		share/info/oam_tools/script/msprof_install.sh
-f	0740	0744		share/info/oam_tools/script/multi_version.inc
+f	0640	0644		share/info/oam_tools/script/multi_version.inc
 f	0740	0744		share/info/oam_tools/script/oam_common.sh
 f	0740	0744		share/info/oam_tools/script/opp_custom_create_softlink.sh
 f	0740	0744		share/info/oam_tools/script/opp_custom_install.sh
@@ -171,11 +171,11 @@ f	0740	0744		share/info/oam_tools/script/opp_custom_uninstall.sh
 f	0740	0744		share/info/oam_tools/script/opp_install.sh
 f	0740	0744		share/info/oam_tools/script/opp_uninstall.sh
 f	0740	0744		share/info/oam_tools/script/opp_upgrade.sh
-f	0740	0744		share/info/oam_tools/script/script_operator.inc
+f	0640	0644		share/info/oam_tools/script/script_operator.inc
 f	0740	0744		share/info/oam_tools/script/uninstall.sh
 f	0740	0744		share/info/oam_tools/script/ver_check.sh
-f	0740	0744		share/info/oam_tools/script/version_cfg.inc
-f	0740	0744		share/info/oam_tools/script/version_compatiable.inc
+f	0640	0644		share/info/oam_tools/script/version_cfg.inc
+f	0640	0644		share/info/oam_tools/script/version_compatiable.inc
 f	0640	0644		share/info/oam_tools/version.info
 d	0750	0755		toolkit
 l	0777	0777	../tools	toolkit/tools

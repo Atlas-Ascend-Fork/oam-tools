@@ -309,7 +309,7 @@ mkdir -p ${third_party_path}
 |---|---|---|
 |msprobe|master|<https://gitcode.com/Ascend/msprobe>|
 |msprof|master|<https://gitcode.com/Ascend/msprof>|
-|cann-cmake|master-059|[cmake-master-059.tar.gz](https://cann-3rd.obs.cn-north-4.myhuaweicloud.com/cmake/cmake-master-059.tar.gz)|
+|cann-cmake|master-066|[cmake-master-066.tar.gz](https://cann-3rd.obs.cn-north-4.myhuaweicloud.com/cmake/cmake-master-066.tar.gz)|
 
 ## 环境验证
 
