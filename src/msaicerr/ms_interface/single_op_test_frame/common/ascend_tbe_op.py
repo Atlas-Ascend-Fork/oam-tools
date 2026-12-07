@@ -42,10 +42,6 @@ from ms_interface import utils
 from ms_interface.constant import Constant, NOT_RUN_EXEC_FAILED, NOT_RUN_LAUNCH_FAILED
 from ms_interface.dsmi_interface import DSMIInterface
 
-# parse_type words written into dump file names by DumpDataParser, used to locate the
-# tensor index in the name. "space" is normalized to "workspace" before the name is built.
-_DUMP_PARSE_TYPES = ("input", "output", "workspace")
-
 # npy file layout, used to read the data bytes without parsing the dtype
 _NPY_MAGIC_PREFIX = b"\x93NUMPY"
 _NPY_MAGIC_LEN = 8
@@ -634,25 +630,6 @@ class AscendOpKernelRunner:
             npy_f.seek(header_len, os.SEEK_CUR)
             return npy_f.read()
 
-    @staticmethod
-    def _get_tensor_index(tensor_file: str) -> int:
-        """
-        Get the tensor index from a dumped tensor file name.
-        The name is {kernel_name}.{parse_type}.{index}[.{dtype}].{npy|bin}
-        The index is located by the parse_type token rather than by scanning for digits:
-        the dtype segment is the raw dtype enum value when the enum is unknown to the
-        dump parser (e.g. kernel.input.0.99.bin), and the kernel name itself may contain
-        numeric segments (e.g. exception_info.2.1.20250609144925349).
-        @return: the tensor index, or -1 when it can not be resolved
-        """
-        segments = os.path.basename(tensor_file).split(".")
-        # the kernel name may also contain a parse_type word, take the last one
-        for pos in range(len(segments) - 1, -1, -1):
-            if segments[pos] in _DUMP_PARSE_TYPES:
-                index = segments[pos + 1] if pos + 1 < len(segments) else ""
-                return int(index) if index.isdigit() else -1
-        return -1
-
     def _fill_binary(
         self,
         bin_files: List,
@@ -678,14 +655,10 @@ class AscendOpKernelRunner:
                                          and no pointer tensor is obtained, please check plogs."
                     )
                 current_idx = idx + dynamic_tensor_count
-                sub_ptr_indexes = set(range(idx, current_idx))
-                bin_files_list = [
-                    file_name
-                    for file_name in bin_files
-                    if self._get_tensor_index(file_name) in sub_ptr_indexes
-                ]
+                # The pointer range uses positions in bin_files. File names
+                # carry indices local to each tensor kind.
                 self._fill_binary_subptr(
-                    bin_files_list,
+                    bin_files[idx:current_idx],
                     dynamic_tensor_count,
                     kernel_args,
                     sub_ptr_addrs.get(str(idx)),

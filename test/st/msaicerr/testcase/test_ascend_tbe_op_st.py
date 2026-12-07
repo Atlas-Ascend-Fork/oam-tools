@@ -462,30 +462,35 @@ class TestClassAscendOpKernelRunner(CommonAssert):
             array.tobytes(),
         )
 
-    def test_get_tensor_index(self):
-        """从dump文件名解析tensor下标"""
-        self.assertEqual(
-            getattr(AscendOpKernelRunner, "_get_tensor_index")("k.input.0.float32.npy"),
-            0,
+    def test_fill_binary_uses_dump_list_order(self, mocker, mock_runner, tmp_path):
+        chip_info = mocker.patch.object(ascend_tbe_op, "DSMIInterface")
+        chip_info.return_value.get_chip_info.return_value.get_complete_platform.return_value = "Ascend910B"
+        device = mock_runner.ascend_device
+        device.malloc.side_effect = [
+            ctypes.c_void_p(address)
+            for address in (0x10000, 0x200000, 0x400000, 0x600000)
+        ]
+
+        renamed_input = tmp_path / "1234567890123456.bin"
+        other_input = tmp_path / "k.input.1.uint8.npy"
+        output = tmp_path / "k.output.0.uint8.npy"
+        renamed_input.write_bytes(b"\x11")
+        np.save(other_input, np.array([0x22], dtype=np.uint8))
+        np.save(output, np.array([0x33], dtype=np.uint8))
+
+        hbm_list, kernel_args = [], []
+        groups = {"0": {"dynamic_tensor_count": 2, "args_list": ["0x10", "0x1"]}}
+        getattr(mock_runner, "_fill_binary")(
+            [str(renamed_input), str(other_input), str(output)],
+            hbm_list,
+            kernel_args,
+            groups,
+            "tail",
         )
-        self.assertEqual(
-            getattr(AscendOpKernelRunner, "_get_tensor_index")("k.input.11.int4.bin"),
-            11,
-        )
-        self.assertEqual(
-            getattr(AscendOpKernelRunner, "_get_tensor_index")("k.input.2.bin"), 2
-        )
-        self.assertEqual(
-            getattr(AscendOpKernelRunner, "_get_tensor_index")("no_index.npy"), -1
-        )
-        # dtype枚举未知时dtype段为纯数字，不能被当成下标
-        self.assertEqual(
-            getattr(AscendOpKernelRunner, "_get_tensor_index")("k.input.0.99.bin"), 0
-        )
-        # kernel名自身含数字段
-        self.assertEqual(
-            getattr(AscendOpKernelRunner, "_get_tensor_index")(
-                "exception_info.2.1.20250609144925349.input.0.99.bin"
-            ),
-            0,
-        )
+
+        tensor_bytes = [
+            call.args[2] for call in device.memcpy.call_args_list if call.args[3] == 1
+        ]
+        assert tensor_bytes == [b"\x11", b"\x22", b"\x33"]
+        assert len(kernel_args) == 2
+        assert hbm_list == kernel_args[1:]

@@ -578,33 +578,6 @@ def test_read_npy_payload_invalid_magic(tmp_path):
         getattr(AscendOpKernelRunner, "_read_npy_payload")(str(bad))
 
 
-@pytest.mark.parametrize(
-    "name, expected",
-    [
-        ("k.input.0.float32.npy", 0),
-        ("k.input.12.int64.npy", 12),
-        ("k.input.3.int4.bin", 3),
-        ("k.input.2.bin", 2),
-        ("k.workspace.1.int8.npy", 1),
-        ("k.output.3.float16.npy", 3),
-        # dtype段为原始枚举值(纯数字)，不能被当成下标
-        ("k.input.0.99.bin", 0),
-        ("k.input.1.77.bin", 1),
-        ("k.input.0.undefined.bin", 0),
-        # kernel名自身含数字段
-        ("exception_info.2.1.20250609144925349.input.0.99.bin", 0),
-        ("exception_info.2.1.20250609144925349.input.0.float32.bin", 0),
-        # kernel名自身含parse_type词，取最后一个
-        ("my.input.k.input.5.99.bin", 5),
-        ("no_index.npy", -1),
-        ("k.input.bin", -1),
-    ],
-)
-def test_get_tensor_index(name, expected):
-    """从dump文件名解析tensor下标，兼容带dtype/不带dtype/dtype为纯数字枚举等命名"""
-    assert getattr(AscendOpKernelRunner, "_get_tensor_index")(name) == expected
-
-
 def test_fill_binary_npy_input(mocker, tmp_path):
     """bin_list中为npy时按numpy加载后下发，下发字节数与数组一致"""
     runner, _ = make_runner(mocker)
@@ -627,8 +600,7 @@ def test_fill_binary_npy_input(mocker, tmp_path):
     assert build.call_args.kwargs["np_data"] == array.tobytes()
 
 
-def test_fill_binary_subptr_matches_npy_by_index(mocker, tmp_path):
-    """subptr场景下按文件名中的下标匹配，带dtype的npy也能被选中"""
+def test_fill_binary_subptr_selects_npy_inputs(mocker, tmp_path):
     runner, _ = make_runner(mocker)
     files = []
     for idx in range(2):
@@ -644,16 +616,15 @@ def test_fill_binary_subptr_matches_npy_by_index(mocker, tmp_path):
     subptr = mocker.patch.object(runner, "_fill_binary_subptr")
     sub_ptr = {"0": {"dynamic_tensor_count": 2, "args_list": ["0x10"]}}
     getattr(runner, "_fill_binary")(files, [], [], sub_ptr, "magic")
-    # 两个npy均按下标0、1被匹配进subptr列表
     assert subptr.call_args[0][0] == files
 
 
-def test_fill_binary_subptr_matches_numeric_dtype_name(mocker, tmp_path):
-    """dtype枚举未知时文件名形如 k.input.0.99.bin，dtype段不能被当成下标导致漏匹配"""
+def test_fill_binary_subptr_selects_renamed_dump_files(mocker, tmp_path):
+    """DumpDataParser replaces long basenames with numeric names."""
     runner, _ = make_runner(mocker)
     files = []
     for idx in range(2):
-        bin_file = tmp_path.joinpath(f"k.input.{idx}.99.bin")
+        bin_file = tmp_path.joinpath(f"12345678901234{idx}.bin")
         bin_file.write_bytes(b"\x01\x02\x03\x04")
         files.append(str(bin_file))
     mocker.patch.object(ascend_tbe_op.utils, "get_hexstr_value", return_value=16)
@@ -666,6 +637,32 @@ def test_fill_binary_subptr_matches_numeric_dtype_name(mocker, tmp_path):
     sub_ptr = {"0": {"dynamic_tensor_count": 2, "args_list": ["0x10"]}}
     getattr(runner, "_fill_binary")(files, [], [], sub_ptr, "magic")
     assert subptr.call_args[0][0] == files
+
+
+def test_fill_binary_subptr_keeps_output_separate(mocker, tmp_path):
+    runner, _ = make_runner(mocker)
+    dsmi = mocker.patch.object(ascend_tbe_op, "DSMIInterface")
+    dsmi.return_value.get_chip_info.return_value.get_complete_platform.return_value = (
+        "Ascend910B"
+    )
+    names = (
+        "k.input.0.float32.npy",
+        "k.input.1.float32.npy",
+        "k.output.0.float32.npy",
+    )
+    files = []
+    for value, name in enumerate(names):
+        path = tmp_path / name
+        np.save(path, np.array([value], dtype=np.float32))
+        files.append(str(path))
+
+    fill_subptr = mocker.patch.object(runner, "_fill_binary_subptr")
+    sub_ptr = {"0": {"dynamic_tensor_count": 2, "args_list": ["0x10", "0x1"]}}
+    hbm_list, kernel_args = [], []
+    getattr(runner, "_fill_binary")(files, hbm_list, kernel_args, sub_ptr, "magic")
+
+    assert fill_subptr.call_args.args[0] == files[:2]
+    assert len(hbm_list) == len(kernel_args) == 1
 
 
 def test_execute_kernel_register_kernel0(mocker):
