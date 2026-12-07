@@ -80,6 +80,20 @@ repos:
             | test/(ut|st)/msaicerr/res/
           )
 
+  # Python 3.7 基线版本看护：拦截 staged .py 文件引入 3.8+ 语法/API
+  # （如 math.prod、walrus、match 等），与 CANN 支持的 Python
+  # 3.7.x~3.14.x 对齐。规则/豁免写法见 scripts/check_python_compat.py；
+  # 全仓扫描由 host UT（test/host/test_check_python_compat.py，
+  # build.sh -u --component host）兜底。
+  - repo: local
+    hooks:
+      - id: python-version-guard
+        name: python 3.7 baseline version guard
+        entry: python3 scripts/check_python_compat.py
+        language: system
+        types: [python]
+        pass_filenames: true
+
   # Python 安全检查（bandit，仅 medium 及以上严重度）。
   # 用 1.8.6：bandit 1.9.x 要求 Python>=3.10，CI pre-commit 环境是 3.9，
   # 装 1.9.x 会失败。1.8.6 是兼容 Python 3.9 的最新版。

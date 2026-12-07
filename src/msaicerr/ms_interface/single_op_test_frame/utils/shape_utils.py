@@ -19,7 +19,16 @@
 shape utils module
 """
 
-from math import prod
+try:
+    from math import prod
+except ImportError:
+    # compatible with python3.7, math.prod is introduced since python3.8
+    def prod(iterable, start=1):
+        result = start
+        for item in iterable:
+            result *= item
+        return result
+
 
 import numpy as np
 from ms_interface.single_op_test_frame.common import dtype_trans

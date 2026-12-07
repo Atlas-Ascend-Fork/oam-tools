@@ -211,6 +211,7 @@ This repository uses `pre-commit` to automatically run code checks on commits. T
 | ----- | ----------- |
 | clang-format | C/C++ code formatting (follows `.clang-format` in the repository root) |
 | ruff | Python code checking and formatting (follows PEP 8) |
+| python-version-guard | Python 3.7 baseline version guard: at commit time, rejects 3.8+ syntax/APIs introduced by `.py` files under the guarded roots (`SCAN_ROOTS` in `scripts/check_python_compat.py`; e.g. `math.prod`, the walrus operator, `match` statements); the rules and the exemption pattern (`try/except ImportError` fallback) are documented in that script, and a full scan of the same roots is run by the host UT (`test/host/test_check_python_compat.py`) |
 | bandit | Python security checks (medium severity and above) |
 | codespell / typos | Spelling checks (the Ascend-specific word whitelist is configured in `.typos.toml` and `.pre-commit-config.yaml`) |
 | OAT | Open-source compliance check (remote Python hook, installed and run automatically by pre-commit; no manual configuration required) |

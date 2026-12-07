@@ -210,6 +210,7 @@ Committer 检视通过后，将标注 `/lgtm` 标签；Maintainer 最终审核�
 | ------ | ---- |
 | clang-format | C/C++ 代码格式化（遵循仓库根目录 `.clang-format`） |
 | ruff | Python 代码检查与格式化（遵循 PEP 8 规范） |
+| python-version-guard | Python 3.7 基线版本看护：提交时拦截受看护目录（`scripts/check_python_compat.py` 的 `SCAN_ROOTS`）下 `.py` 文件引入的 3.8+ 语法/API（如 `math.prod`、海象运算符、`match` 语句）；规则与豁免写法（`try/except ImportError` 回退）见该脚本，同一范围内的全量扫描由 host UT（`test/host/test_check_python_compat.py`）兜底 |
 | bandit | Python 安全检查（medium 及以上严重度） |
 | codespell / typos | 拼写检查（昇腾专有词白名单见 `.typos.toml` 与 `.pre-commit-config.yaml`） |
 | OAT | 开源合规检查（远程 Python hook，由 pre-commit 自动安装运行，无需手动配置） |
