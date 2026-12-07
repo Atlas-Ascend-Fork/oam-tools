@@ -805,6 +805,10 @@ class TestAsysDiagnose(AssertTest):
         )  # nosec B602  # test mock creation
         mocker.patch("subprocess.Popen", return_value=fake_ret)
         mocker.patch("drv.LoadSoType.get_ascend_ml", return_value=AsysDiagnose0())
+        # waiting 钉为静默空操作不改变本用例断言（期望串本就不含 spinner
+        # 输出）；保留它消除 wait_view 线程时序噪声与 t.join() 最长一个
+        # spinner 周期（0.4s）的空等，并与 without_a3 家族打桩策略一致。
+        mocker.patch("diagnose.asys_diagnose.waiting")
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=4)
         ret = (
             {2: ["Pass", "0"], 3: ["Pass", "0"]}
@@ -1462,6 +1466,9 @@ class TestAsysDiagnose(AssertTest):
         mocker.patch("subprocess.Popen", return_value=fake_ret)
         mocker.patch("drv.LoadSoType.get_ascend_ml", return_value=AsysDiagnose0())
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=4)
+        # #469：spinner 是线程调度时序噪声（周期数随宿主负载/GIL 竞争漂移），
+        # 期望串不再携带 spinner 输出，waiting 钉为静默空操作。
+        mocker.patch("diagnose.asys_diagnose.waiting")
         # 910_93 hbm_detect/cpu_detect bypass the mocked interface.run_diagnose
         # and call run_hbm/run_cpu: mock the dsmi/hal queries they touch so the
         # ECC stats are environment-independent (same mocks as the hbm cases).
@@ -1491,7 +1498,7 @@ class TestAsysDiagnose(AssertTest):
 
         AsysDiagnose().run()
         if run_mode == "stress_detect":
-            except_msg = """\r-\r\r\\\r\r|\r\r/\r
+            except_msg = """
  +------------------------+-----------------------------+
  | Group of 4 Device      | Diagnostic Result           |
  +========================+=============================+
@@ -1500,7 +1507,7 @@ class TestAsysDiagnose(AssertTest):
  +------------------------+-----------------------------+
 """
         elif run_mode == "cpu_detect":
-            except_msg = """\r-\r\r\\\r\r|\r\r/\r
+            except_msg = """
  +------------------------+-----------------------------+
  | Group of 4 Device      | Diagnostic Result           |
  +========================+=============================+
@@ -1509,7 +1516,7 @@ class TestAsysDiagnose(AssertTest):
  +------------------------+-----------------------------+
 """
         elif run_mode == "hbm_detect":
-            except_msg = """\r-\r\r\\\r\r|\r\r/\r
+            except_msg = """
  +------------------------+-----------------------------+
  | Group of 4 Device      | Diagnostic Result           |
  +========================+=============================+
@@ -1556,6 +1563,7 @@ class TestAsysDiagnose(AssertTest):
         mocker.patch("subprocess.Popen", return_value=fake_ret)
         mocker.patch("drv.LoadSoType.get_ascend_ml", return_value=AsysDiagnose0())
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=4)
+        mocker.patch("diagnose.asys_diagnose.waiting")
         mocker.patch.object(DeviceInfo, "get_ecc_isolated_page", return_value="-")
         mocker.patch.object(DeviceInfo, "get_phyid_from_logicid", return_value=0)
         mocker.patch.object(DeviceInfo, "get_masterid_from_phyid", return_value=0)
@@ -1573,7 +1581,7 @@ class TestAsysDiagnose(AssertTest):
         ParamDict().set_args(Args())
 
         AsysDiagnose().run()
-        except_msg = """\r-\r\r\\\r\r|\r\r/\r
+        except_msg = """
  +------------------------+-----------------------------+
  | Group of 4 Device      | Diagnostic Result           |
  +========================+=============================+

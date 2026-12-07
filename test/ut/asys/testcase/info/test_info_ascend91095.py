@@ -32,6 +32,7 @@ from ..conftest import AssertTest
 from common.device import DeviceInfo
 from common.chip_handler import g_device_map
 from info.asys_info import LSPCI_GREP_VERSION, AsysInfo
+from .status_stubs import pin_status_queries
 
 
 class TestInfo(AssertTest):
@@ -114,10 +115,15 @@ class TestInfo(AssertTest):
         @预期结果: 获取打屏关键词
         """
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=1)
+        pin_status_queries(mocker)
         ParamDict().set_env_type("EP")
         AsysInfo().get_status_info(0)
         captured = capsys.readouterr()
         self.assertTrue(captured.out.count("Device ID: 0") == 1)
+        # 桩芯片 910B4 命中 config_table ddr_* 行的负向前瞻过滤：即使
+        # memory 查询有值（1024/512）也不渲染 DDR 行。钉住该过滤行为，
+        # 防止桩芯片名改动后表格内容静默漂移。
+        self.assertTrue(captured.out.count("DDR Total (MB)") == 0)
 
     def test_info_status_d(self, capsys, mocker):
         """
@@ -128,6 +134,7 @@ class TestInfo(AssertTest):
         @预期结果: 获取打屏关键词
         """
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=2)
+        pin_status_queries(mocker)
         ParamDict().set_env_type("EP")
         AsysInfo().get_status_info(1)
         captured = capsys.readouterr()
@@ -154,6 +161,9 @@ class TestInfo(AssertTest):
 
         mocker.patch("drv.LoadSoType.get_drvdsmi_env_type", return_value=DrvDsmi())
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=1)
+        pin_status_queries(
+            mocker, skip=("get_device_memory_info", "get_device_hbm_info")
+        )
         ParamDict().set_env_type("EP")
         AsysInfo().get_status_info(0)
         captured = capsys.readouterr()
@@ -168,6 +178,10 @@ class TestInfo(AssertTest):
         @预期结果: 获取打屏关键词
         """
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=1)
+        pin_status_queries(mocker)
+        # 本用例钉的是 DDR 行出现的分支：910B4 命中 ddr_* 过滤会让 DDR 行
+        # 静默消失，换用不命中过滤的桩芯片名让 DDR 行真正渲染。
+        mocker.patch.object(DeviceInfo, "get_chip_info", return_value="Ascend 310P3")
         mocker.patch.object(
             DeviceInfo, "get_device_memory_info", return_value=[1024, 0]
         )
@@ -182,6 +196,8 @@ class TestInfo(AssertTest):
         AsysInfo().get_status_info(0)
         captured = capsys.readouterr()
         self.assertTrue(captured.out.count("Memory Information") == 1)
+        self.assertTrue(captured.out.count("DDR Total (MB)") == 1)
+        self.assertTrue(captured.out.count("DDR Used (MB)") == 1)
         self.assertTrue(captured.out.count("HBM Voltage") == 1)
 
     def test_info_status_bus(self, capsys, mocker):
@@ -193,6 +209,7 @@ class TestInfo(AssertTest):
         @预期结果: 获取打屏关键词
         """
         mocker.patch.object(DeviceInfo, "get_device_count", return_value=1)
+        pin_status_queries(mocker)
         mocker.patch.object(
             DeviceInfo,
             "get_device_bus_info",
