@@ -225,6 +225,7 @@ class AicoreErrorParser:
         json_file_backup = ""
         cce_file_backup = ""
         cce_file = ""
+        tiling_key_marker = f"_{tiling_key}."
         for file_name in kernel_file_list:
             if not os.path.exists(file_name):
                 continue
@@ -233,8 +234,7 @@ class AicoreErrorParser:
             elif file_name.endswith(".json") and (not file_name.endswith("_loc.json")):
                 json_file_backup = file_name
             elif file_name.endswith(".cce"):
-                tiling_key = "_" + str(tiling_key) + "."
-                if tiling_key in file_name:
+                if tiling_key_marker in file_name:
                     cce_file = file_name
                 cce_file_backup = file_name
         if not os.path.exists(bin_file):

@@ -376,3 +376,19 @@ def test_parse_full_flow(mocker):
     )
     mocker.patch.object(info, "analyse", return_value="result")
     assert parser.parse() == Constant.MS_AICERR_NONE_ERROR
+
+
+def test_fill_kernel_backup_matches_non_first_cce_tiling_key(tmp_path):
+    cce_100 = tmp_path / "op_100.cce"
+    cce_200 = tmp_path / "op_200.cce"
+    cce_300 = tmp_path / "op_300.cce"
+    for f in (cce_100, cce_200, cce_300):
+        f.write_text("// cce", encoding="utf-8")
+
+    _, _, cce_file = AicoreErrorParser._fill_kernel_backup(
+        [str(cce_100), str(cce_200), str(cce_300)],
+        "",
+        "",
+        "200",
+    )
+    assert cce_file == str(cce_200)
