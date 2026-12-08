@@ -301,7 +301,9 @@ class ParseTrace:
             )
             use_msg_data = 0
             for item_list in struct_info.get("item_lists"):
-                item_txt, use_byte = self.parse_msg_data(fp, item_list, txt_size)
+                item_txt, use_byte = self.parse_msg_data(
+                    fp, item_list, txt_size - use_msg_data
+                )
                 msg_txt += item_txt
                 use_msg_data += use_byte
             # txt_size not used up, skipping byte length

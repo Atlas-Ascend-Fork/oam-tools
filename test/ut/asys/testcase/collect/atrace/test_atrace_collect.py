@@ -361,3 +361,40 @@ def test_native_trace_rejects_invalid_recorded_offset(offset, tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout.splitlines()[-1]) == ""
     assert trace_file.read_bytes() == original
+
+
+def test_parse_data_segment_decrements_txt_size_across_fields(monkeypatch):
+    import io
+    import struct
+    from collect.trace import ParseTrace
+    from collect.trace.trace_collect import TRACE_STRUCT_FIELD_TYPE_UINT32
+
+    parser = ParseTrace(is_file=True)
+    struct_dict = {
+        1: {
+            "struct_name": "pair_record",
+            "item_lists": [
+                ["a", TRACE_STRUCT_FIELD_TYPE_UINT32, 0, 4],
+                ["b", TRACE_STRUCT_FIELD_TYPE_UINT32, 0, 4],
+            ],
+        }
+    }
+    monkeypatch.setattr(parser, "parse_ctrl_head", lambda fp, tf: (0, 0, 0))
+    monkeypatch.setattr(parser, "parse_struct_segment", lambda fp: struct_dict)
+
+    seg_head = struct.pack("<4I", 0, 8, 1, 0)
+    payload = struct.pack("<II", 10, 0xDEADBEEF)
+
+    # txt_size=4 covers only field 'a'; field 'b' must not read the 4 padding bytes.
+    rec_head = struct.pack("<QI?B2x", 0, 4, False, 1)
+    out = parser.parse_data_segment(io.BytesIO(seg_head + rec_head + payload), "t.bin")
+    assert "a[10]" in out
+    assert "b[]" in out
+    assert "3735928559" not in out
+
+    # txt_size=6 leaves only 2 bytes for 4-byte field 'b' -> must raise ValueError.
+    rec_head_trunc = struct.pack("<QI?B2x", 0, 6, False, 1)
+    with pytest.raises(ValueError):
+        parser.parse_data_segment(
+            io.BytesIO(seg_head + rec_head_trunc + payload), "t.bin"
+        )
