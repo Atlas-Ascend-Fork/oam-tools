@@ -66,8 +66,7 @@ int32_t HdcClientInit(HDC_CLIENT* client)
 }
 
 /**
- * @brief       crete HDC client
- * @param [in]  client : HDC initialization handle
+ * @brief       create HDC client
  * @param [in]  type   : create client hdc service type
  * @return
  *      IDE_DAEMON_OK:    init succ
@@ -195,10 +194,9 @@ static void IoVecListFree(std::list<struct IoVec>& ioList)
 }
 
 /**
- * @brief get packet to recv_buf
+ * @brief get packet into ioVec
  * @param packet: HDC packet
- * @param recv_buf: a buffer that stores the result
- * @param buf_len: the length of recv_buf
+ * @param ioVec: vector buffer descriptor that stores the result and its length
  *
  * @return
  *      IDE_DAEMON_OK:    store data succ
@@ -363,8 +361,9 @@ ERROR_BRANCH:
 /**
  * @brief get data from hdc session by block mode
  * @param session: HDC session
- * @param recv_buf: a buffer that stores the result
- * @param recv_len: the length of recv_buf
+ * @param recvBuf: a buffer that stores the result
+ * @param recvLen: output parameter for the actual received length
+ * @param timeout: read timeout duration
  *
  * @return
  *      IDE_DAEMON_OK:    read succ
@@ -382,8 +381,8 @@ int32_t HdcRead(HDC_SESSION session, IdeRecvBuffT recvBuf, IdeI32Pt recvLen, uin
 /**
  * @brief get data from hdc session by non-block mode
  * @param session: HDC session
- * @param recv_buf: a buffer that stores the result
- * @param recv_len: the length of recv_buf
+ * @param recvBuf: a buffer that stores the result
+ * @param recvLen: output parameter for the actual received length
  *
  * @return
  *      IDE_DAEMON_OK:    read succ
@@ -529,8 +528,8 @@ int32_t HdcWriteNb(HDC_SESSION session, IdeSendBuffT buf, int32_t len)
 
 /**
  * @brief connect remote hdc server
- * @param peer_node: Node number of the node where Device is located
- * @param peer_devid: Device ID of the unified number in the host
+ * @param peerNode: Node number of the node where Device is located
+ * @param peerDevid: Device ID of the unified number in the host
  * @param client: HDC Client handle corresponding to the newly created Session
  * @param session: created session
  *
@@ -565,9 +564,9 @@ int32_t HdcSessionConnect(int32_t peerNode, int32_t peerDevid, HDC_CLIENT client
 
 /**
  * @brief connect remote hal hdc server
- * @param peer_node: Node number of the node where Device is located
- * @param peer_devid: Device ID of the unified number in the host
- * @param host_pid: pid of host app process
+ * @param peerNode: Node number of the node where Device is located
+ * @param peerDevid: Device ID of the unified number in the host
+ * @param hostPid: pid of host app process
  * @param client: HDC Client handle corresponding to the newly created Session
  * @param session: created session
  *
@@ -714,11 +713,10 @@ int32_t IdeGetVfIdBySession(HDC_SESSION session, int32_t& vfId)
 /**
  * @brief Create a data frame to send tlv
  * @param type: request type
- * @param dev_id: device id
- * @param value:the value to send
- * @param value_len: the length of value
+ * @param value: the value to send
+ * @param valueLen: the length of value
  * @param buf: the data frame to send tlv
- * @param buf_len: the data length of frame
+ * @param bufLen: the data length of frame
  *
  * @return
  *        IDE_DAEMON_OK: succ

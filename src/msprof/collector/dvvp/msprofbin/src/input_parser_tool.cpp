@@ -1237,7 +1237,7 @@ void InputParser::SetHostSysUsageParam(const std::string& hostSysUsageParam)
 
 /**
  * @brief check host-sys parameter is valid or not
- * @param cmd_info: command info
+ * @param cmdInfo: command info
  *
  * @return
  *        MSPROF_DAEMON_OK: succ
@@ -2040,7 +2040,7 @@ int32_t InputParser::CheckLlcProfilingValid(const struct MsprofCmdInfo& cmdInfo)
 
 /**
  * @brief check sys-period parameter is valid or not
- * @param cmd_info: command info
+ * @param cmdInfo: command info
  *
  * @return
  *        MSPROF_DAEMON_OK: succ
@@ -2079,7 +2079,7 @@ int32_t InputParser::CheckSysPeriodValid(const struct MsprofCmdInfo& cmdInfo) co
 
 /**
  * @brief check sys-devices parameter is valid or not
- * @param cmd_info: command info
+ * @param cmdInfo: command info
  *
  * @return
  *        MSPROF_DAEMON_OK: succ
