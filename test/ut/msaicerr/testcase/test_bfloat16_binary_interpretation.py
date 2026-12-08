@@ -16,6 +16,8 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
+import json
+
 import numpy as np
 import pytest
 from ms_interface import dump_data_parser as module
@@ -115,3 +117,142 @@ def test_bfloat16_binary_preserves_real_values_when_extension_is_available(tmp_p
     data = np.load(parser.bin_data_list[0]).view(np.dtype("bfloat16"))
     np.testing.assert_array_equal(data.astype(np.float32), [1, -2, 0.5])
     assert data.tobytes() == source.read_bytes()
+
+
+def test_bfloat16_build_data_stats_preserves_binary_values(registered_bfloat, tmp_path):
+    source = tmp_path / "values.bin"
+    source.write_bytes(bytes.fromhex("803f00c0003f"))
+    parser = DumpDataParser(str(source), AicErrorInfo())
+    stats = parser._build_data_stats(
+        str(source), np.array([], dtype=np.int8), "undefined", None
+    )
+    bf16_entries = [e for e in stats if e["Possible_dtype"] == "bfloat16"]
+    assert len(bf16_entries) == 1
+    summary = bf16_entries[0]["summary"]
+    assert summary["max"] == pytest.approx(1.0)
+    assert summary["min"] == pytest.approx(-2.0)
+    assert summary["mean"] == pytest.approx(-1.0 / 6.0)
+    assert isinstance(summary["max"], float)
+    assert registered_bfloat.events == ["register", "dtype", "read"]
+    json.dumps(stats, allow_nan=False)
+
+
+def test_bfloat16_build_data_stats_serializes_nonfinite_values(
+    registered_bfloat, tmp_path
+):
+    source = tmp_path / "nonfinite.bin"
+    source.write_bytes(bytes.fromhex("807fc07f"))
+    parser = DumpDataParser(str(source), AicErrorInfo())
+    stats = parser._build_data_stats(
+        str(source), np.array([], dtype=np.int8), "undefined", None
+    )
+    bf16_entries = [e for e in stats if e["Possible_dtype"] == "bfloat16"]
+    assert len(bf16_entries) == 1
+    summary = bf16_entries[0]["summary"]
+    assert summary["max"] == "nan"
+    assert summary["min"] == "nan"
+    json.dumps(stats, allow_nan=False)
+
+
+def test_bfloat16_known_dtype_converts_in_summary_stat_entry(tmp_path):
+    class _FakeBfloat16Array:
+        size = 3
+        dtype = "bfloat16"
+
+        def __init__(self):
+            self.converted_to = None
+
+        def astype(self, target_dtype):
+            self.converted_to = target_dtype
+            return np.array([1.0, -2.0, 0.5], dtype=target_dtype)
+
+    fake_arr = _FakeBfloat16Array()
+    parser = DumpDataParser(str(tmp_path / "known.bin"), AicErrorInfo())
+    stats = parser._build_data_stats(
+        str(tmp_path / "known.bin"), fake_arr, "bfloat16", "registered_bfloat16"
+    )
+    assert fake_arr.converted_to is np.float32
+    assert len(stats) == 1
+    assert stats[0]["Possible_dtype"] == "bfloat16"
+    summary = stats[0]["summary"]
+    assert summary["max"] == pytest.approx(1.0)
+    assert summary["min"] == pytest.approx(-2.0)
+    assert summary["mean"] == pytest.approx(-1.0 / 6.0)
+    assert summary["std"] == pytest.approx(float(np.std([1.0, -2.0, 0.5])))
+    json.dumps(stats, allow_nan=False)
+
+
+def test_bfloat16_chunked_stats_avoid_full_copy_and_match_numpy(monkeypatch):
+    values = np.array(
+        [1.0, -2.0, 0.5, 4.25, -3.5, 0.0, 7.5, -1.25, 2.5, -6.0], dtype=np.float32
+    )
+
+    class _ChunkTrackedBfloat16Array:
+        dtype = "bfloat16"
+        ndim = 1
+
+        def __init__(self, data, record):
+            self._data = data
+            self._record = record
+            self.size = data.size
+
+        def __getitem__(self, item):
+            return _ChunkTrackedBfloat16Array(self._data[item], self._record)
+
+        def astype(self, target_dtype):
+            self._record.append(self.size)
+            return self._data.astype(target_dtype)
+
+    chunk_sizes = []
+    monkeypatch.setattr(DumpDataParser, "_BFLOAT16_STAT_CHUNK_SIZE", 4)
+    tracked = _ChunkTrackedBfloat16Array(values, chunk_sizes)
+
+    entry = DumpDataParser._summary_stat_entry("bfloat16", tracked)
+    assert chunk_sizes == [4, 4, 2]
+    assert entry is not None
+    summary = entry["summary"]
+    assert summary["max"] == pytest.approx(float(np.max(values)))
+    assert summary["min"] == pytest.approx(float(np.min(values)))
+    assert summary["mean"] == pytest.approx(float(np.mean(values, dtype=np.float64)))
+    assert summary["std"] == pytest.approx(float(np.std(values, dtype=np.float64)))
+    json.dumps(entry, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "values,exp_max,exp_min,exp_mean,exp_std",
+    [
+        (
+            np.array([1.0, 2.0, np.nan, -3.0, 4.0], dtype=np.float16),
+            "nan",
+            "nan",
+            "nan",
+            "nan",
+        ),
+        (
+            np.array([1.0, 2.0, np.inf, -3.0, 4.0], dtype=np.float16),
+            "inf",
+            -3.0,
+            "inf",
+            "nan",
+        ),
+        (
+            np.array([1.0, np.inf, -np.inf, 2.0, 3.0], dtype=np.float16),
+            "inf",
+            "-inf",
+            "nan",
+            "nan",
+        ),
+    ],
+)
+def test_bfloat16_chunked_stats_handle_nonfinite_across_chunks(
+    monkeypatch, values, exp_max, exp_min, exp_mean, exp_std
+):
+    monkeypatch.setattr(DumpDataParser, "_BFLOAT16_STAT_CHUNK_SIZE", 2)
+    entry = DumpDataParser._summary_stat_entry("bfloat16", values)
+    assert entry is not None
+    summary = entry["summary"]
+    assert summary["max"] == exp_max
+    assert summary["min"] == exp_min
+    assert summary["mean"] == exp_mean
+    assert summary["std"] == exp_std
+    json.dumps(entry, allow_nan=False)

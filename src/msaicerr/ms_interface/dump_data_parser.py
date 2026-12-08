@@ -523,6 +523,65 @@ class DumpDataParser:
             return str(value)
         return value
 
+    # 分块统计 bfloat16 时的单块元素数（float32 临时缓冲上限约 2 MB，避免大张量整表复制）
+    _BFLOAT16_STAT_CHUNK_SIZE = 1 << 19
+
+    @classmethod
+    def _summary_bfloat16_stats(cls, arr):
+        """分块转换 bfloat16 并按并行 Welford 算法合并统计量，避免大张量整表 astype 峰值翻倍。"""
+        total = arr.size
+        chunk_size = cls._BFLOAT16_STAT_CHUNK_SIZE
+        if total <= chunk_size:
+            chunk = arr.astype(np.float32)
+            return (
+                np.max(chunk).item(),
+                np.min(chunk).item(),
+                np.mean(chunk, dtype=np.float64).item(),
+                np.std(chunk, dtype=np.float64).item(),
+            )
+
+        if getattr(arr, "ndim", 1) == 1:
+            flat = arr
+        elif getattr(getattr(arr, "flags", None), "c_contiguous", False):
+            flat = arr.reshape(-1)
+        else:
+            flat = arr.flat
+
+        overall_max = None
+        overall_min = None
+        count = 0
+        mean = 0.0
+        m2 = 0.0
+        for start in range(0, total, chunk_size):
+            chunk = flat[start : start + chunk_size].astype(np.float32)
+            chunk_n = chunk.size
+            chunk_max = np.max(chunk).item()
+            chunk_min = np.min(chunk).item()
+            chunk_mean = np.mean(chunk, dtype=np.float64).item()
+            chunk_m2 = np.var(chunk, dtype=np.float64).item() * chunk_n
+            if count == 0:
+                overall_max = chunk_max
+                overall_min = chunk_min
+                count = chunk_n
+                mean = chunk_mean
+                m2 = chunk_m2
+            else:
+                overall_max = float(np.maximum(overall_max, chunk_max))
+                overall_min = float(np.minimum(overall_min, chunk_min))
+                new_count = count + chunk_n
+                if np.isfinite(mean) and np.isfinite(chunk_mean):
+                    delta = chunk_mean - mean
+                    mean = mean + delta * (chunk_n / new_count)
+                    m2 = m2 + chunk_m2 + delta * delta * (count * chunk_n / new_count)
+                else:
+                    mean = float(
+                        np.float64(mean) * (count / new_count)
+                        + np.float64(chunk_mean) * (chunk_n / new_count)
+                    )
+                    m2 = float("nan")
+                count = new_count
+        return overall_max, overall_min, mean, float(np.sqrt(m2 / count))
+
     @staticmethod
     def _summary_stat_entry(dtype, arr):
         """单 dtype 的 max/min/mean/std 统计，读取失败返回 None。"""
@@ -537,16 +596,25 @@ class DumpDataParser:
                         "std": "N/A",
                     },
                 }
-            acc_dtype = np.complex128 if np.iscomplexobj(arr) else np.float64
+            if dtype == "bfloat16" and arr.dtype != np.float32:
+                max_val, min_val, mean_val, std_val = (
+                    DumpDataParser._summary_bfloat16_stats(arr)
+                )
+            else:
+                acc_dtype = np.complex128 if np.iscomplexobj(arr) else np.float64
+                max_val = np.max(arr).item()
+                min_val = np.min(arr).item()
+                mean_val = np.mean(arr, dtype=acc_dtype).item()
+                std_val = np.std(arr, dtype=acc_dtype).item()
             return {
                 "Possible_dtype": dtype,
                 "summary": {
                     key: DumpDataParser._json_safe_stat(val)
                     for key, val in (
-                        ("max", np.max(arr).item()),
-                        ("min", np.min(arr).item()),
-                        ("mean", np.mean(arr, dtype=acc_dtype).item()),
-                        ("std", np.std(arr, dtype=acc_dtype).item()),
+                        ("max", max_val),
+                        ("min", min_val),
+                        ("mean", mean_val),
+                        ("std", std_val),
                     )
                 },
             }
@@ -563,17 +631,13 @@ class DumpDataParser:
         if np_dtype is not None:
             entry = self._summary_stat_entry(dtype, array)
             return [entry] if entry else []
-        # dtype 未知：从文件按常见 dtype 回读（bfloat16 需按 int16 载体处理）
+        # dtype 未知：从文件按常见 dtype 回读
         for guess in ConstManager.COMMON_DTYPE:
             try:
                 if guess == "bfloat16":
                     if not DumpDataParser._register_ext_dtype():
                         continue
-                    raw_data = np.fromfile(tensor_file, dtype=np.int16)
-                    data_f32 = raw_data.astype(np.float32)
-                    bf16_limit = 3.3895e38
-                    data_f32 = np.clip(data_f32, -bf16_limit, bf16_limit)
-                    arr = data_f32.astype("bfloat16")
+                    arr = np.fromfile(tensor_file, dtype=np.dtype("bfloat16"))
                 else:
                     arr = np.fromfile(tensor_file, dtype=np.dtype(guess))
             except (ValueError, TypeError, OSError):
