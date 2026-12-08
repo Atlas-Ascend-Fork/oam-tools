@@ -96,13 +96,21 @@ def thread_stacks_reg_info(cmd, thread, stacks, queue_reg_info):
         if not reg_cmd:
             return False
 
+        eof = False
         for stack in stacks:
             stack_id = stack.split(" ")[0][1:]
             reg_list = [None, None, None]
             gdb_process.stdin.write(f"frame {stack_id}\n")
             gdb_process.stdin.write(reg_cmd)
             while True:
-                line = gdb_process.stdout.readline().rstrip()
+                raw_line = gdb_process.stdout.readline()
+                if not raw_line:
+                    log_warning(
+                        f"gdb exited before returning register info for {thread} frame #{stack_id}."
+                    )
+                    eof = True
+                    break
+                line = raw_line.rstrip()
                 gdb_process.stdout.flush()
                 data_list = line.strip("\n").strip(" ").split()
                 if line.startswith("(gdb) rbp ") or line.startswith("(gdb) x29 "):
@@ -121,8 +129,11 @@ def thread_stacks_reg_info(cmd, thread, stacks, queue_reg_info):
                         line_num = f"#0{stack_id}"
                     _reg_info[thread][line_num] = reg_list
                     break
-        gdb_process.stdin.write("quit\n")
-        gdb_process.stdin.write("y\n")
+            if eof:
+                break
+        if not eof:
+            gdb_process.stdin.write("quit\n")
+            gdb_process.stdin.write("y\n")
 
         queue_reg_info.put(_reg_info)
         return True
@@ -296,13 +307,21 @@ class CoreDump:
             if not reg_cmd:
                 return _reg_info
 
+            eof = False
             for thread in self.bt_info.keys():
                 thread_id = thread.split(" ")[1]
                 gdb_process.stdin.write(f"thread {thread_id}\n")
                 gdb_process.stdin.write(reg_cmd)
                 reg_list = [None, None, None]
                 while True:
-                    line = gdb_process.stdout.readline().rstrip()
+                    raw_line = gdb_process.stdout.readline()
+                    if not raw_line:
+                        log_warning(
+                            f"gdb exited before returning register info for {thread}."
+                        )
+                        eof = True
+                        break
+                    line = raw_line.rstrip()
                     gdb_process.stdout.flush()
                     data_list = line.strip("\n").strip(" ").split()
                     if line.startswith("(gdb) rbp ") or line.startswith("(gdb) x29 "):
@@ -317,8 +336,11 @@ class CoreDump:
                     if all(reg_list):
                         _reg_info[thread] = reg_list
                         break
-            gdb_process.stdin.write("quit\n")
-            gdb_process.stdin.write("y\n")
+                if eof:
+                    break
+            if not eof:
+                gdb_process.stdin.write("quit\n")
+                gdb_process.stdin.write("y\n")
 
             return _reg_info
         finally:

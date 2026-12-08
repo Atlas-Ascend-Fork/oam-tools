@@ -17,6 +17,8 @@
 # ----------------------------------------------------------------------------
 
 import importlib.util
+import io
+import queue
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -135,3 +137,58 @@ def test_current_thread_with_numeric_tid_is_recorded(coredump_module, monkeypatc
     )
     stack_txt, _ = instance.start_gdb("[process]\n")
     assert "crash tid: 40907" in stack_txt
+
+
+class _StreamingGdbProcess:
+    def __init__(self, stdout_text):
+        self.stdin = Mock()
+        self.stdout = io.StringIO(stdout_text)
+        self.stderr = io.StringIO("")
+        self.poll = Mock(return_value=0)
+        self.wait = Mock(return_value=0)
+        self.terminate = Mock()
+        self.kill = Mock()
+
+
+def test_thread_stacks_reg_info_exits_on_gdb_eof(coredump_module, monkeypatch):
+    proc = _StreamingGdbProcess("(gdb) rbp 0x10\n\nrsp 0x20\n")
+    monkeypatch.setattr(coredump_module.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(
+        coredump_module, "_get_reg_info_cmd", Mock(return_value="info reg\n")
+    )
+    release_mock = Mock()
+    monkeypatch.setattr(coredump_module, "_release_gdb", release_mock)
+
+    result_queue = queue.Queue()
+    ok = coredump_module.thread_stacks_reg_info(
+        ["gdb"], "Thread 1 (LWP 10)", ["#0 frame0", "#1 frame1"], result_queue
+    )
+    assert ok is True
+    assert result_queue.get_nowait() == {"Thread 1 (LWP 10)": {}}
+    coredump_module.log_warning.assert_called_once()
+    assert "Thread 1 (LWP 10)" in coredump_module.log_warning.call_args[0][0]
+    release_mock.assert_called_once_with(proc)
+
+
+def test_get_reg_info_level_thread_exits_on_gdb_eof_and_preserves_completed_threads(
+    coredump_module, monkeypatch
+):
+    gdb_stdout = "\n(gdb) rbp 0x111\nrsp 0x222\nrip 0x333\n(gdb) rbp 0x444\n"
+    proc = _StreamingGdbProcess(gdb_stdout)
+    monkeypatch.setattr(coredump_module.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(
+        coredump_module, "_get_reg_info_cmd", Mock(return_value="info reg\n")
+    )
+    release_mock = Mock()
+    monkeypatch.setattr(coredump_module, "_release_gdb", release_mock)
+
+    instance = coredump_module.CoreDump("exe", "core", None, "")
+    instance.bt_info = {
+        "Thread 1 (LWP 10)": ["#0 frame0"],
+        "Thread 2 (LWP 20)": ["#0 frame0"],
+    }
+    reg_info = instance._get_reg_info_level_thread()
+    assert reg_info == {"Thread 1 (LWP 10)": ["0x111", "0x222", "0x333"]}
+    coredump_module.log_warning.assert_called_once()
+    assert "Thread 2 (LWP 20)" in coredump_module.log_warning.call_args[0][0]
+    release_mock.assert_called_once_with(proc)
