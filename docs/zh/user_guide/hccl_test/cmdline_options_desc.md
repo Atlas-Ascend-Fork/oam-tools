@@ -181,6 +181,7 @@
   - ccu_sched_only：使用CCU调度模式加速，相较于ccu_sched加速模式，不会发生回退情况。
   - host_ts：不支持此配置。
   - aiv_only：使用Device侧的AI Core计算单元加速，相较于aiv加速模式，不会发生回退情况。
+  - aiv_urma：使用Device侧的Vector Core（AIV）展开，通过URMA（Unified Remote Memory Access：统一远程内存访问）直驱通信。
 
   **注：该配置的优先级高于环境变量HCCL_OP_EXPANSION_MODE。**
   <!-- end id3 -->

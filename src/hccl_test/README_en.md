@@ -323,6 +323,7 @@ Ascend 950/960 supports specifying accelerator configuration through the `-a` pa
 | ccu_ms_only | CCU MS Only mode |
 | ccu_sched_only | CCU scheduling Only mode |
 | aicpu | AI CPU mode |
+| aiv_urma | AIV direct-drive URMA mode |
 
 The accelerator configuration is passed to HCCL through `HcclCommConfig.hcclOpExpansionMode` during communication domain initialization.
 

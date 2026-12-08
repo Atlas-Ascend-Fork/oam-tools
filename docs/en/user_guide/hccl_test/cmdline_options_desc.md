@@ -183,6 +183,7 @@ This section describes only the common parameters of the Open MPI tool. For more
   - ccu_sched_only: Uses CCU scheduling mode acceleration. Compared with the ccu_sched acceleration mode, no fallback will occur.
   - host_ts: This configuration is not supported.
   - aiv_only: Uses the AI Core compute unit on the Device side for acceleration. Compared with the aiv acceleration mode, no fallback occurs.
+  - aiv_urma: Uses the Vector Core (AIV) on the Device side for expansion, and communication is driven directly through URMA (Unified Remote Memory Access).
 
   **Note: The priority of this configuration is higher than that of the environment variable HCCL_OP_EXPANSION_MODE.**
   <!-- end id3 -->
