@@ -635,7 +635,10 @@ class TestAsysAnalyze(AssertTest):
         mocker.patch("subprocess.check_output", return_value=" main\n120 ".encode())
         self.assertTrue(
             not parse.parse_line(
-                0, "#0 0x7ffff7a17926 0x7ffff79d8000 /home/test/libatrace_test.so", [0]
+                0,
+                "#0 0x7ffff7a17926 0x7ffff79d8000 /home/test/libatrace_test.so",
+                [0],
+                {},
             )
         )
 
@@ -646,7 +649,10 @@ class TestAsysAnalyze(AssertTest):
         mocker.patch("subprocess.check_output", return_value=" main\n120 ".encode())
         self.assertTrue(
             not parse.parse_line(
-                0, "#0 0x7ffff7a17926 0x7ffff79d8000 /home/test/libatrace_test.so", [0]
+                0,
+                "#0 0x7ffff7a17926 0x7ffff79d8000 /home/test/libatrace_test.so",
+                [0],
+                {},
             )
         )
 
@@ -717,25 +723,25 @@ class TestAsysAnalyze(AssertTest):
         parse = ParseStackCore(None)
         with open(stackcore_file, "r", encoding="utf-8") as f:
             file_lines = f.readlines()
-        parse.set_maps_addr_binary_path(file_lines)
+        maps_addr_binary_path = parse.get_maps_addr_binary_path(file_lines)
         self.assertTrue(
-            parse.maps_addr_binary_path[94218685685760]
+            maps_addr_binary_path[94218685685760]
             == "/home/gwb/stackcore_unwind/atrace_test"
         )
         self.assertTrue(
-            parse.maps_addr_binary_path[139658125152256]
+            maps_addr_binary_path[139658125152256]
             == "/usr/lib/x86_64-linux-gnu/libnss_files-2.31.so"
         )
         self.assertTrue(
-            parse.maps_addr_binary_path[139658125234176]
+            maps_addr_binary_path[139658125234176]
             == "/usr/lib/x86_64-linux-gnu/librt-2.31.so"
         )
         self.assertTrue(
-            parse.maps_addr_binary_path[139658134937600]
+            maps_addr_binary_path[139658134937600]
             == "/usr/lib/x86_64-linux-gnu/libc-2.31.so"
         )
         self.assertTrue(
-            parse.maps_addr_binary_path[139658137460736]
+            maps_addr_binary_path[139658137460736]
             == "/usr/lib/x86_64-linux-gnu/ld-2.31.so"
         )
 

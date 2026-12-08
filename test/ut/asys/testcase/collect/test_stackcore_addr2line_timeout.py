@@ -106,5 +106,5 @@ class TestStackcoreAddr2lineTimeout(AssertTest):
         parser = stackcore_collect.ParseStackCore([])
         parser.file = "stackcore.txt"
         line = "0 00007f 00007f /lib/libc.so\n"
-        parser.parse_line(0, line, [line])
+        parser.parse_line(0, line, [line], {})
         self.assertTrue(seen.get("timeout") == ADDR2LINE_TIMEOUT)

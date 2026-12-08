@@ -70,3 +70,34 @@ def test_stackcore_run_returns_false_without_files(monkeypatch, tmp_path):
     monkeypatch.setattr(parser, "check_tool_exists", lambda: True)
 
     assert parser.run(str(tmp_path / "stackcore")) is False
+
+
+def test_stackcore_parse_does_not_reuse_mapping_from_previous_file(
+    monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    mapped_binary = tmp_path / "mapped.so"
+    mapped_binary.touch()
+    mapped_path = "/" + mapped_binary.relative_to(mapped_binary.anchor).as_posix()
+    first = tmp_path / "stackcore_first.txt"
+    second = tmp_path / "stackcore_second.txt"
+    stack = "[stack]\n#0 1004 1000 unavailable.so\n"
+    first.write_text(
+        f"{stack}[maps]\n1000-2000 r-xp 00000000 00:00 0 {mapped_path}\n",
+        encoding="utf-8",
+    )
+    second.write_text(stack, encoding="utf-8")
+
+    parser = stackcore_collect.ParseStackCore([])
+    monkeypatch.setattr(parser, "check_tool_exists", lambda: True)
+    monkeypatch.setattr(
+        stackcore_collect, "run_linux_cmd", lambda *_args, **_kwargs: False
+    )
+    monkeypatch.setattr(
+        parser, "get_source_location", lambda *_args: ["mapped_func", "sample.c:1"]
+    )
+
+    assert parser.start_parse_file(str(first))
+    assert parser.start_parse_file(str(second))
+    assert "mapped_func" in first.read_text(encoding="utf-8")
+    assert "mapped_func" not in second.read_text(encoding="utf-8")

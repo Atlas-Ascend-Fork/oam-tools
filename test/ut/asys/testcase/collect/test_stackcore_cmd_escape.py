@@ -54,7 +54,7 @@ def test_readelf_command_is_escaped(monkeypatch):
     )
 
     line = "0 00007f 00007f /tmp/dir;rm-rf;/libldsvo.so\n"
-    parser.parse_line(0, line, [line])
+    parser.parse_line(0, line, [line], {})
 
     cmd = seen["cmd"]
     assert cmd.startswith("readelf -h ")

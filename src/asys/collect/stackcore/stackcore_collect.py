@@ -45,7 +45,6 @@ class ParseStackCore:
         self.__readelf = "readelf"
         self.__addr2line = "addr2line"
         self.output_logs = {}
-        self.maps_addr_binary_path = {}
         self.lock = Lock()
 
     def check_tool_exists(self):
@@ -159,7 +158,7 @@ class ParseStackCore:
                 file_line += f"### {' ' * len(stack_addr)} {func_name} in {func_file} from {so_name}\n"
         return file_line
 
-    def parse_line(self, index, line, file_lines):
+    def parse_line(self, index, line, file_lines, maps_addr_binary_path):
         line_num, stack_addr, delta_addr, binary_path = line.strip("\n").split()[:4]
         so_name = os.path.basename(binary_path)
         # Obtain the actual binary file.
@@ -171,7 +170,7 @@ class ParseStackCore:
                     binary_path = so_path
                     break
         else:
-            maps_binary_path = self.maps_addr_binary_path.get(str_to_hex(delta_addr))
+            maps_binary_path = maps_addr_binary_path.get(str_to_hex(delta_addr))
             if maps_binary_path:
                 binary_path = maps_binary_path
 
@@ -213,9 +212,9 @@ class ParseStackCore:
         )
         return True
 
-    def set_maps_addr_binary_path(self, file_lines):
-        if self.symbol_path:
-            return
+    @staticmethod
+    def get_maps_addr_binary_path(file_lines):
+        maps_addr_binary_path = {}
         start_up = False
         for line in file_lines:
             if line.startswith("["):
@@ -235,7 +234,8 @@ class ParseStackCore:
             if not is_hexadecimal(start_addr):
                 continue
             start_addr_int = str_to_hex(start_addr)
-            self.maps_addr_binary_path[start_addr_int] = binary_path
+            maps_addr_binary_path[start_addr_int] = binary_path
+        return maps_addr_binary_path
 
     def start_parse_file(self, stackcore_file, count=0):
         """Parsing a single file"""
@@ -256,8 +256,9 @@ class ParseStackCore:
             self.error(f"The {stackcore_file_name} file is empty.")
             return False
 
-        # not symbol_path, get binary_path from maps
-        self.set_maps_addr_binary_path(file_lines)
+        maps_addr_binary_path = (
+            {} if self.symbol_path else self.get_maps_addr_binary_path(file_lines)
+        )
 
         start_up = False
         parse_tasks = []
@@ -286,7 +287,7 @@ class ParseStackCore:
         # pool shutdown indefinitely.
         with ThreadPoolExecutor(max_workers=self.PARSE_LINE_WORKERS) as line_pool:
             for task in parse_tasks:
-                line_pool.submit(self.parse_line, *task)
+                line_pool.submit(self.parse_line, *task, maps_addr_binary_path)
         file_lines = self.file_lines_add_stack_num(file_lines)
         return self.write_res_file(stackcore_file, file_lines)
 
