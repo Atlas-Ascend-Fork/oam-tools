@@ -179,7 +179,14 @@ def validate_graph(graph, config, model_id=None):
         if count is None:
             continue
         indices = _repeat_indices(item)
-        if len(indices) != int(count):
+        try:
+            repeat_count = int(count)
+        except (TypeError, ValueError, OverflowError):
+            issues.append(_issue(
+                'G1', 'error', item.get('id', '<graph>'),
+                f'repeatCount={count!r} 无法解析为整数'))
+            continue
+        if len(indices) != repeat_count:
             issues.append(_issue(
                 'G1', 'error', item.get('id', '<graph>'),
                 f'repeatCount={count} 与 instanceIndices 长度 {len(indices)} 不一致'))
@@ -435,12 +442,23 @@ def validate_graph(graph, config, model_id=None):
     return issues, detail
 
 
+class InputFileError(ValueError):
+    """A graph or config file could not be loaded as a JSON object."""
+
+
+def _load_object(path):
+    try:
+        with open(path, encoding='utf-8') as stream:
+            data = json.load(stream)
+    except (OSError, ValueError) as error:
+        raise InputFileError(f'无法读取 {path}: {error}') from error
+    if not isinstance(data, dict):
+        raise InputFileError(f'{path} 的根节点须为 JSON 对象')
+    return data
+
+
 def validate_file(graph_path, config_path):
-    with open(graph_path, encoding='utf-8') as stream:
-        graph = json.load(stream)
-    with open(config_path, encoding='utf-8') as stream:
-        config = json.load(stream)
-    return validate_graph(graph, config)
+    return validate_graph(_load_object(graph_path), _load_object(config_path))
 
 
 def main():
@@ -458,7 +476,10 @@ def main():
             sys.stderr.write(f'错误: 文件不存在: {path}\n')
             sys.exit(2)
 
-    issues, detail = validate_file(args.graph, args.config)
+    try:
+        issues, detail = validate_file(args.graph, args.config)
+    except InputFileError as error:
+        parser.exit(2, f'错误: {error}\n')
     errors = [i for i in issues if i['severity'] == 'error']
     warnings = [i for i in issues if i['severity'] == 'warning']
     report = {
