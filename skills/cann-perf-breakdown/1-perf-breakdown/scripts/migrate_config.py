@@ -15,9 +15,9 @@
 """
 migrate_config.py — convert a legacy v1 analysis_config.json to schema v2.
 
-The migration is a best-effort structural lift, NOT a re-validation. The result is
-marked migration.status = "legacy_unverified" so downstream never treats a migrated
-config as if it passed real v2 architecture validation.
+The migration is a best-effort structural lift. It checks layer_types and
+layer_indices, and transfers the other legacy fields without schema validation.
+The result is marked migration.status = "legacy_unverified".
 
 What it does:
   - schema_version -> 2
@@ -41,13 +41,23 @@ import sys
 
 
 def migrate(v1: dict) -> dict:
-    layer_types = v1.get('layer_types') or {}
+    layer_types = v1.get('layer_types')
+    if layer_types is None:
+        layer_types = {}
+    elif not isinstance(layer_types, dict):
+        raise ValueError('layer_types 须为 JSON 对象')
     layer_structure = v1.get('layer_structure') or {}
 
     layer_groups = []
     all_main_indices = set()
     for ltype, info in layer_types.items():
-        idxs = info.get('layer_indices', []) or []
+        if not isinstance(info, dict):
+            raise ValueError(f'layer_types[{ltype!r}] 须为 JSON 对象')
+        idxs = info.get('layer_indices')
+        if idxs is None:
+            idxs = []
+        elif not isinstance(idxs, list) or any(type(idx) is not int or idx < 0 for idx in idxs):
+            raise ValueError(f'layer_types[{ltype!r}].layer_indices 须为非负整数数组')
         all_main_indices.update(idxs)
         layer_groups.append({
             'type': ltype,
@@ -113,17 +123,34 @@ def main():
         sys.stderr.write(f'错误: 文件不存在: {args.config}\n')
         sys.exit(2)
 
-    with open(args.config, 'r', encoding='utf-8') as f:
-        v1 = json.load(f)
+    try:
+        with open(args.config, 'r', encoding='utf-8-sig') as f:
+            v1 = json.load(f)
+    except (OSError, ValueError, RecursionError) as error:
+        sys.stderr.write(f'错误: 无法读取配置 {args.config}: {error}\n')
+        sys.exit(2)
+
+    if not isinstance(v1, dict):
+        sys.stderr.write(f'错误: 配置 {args.config} 的根节点须为 JSON 对象\n')
+        sys.exit(2)
 
     if v1.get('schema_version') == 2:
         sys.stderr.write('输入已是 schema v2，无需迁移\n')
         sys.exit(1)
 
-    v2 = migrate(v1)
-    with open(args.output, 'w', encoding='utf-8') as f:
-        json.dump(v2, f, indent=2, ensure_ascii=False)
-        f.write('\n')
+    try:
+        v2 = migrate(v1)
+    except ValueError as error:
+        sys.stderr.write(f'错误: 无效配置 {args.config}: {error}\n')
+        sys.exit(2)
+    try:
+        # Complete UTF-8 encoding before touching the destination.
+        output = (json.dumps(v2, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+        with open(args.output, 'wb') as f:
+            f.write(output)
+    except (OSError, ValueError, RecursionError) as error:
+        sys.stderr.write(f'错误: 无法写入输出 {args.output}: {error}\n')
+        sys.exit(2)
     print(f'已迁移为 v2 (legacy_unverified): {args.output}')
     print(f'  num_main_layers={v2["architecture"]["num_main_layers"]}  '
           f'trace_instances={len(v2["trace_instances"])}')
