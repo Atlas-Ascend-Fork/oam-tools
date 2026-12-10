@@ -1,6 +1,6 @@
 {
   "arch": "aarch64",
-  "package_payload_entries": 519,
+  "package_payload_entries": 518,
   "normalization": [
     "{{ARCH}}-linux",
     "msprof-{{VERSION}}"
