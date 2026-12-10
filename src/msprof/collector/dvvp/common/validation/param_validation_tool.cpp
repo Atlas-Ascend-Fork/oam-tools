@@ -1148,7 +1148,7 @@ bool ParamValidation::CheckAiCoreEventsIsValid(const std::vector<std::string>& e
 {
     if (events.size() > Platform::instance()->GetMaxMonitorNumber()) {
         MSPROF_LOGE(
-            "ai core events size(%u) is bigger than %hu", events.size(), Platform::instance()->GetMaxMonitorNumber());
+            "ai core events size(%zu) is bigger than %hu", events.size(), Platform::instance()->GetMaxMonitorNumber());
         return false;
     }
     int32_t minEvent = 1;

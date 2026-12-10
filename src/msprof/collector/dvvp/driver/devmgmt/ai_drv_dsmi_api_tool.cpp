@@ -50,7 +50,7 @@ std::string DrvGeAicFrq(int32_t deviceId)
         return defAicFrq;
     }
 
-    MSPROF_LOGI("DrvGetAicoreInfo curFreq %u", freq);
+    MSPROF_LOGI("DrvGetAicoreInfo curFreq %" PRId64, freq);
     return std::to_string(freq);
 }
 

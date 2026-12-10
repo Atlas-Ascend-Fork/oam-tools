@@ -67,8 +67,8 @@ int32_t Uploader::Uinit()
 int32_t Uploader::UploadData(CONST_VOID_PTR data, int32_t len)
 {
     if (!isInited_) {
-        MSPROF_LOGE("Uploader was not inited.");
-        MSPROF_INNER_ERROR("EK9999", "Uploader was not inited.");
+        MSPROF_LOGE("Uploader was not initialized.");
+        MSPROF_INNER_ERROR("EK9999", "Uploader was not initialized.");
         return PROFILING_FAILED;
     }
 
@@ -89,8 +89,8 @@ int32_t Uploader::UploadData(CONST_VOID_PTR data, int32_t len)
 int32_t Uploader::UploadData(SHARED_PTR_ALIA<analysis::dvvp::ProfileFileChunk> fileChunkReq)
 {
     if (!isInited_) {
-        MSPROF_LOGE("Uploader was not inited.");
-        MSPROF_INNER_ERROR("EK9999", "Uploader was not inited.");
+        MSPROF_LOGE("Uploader was not initialized.");
+        MSPROF_INNER_ERROR("EK9999", "Uploader was not initialized.");
         return PROFILING_FAILED;
     }
 
@@ -112,8 +112,8 @@ void Uploader::Run(const error_message::ErrorManagerContext& errorContext)
 {
     MsprofErrorManager::instance()->SetErrorContext(errorContext);
     if (!isInited_) {
-        MSPROF_LOGE("Uploader was not inited.");
-        MSPROF_INNER_ERROR("EK9999", "Uploader was not inited.");
+        MSPROF_LOGE("Uploader was not initialized.");
+        MSPROF_INNER_ERROR("EK9999", "Uploader was not initialized.");
         return;
     }
 

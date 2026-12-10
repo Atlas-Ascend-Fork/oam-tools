@@ -43,7 +43,8 @@ protected:
         bool isFull = (queue_.size() == capacity_);
         if (isFull) {
             MSPROF_LOGW(
-                "IsFULL, QueueName: %s, QueueCapacity:%zu, QueueSize:%zu", queueName_.c_str(), capacity_, capacity_);
+                "IsFULL, QueueName: %s, QueueCapacity:%zu, QueueSize:%zu", queueName_.c_str(), capacity_,
+                queue_.size());
         }
         return isFull;
     }

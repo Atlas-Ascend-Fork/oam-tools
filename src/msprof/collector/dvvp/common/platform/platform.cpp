@@ -59,7 +59,7 @@ int32_t Platform::Init()
     MSPROF_EVENT("Profiling platform version: %s.", PROF_VERSION_INFO);
     std::unique_lock<std::mutex> lk(mtx_);
     if (platform_ != nullptr) {
-        MSPROF_LOGI("Profiling platform has been inited.");
+        MSPROF_LOGI("Profiling platform has been initialized.");
         return PROFILING_SUCCESS;
     }
     if (ascendHalAdaptor_.Init() != PROFILING_SUCCESS) {

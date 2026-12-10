@@ -78,7 +78,7 @@ int32_t DrvGetChannels(struct DrvProfChannelsInfo& channels)
         struct DrvProfChannelInfo channel;
         if (channelList.channel[i].channel_id == 0 ||
             channelList.channel[i].channel_id > AI_DRV_CHANNEL::PROF_CHANNEL_MAX) {
-            MSPROF_LOGE("Channel id is invalid, channelId=%u, i=%d", channelList.channel[i].channel_id, i);
+            MSPROF_LOGE("Channel id is invalid, channelId=%u, i=%u", channelList.channel[i].channel_id, i);
             continue;
         }
         channel.channelId = static_cast<analysis::dvvp::driver::AI_DRV_CHANNEL>(channelList.channel[i].channel_id);
@@ -474,7 +474,7 @@ void DrvCopySocPmuParam(const std::vector<std::string>& eventsList, void* config
     }
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         (configPos + sizeof(SocPmuConfig)) > configSize, return,
-        "Soc pmu param overflow, configSize: %zu, configPos: %zu.");
+        "Soc pmu param overflow, configSize: %zu, configPos: %zu.", configSize, configPos);
     errno_t err =
         memcpy_s(static_cast<uint8_t*>(configP) + configPos, sizeof(SocPmuConfig), &cfg, sizeof(SocPmuConfig));
     FUNRET_CHECK_EXPR_ACTION(err != EOK, return, "Failed to copy soc pmu param.");
@@ -493,7 +493,7 @@ void DrvCopySocPmuNocParam(
     }
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         (configPos + sizeof(SocPmuNocConfig)) > configSize, return,
-        "Soc pmu param overflow, configSize: %zu, configPos: %zu.");
+        "Soc pmu param overflow, configSize: %zu, configPos: %zu.", configSize, configPos);
     errno_t err =
         memcpy_s(static_cast<uint8_t*>(configP) + configPos, sizeof(SocPmuNocConfig), &cfg, sizeof(SocPmuNocConfig));
     FUNRET_CHECK_EXPR_ACTION(err != EOK, return, "Failed to copy soc pmu noc param.");
@@ -548,7 +548,7 @@ void DrvCopySocPmuTlv(analysis::dvvp::driver::SocPmuTlvType type, void* configP,
     }
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         (configPos + sizeof(SocPmuTlvCfg)) > configSize, return,
-        "Soc pmu param overflow, configSize: %zu, configPos: %zu.");
+        "Soc pmu param overflow, configSize: %zu, configPos: %zu.", configSize, configPos);
     errno_t err =
         memcpy_s(static_cast<uint8_t*>(configP) + configPos, sizeof(SocPmuTlvCfg), &tlv, sizeof(SocPmuTlvCfg));
     FUNRET_CHECK_EXPR_ACTION(err != EOK, return, "Failed to copy soc pmu tlv.");

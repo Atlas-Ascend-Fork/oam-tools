@@ -48,7 +48,7 @@ ConfigManager::~ConfigManager() { Uninit(); }
 int32_t ConfigManager::Init()
 {
     if (isInit_) {
-        MSPROF_LOGD("ConfigManager has been inited");
+        MSPROF_LOGD("ConfigManager has been initialized");
         return PROFILING_SUCCESS;
     }
     // get device num and id list
