@@ -154,6 +154,7 @@ curl -fsSL -o init_env.sh https://raw.gitcode.com/cann/oam-tools/raw/master/init
     - mockcpp（仅执行UT时依赖，建议版本 2.7）
     - pytest（仅执行UT时依赖，建议版本 9.0.2）
     - pytest-mock (仅执行UT时依赖，建议版本 3.15.1)
+    - pyyaml（仅执行UT时依赖，建议版本 6.0.2）
 
     Python 运行时依赖（asys / msaicerr 等工具运行所需，由 `pip install -r requirements.txt` 安装）的版本要求见仓库根目录的 `requirements.txt`。其中 `protobuf>=6.33.4` 指 Python 包 `protobuf`（PyPI 上独立发版，与上文 C++ 编译用的 protobuf 25.1 是不同的版本号体系），二者不冲突。
 
@@ -339,6 +340,8 @@ mkdir -p ${third_party_path}
     pytest --version
     # 检查 coverage 版本
     coverage --version
+    # 检查 pyyaml 版本
+    python3 -c "import yaml; print(yaml.__version__)"
     ```
 
     > 如果命令执行失败，请执行 `pip3 install -r requirements.txt` 安装依赖。

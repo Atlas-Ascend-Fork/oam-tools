@@ -154,6 +154,7 @@ For developers with Ascend devices, if you want to manually set up an Ascend env
     - mockcpp (only required when running UT, recommended version 2.7)
     - pytest (only required when running UT, recommended version 9.0.2)
     - pytest-mock (only required when running UT, recommended version 3.15.1)
+    - pyyaml (only required when running UT, recommended version 6.0.2)
 
     Python runtime dependencies (required by tools such as asys / msaicerr at runtime, installed via `pip install -r requirements.txt`) are listed in `requirements.txt` at the repository root. Note that `protobuf>=6.33.4` there refers to the Python package `protobuf` on PyPI, which uses a versioning scheme independent from the C++ protobuf 25.1 above; the two version numbers do not conflict.
 
@@ -343,6 +344,8 @@ After installing CANN packages, verify whether the environment and driver are no
     pytest --version
     # Check coverage version
     coverage --version
+    # Check pyyaml version
+    python3 -c "import yaml; print(yaml.__version__)"
     ```
 
     > If the command execution fails, execute `pip3 install -r requirements.txt` to install dependencies.

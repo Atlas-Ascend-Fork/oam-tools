@@ -56,7 +56,7 @@ OAM-Tools depends on the Ascend CANN software stack. Please complete environment
 | ccache | No version requirement (build acceleration) |
 | CANN (Toolkit & Ops) | >= 8.5.0 (NPU driver / firmware must be installed in advance) |
 
-Building the C++ components (msprof collector, hccl_test) additionally requires protobuf >= 25.1, abseil >= 20230802.1, and json >= 3.11.3 (fetched and linked automatically by `cmake/`). Running UTs also requires pytest / pytest-mock / coverage / googletest / mockcpp; for recommended versions, see the [Quick Installation Guide](docs/en/quick_install.md).
+Building the C++ components (msprof collector, hccl_test) additionally requires protobuf >= 25.1, abseil >= 20230802.1, and json >= 3.11.3 (fetched and linked automatically by `cmake/`). Running UTs also requires pytest / pytest-mock / coverage / pyyaml / googletest / mockcpp; for recommended versions, see the [Quick Installation Guide](docs/en/quick_install.md).
 
 **Source code build and installation verification**:
 

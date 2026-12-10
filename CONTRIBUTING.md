@@ -56,7 +56,7 @@ OAM-Tools 依赖昇腾 CANN 软件栈，请先完成环境搭建与源码构建�
 | ccache | 无版本要求（构建加速） |
 | CANN（Toolkit & Ops） | >= 8.5.0（需提前安装 NPU 驱动 / 固件） |
 
-其中 C++ 组件（msprof collector、hccl_test）编译还依赖 protobuf >= 25.1、abseil >= 20230802.1、json >= 3.11.3（由 `cmake/` 自动拉取链接）；执行 UT 还需 pytest / pytest-mock / coverage / googletest / mockcpp，版本建议见[快速安装指南](docs/zh/quick_install.md)。
+其中 C++ 组件（msprof collector、hccl_test）编译还依赖 protobuf >= 25.1、abseil >= 20230802.1、json >= 3.11.3（由 `cmake/` 自动拉取链接）；执行 UT 还需 pytest / pytest-mock / coverage / pyyaml / googletest / mockcpp，版本建议见[快速安装指南](docs/zh/quick_install.md)。
 
 **源码构建与安装验证**：
 
