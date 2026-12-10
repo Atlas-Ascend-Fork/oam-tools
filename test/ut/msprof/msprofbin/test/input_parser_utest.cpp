@@ -15,8 +15,14 @@
  */
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <dlfcn.h>
+#include <map>
+#include <fstream>
 #include <iostream>
 #include <sstream>
+#include <sys/stat.h>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -2021,6 +2027,134 @@ std::string MakePmuEvents(int32_t count)
     }
     return list;
 }
+
+// --cpu-core-events names are validated against the node's PMU event list, which the parser reads
+// from sysfs. CI is not guaranteed to expose an arm PMU (or sysfs at all), so the tests replace
+// opendir/readdir/closedir with an in-memory tree: the root lists the PMU instances and every
+// <instance>/events directory lists its events.
+struct FakePmuDir {
+    std::vector<std::string> names;
+    size_t next = 0;
+};
+
+// Everything outside the fake sysfs tree must still reach libc, otherwise mocking opendir would
+// change unrelated code paths exercised by the same test.
+using OpendirFn = DIR* (*)(const char*);
+using ReaddirFn = struct dirent* (*)(DIR*);
+using ClosedirFn = int (*)(DIR*);
+
+OpendirFn RealOpendir()
+{
+    static OpendirFn fn = reinterpret_cast<OpendirFn>(dlsym(RTLD_NEXT, "opendir"));
+    return fn;
+}
+
+ReaddirFn RealReaddir()
+{
+    static ReaddirFn fn = reinterpret_cast<ReaddirFn>(dlsym(RTLD_NEXT, "readdir"));
+    return fn;
+}
+
+ClosedirFn RealClosedir()
+{
+    static ClosedirFn fn = reinterpret_cast<ClosedirFn>(dlsym(RTLD_NEXT, "closedir"));
+    return fn;
+}
+
+std::map<DIR*, FakePmuDir>& FakePmuDirs()
+{
+    static std::map<DIR*, FakePmuDir> dirs;
+    return dirs;
+}
+
+bool& FakePmuRootPresent()
+{
+    static bool present = true;
+    return present;
+}
+
+struct dirent* FakePmuReaddir(DIR* dir)
+{
+    static struct dirent entry {};
+    auto& dirs = FakePmuDirs();
+    auto it = dirs.find(dir);
+    if (it == dirs.end()) {
+        return (RealReaddir() == nullptr) ? nullptr : RealReaddir()(dir);
+    }
+    if (it->second.next >= it->second.names.size()) {
+        return nullptr;
+    }
+    const std::string& name = it->second.names[it->second.next++];
+    (void)std::memset(&entry, 0, sizeof(entry));
+    const size_t copyLen = std::min(name.size(), sizeof(entry.d_name) - 1);
+    (void)std::memcpy(entry.d_name, name.c_str(), copyLen);
+    return &entry;
+}
+
+int FakePmuClosedir(DIR* dir)
+{
+    auto& dirs = FakePmuDirs();
+    auto it = dirs.find(dir);
+    if (it != dirs.end()) {
+        delete reinterpret_cast<int32_t*>(dir);
+        dirs.erase(it);
+        return 0;
+    }
+    return (RealClosedir() == nullptr) ? 0 : RealClosedir()(dir);
+}
+
+DIR* FakePmuOpendir(const char* path)
+{
+    if ((path == nullptr) || !FakePmuRootPresent()) {
+        return nullptr;
+    }
+    const std::string root = "/sys/bus/event_source/devices";
+    const std::string text(path);
+    std::vector<std::string> names;
+    if (text == root) {
+        names = {".", "..", "armv8_pmuv3_0", "armv8_pmuv3_1"};
+    } else if (text == root + "/armv8_pmuv3_0/events") {
+        names = {".", "..", "l1d_cache"};
+        for (int32_t i = 1; i <= PMU_TEST_MAX_EVENTS + 1; ++i) {
+            names.push_back("event" + std::to_string(i));
+        }
+        for (int32_t i = 0; i <= PMU_TEST_MAX_EVENTS + 1; ++i) {
+            names.push_back("ev" + std::to_string(i));
+        }
+    } else if (text == root + "/armv8_pmuv3_1/events") {
+        names = {".", "..", "br_retired"};
+    } else {
+        return (RealOpendir() == nullptr) ? nullptr : RealOpendir()(path);
+    }
+    auto* token = new int32_t(0);
+    DIR* dir = reinterpret_cast<DIR*>(token);
+    FakePmuDirs()[dir] = FakePmuDir{names, 0};
+    return dir;
+}
+
+class FakePmuSysfs {
+public:
+    FakePmuSysfs()
+    {
+        FakePmuRootPresent() = true;
+        FakePmuDirs().clear();
+        MOCKER(opendir).stubs().will(invoke(FakePmuOpendir));
+        MOCKER(readdir).stubs().will(invoke(FakePmuReaddir));
+        MOCKER(closedir).stubs().will(invoke(FakePmuClosedir));
+    }
+    ~FakePmuSysfs()
+    {
+        for (auto& item : FakePmuDirs()) {
+            delete reinterpret_cast<int32_t*>(item.first);
+        }
+        FakePmuDirs().clear();
+        FakePmuRootPresent() = true;
+    }
+    FakePmuSysfs(const FakePmuSysfs&) = delete;
+    FakePmuSysfs& operator=(const FakePmuSysfs&) = delete;
+
+    void SetRootPresent(bool present) { FakePmuRootPresent() = present; }
+};
 } // namespace
 
 TEST_F(INPUT_PARSER_UTEST, HostPmuSampleValid)
@@ -2049,6 +2183,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuSampleValid)
 
 TEST_F(INPUT_PARSER_UTEST, HostPmuSampleNoneRemainsOffWhenEventsFollow)
 {
+    FakePmuSysfs pmuSysfs;
     InputParser parser = InputParser();
     struct MsprofCmdInfo cmdInfo = {{nullptr}};
 
@@ -2066,6 +2201,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuSampleNoneRemainsOffWhenEventsFollow)
 
 TEST_F(INPUT_PARSER_UTEST, HostPmuCoreEventsValid)
 {
+    FakePmuSysfs pmuSysfs;
     InputParser parser = InputParser();
     struct MsprofCmdInfo cmdInfo = {{nullptr}};
 
@@ -2092,9 +2228,10 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuCoreEventsValid)
     cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "cycles,0x13";
     EXPECT_EQ(PROFILING_FAILED, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
 
-    // 0xZZ is not a valid hex code, so it falls through to the character check and is kept as a name.
+    // 0xZZ is not a valid hex code and is not a node event either, so it reaches the support check
+    // and is rejected there instead of becoming an empty column at collection time.
     cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "0xZZ";
-    EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
+    EXPECT_EQ(PROFILING_FAILED, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
 
     cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "cycles,bad name";
     EXPECT_EQ(PROFILING_FAILED, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
@@ -2104,6 +2241,13 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuCoreEventsValid)
     EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
     EXPECT_EQ("cycles,instructions", parser.params_->host_pmu_events);
     EXPECT_EQ("on", parser.params_->host_pmu_profiling);
+
+    // A sysfs event from the node's list is accepted; a well-formed name the node does not expose is
+    // rejected instead of turning into an empty column at collection time.
+    cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "l1d_cache";
+    EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
+    cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "not_a_real_event";
+    EXPECT_EQ(PROFILING_FAILED, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
 
     const std::string maxEvents = MakePmuEvents(PMU_TEST_MAX_EVENTS);
     cmdInfo.args[ARGS_HOST_PMU_EVENTS] = const_cast<char*>(maxEvents.c_str());
@@ -2120,6 +2264,18 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuCoreEventsValid)
     EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
     std::cout.rdbuf(oldBuffer);
     EXPECT_FALSE(printed.str().empty());
+
+    // An event published by only one of several CPU PMU instances is still accepted.
+    cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "br_retired";
+    EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
+
+    // Without a readable event list the generic aliases stay usable because the kernel resolves them
+    // itself, while a node-specific name is rejected as unverifiable.
+    pmuSysfs.SetRootPresent(false);
+    cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "cycles";
+    EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
+    cmdInfo.args[ARGS_HOST_PMU_EVENTS] = "l1d_cache";
+    EXPECT_EQ(PROFILING_FAILED, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
 }
 
 TEST_F(INPUT_PARSER_UTEST, HostPmuOsEventsValid)
@@ -2206,6 +2362,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuHelpExitsThroughHelpPath)
 // Both lists given together land in the same params object and turn the feature on.
 TEST_F(INPUT_PARSER_UTEST, HostPmuBothListsThroughGetOpts)
 {
+    FakePmuSysfs pmuSysfs;
     const char* argv[] = {
         "msprof",  "--aicpu=on", "--cpu-core-events=cycles,l1d_cache", "--os-events=page-faults", "python3",
         "test.py", nullptr};
@@ -2227,6 +2384,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuBothListsThroughGetOpts)
 // where the same condition reads as a runtime bug.
 TEST_F(INPUT_PARSER_UTEST, HostPmuCombinedEventBudgetRejected)
 {
+    FakePmuSysfs pmuSysfs;
     std::string cores;
     for (int i = 0; i < 32; ++i) {
         cores += (i == 0 ? "" : ",") + std::string("ev") + std::to_string(i);
@@ -2246,6 +2404,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuCombinedEventBudgetRejected)
 // Exactly at the ceiling is allowed: 23 hardware + 9 software = 32 columns.
 TEST_F(INPUT_PARSER_UTEST, HostPmuCombinedEventBudgetAcceptsExactlyMax)
 {
+    FakePmuSysfs pmuSysfs;
     std::string cores;
     for (int i = 0; i < 23; ++i) {
         cores += (i == 0 ? "" : ",") + std::string("ev") + std::to_string(i);
@@ -2263,6 +2422,8 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuCombinedEventBudgetAcceptsExactlyMax)
 
 // A name present in both lists is folded into one column, so it must cost one slot, not two:
 // 24 hardware names including page-faults plus 9 software names is 32 unique columns, not 33.
+// The parameters are set directly because page-faults is a software-only name: the CLI now rejects
+// it in --cpu-core-events, while the budget check still has to de-duplicate it across the two lists.
 TEST_F(INPUT_PARSER_UTEST, HostPmuCombinedBudgetCountsUniqueNames)
 {
     std::string cores;
@@ -2271,14 +2432,12 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuCombinedBudgetCountsUniqueNames)
     }
     cores += ",page-faults";
     InputParser parser = InputParser();
-    struct MsprofCmdInfo cmdInfo = {{nullptr}};
-    cmdInfo.args[ARGS_HOST_PMU_EVENTS] = const_cast<char*>(cores.c_str());
-    cmdInfo.args[ARGS_HOST_PMU_OS_EVENTS] =
+    parser.params_->host_pmu_profiling = "on";
+    parser.params_->host_pmu_events = cores;
+    parser.params_->host_pmu_os_events =
         "page-faults,minor-faults,major-faults,context-switches,cpu-migrations,alignment-faults,"
         "emulation-faults,task-clock,cpu-clock";
-
-    EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_EVENTS));
-    EXPECT_EQ(PROFILING_SUCCESS, parser.MsprofHostCheckValid(cmdInfo, ARGS_HOST_PMU_OS_EVENTS));
+    EXPECT_EQ(PROFILING_SUCCESS, parser.ParamsCheck());
 }
 
 // The per-option checks see one list each, so a command whose two lists only overflow together is
@@ -2320,6 +2479,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuParamsCheckAcceptsMergedMax)
 // 32nd. 31 and 32 are accepted, 33 is rejected.
 TEST_F(INPUT_PARSER_UTEST, HostPmuEventBoundary31Accepted)
 {
+    FakePmuSysfs pmuSysfs;
     std::string list;
     for (int i = 0; i < 31; ++i) {
         list += (i == 0 ? "" : ",") + std::string("ev") + std::to_string(i);
@@ -2332,6 +2492,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuEventBoundary31Accepted)
 
 TEST_F(INPUT_PARSER_UTEST, HostPmuEventBoundary32Accepted)
 {
+    FakePmuSysfs pmuSysfs;
     std::string list;
     for (int i = 0; i < 32; ++i) {
         list += (i == 0 ? "" : ",") + std::string("ev") + std::to_string(i);
@@ -2344,6 +2505,7 @@ TEST_F(INPUT_PARSER_UTEST, HostPmuEventBoundary32Accepted)
 
 TEST_F(INPUT_PARSER_UTEST, HostPmuEventBoundary33Rejected)
 {
+    FakePmuSysfs pmuSysfs;
     std::string list;
     for (int i = 0; i < 33; ++i) {
         list += (i == 0 ? "" : ",") + std::string("ev") + std::to_string(i);

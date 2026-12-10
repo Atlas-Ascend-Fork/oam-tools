@@ -3240,10 +3240,12 @@ bool LooksLikeRawEncoding(const std::string& item)
     return false;
 }
 
-// Appends every event name the CPU PMU of this node exposes, so --cpu-core-events=help can list
-// them the way nsys does. The directory name is discovered rather than hard-coded because the
-// kernel appends an instance suffix (armv8_pmuv3_0 on Kunpeng-920).
-bool ListSysfsPmuEvents(std::vector<std::string>& names, std::string& pmuDir)
+// Appends every event name the CPU PMUs of this node expose, so --cpu-core-events=help can list
+// them the way nsys does and the parser can validate a name against the same set. The directory
+// names are discovered rather than hard-coded because the kernel appends an instance suffix
+// (armv8_pmuv3_0 on Kunpeng-920), and a node can expose more than one CPU PMU instance: the union
+// of all their events directories is used so an event published by only one instance is accepted.
+bool ListSysfsPmuEvents(std::vector<std::string>& names)
 {
     const std::string root = "/sys/bus/event_source/devices";
     DIR* rootDir = opendir(root.c_str());
@@ -3265,26 +3267,22 @@ bool ListSysfsPmuEvents(std::vector<std::string>& names, std::string& pmuDir)
         return false;
     }
     std::sort(candidates.begin(), candidates.end());
-    // Prefer the unsuffixed name when it exists so the output is stable across kernels.
-    pmuDir = root + "/" + candidates[0];
+    // Union over every instance: an event published by only one CPU PMU is accepted too.
     for (const auto& candidate : candidates) {
-        if (candidate == "armv8_pmuv3") {
-            pmuDir = root + "/" + candidate;
-            break;
+        DIR* eventsDir = opendir((root + "/" + candidate + "/events").c_str());
+        if (eventsDir == nullptr) {
+            continue;
         }
-    }
-    DIR* eventsDir = opendir((pmuDir + "/events").c_str());
-    if (eventsDir == nullptr) {
-        return false;
-    }
-    for (entry = readdir(eventsDir); entry != nullptr; entry = readdir(eventsDir)) {
-        const std::string name = entry->d_name;
-        if (name != "." && name != "..") {
-            names.push_back(name);
+        for (entry = readdir(eventsDir); entry != nullptr; entry = readdir(eventsDir)) {
+            const std::string name = entry->d_name;
+            if (name != "." && name != "..") {
+                names.push_back(name);
+            }
         }
+        (void)closedir(eventsDir);
     }
-    (void)closedir(eventsDir);
     std::sort(names.begin(), names.end());
+    (void)names.erase(std::unique(names.begin(), names.end()), names.end());
     return !names.empty();
 }
 
@@ -3315,16 +3313,15 @@ void PrintPmuEventHelp(bool osEvents)
         return;
     }
     std::vector<std::string> sysfsEvents;
-    std::string pmuDir;
-    const bool haveSysfs = ListSysfsPmuEvents(sysfsEvents, pmuDir);
+    const bool haveSysfs = ListSysfsPmuEvents(sysfsEvents);
     if (haveSysfs) {
-        std::cout << "CPU PMU events on this node (" << pmuDir << "/events):" << std::endl;
+        std::cout << "CPU PMU events on this node (union of all CPU PMU instances):" << std::endl;
         for (const auto& name : sysfsEvents) {
             std::cout << "  " << name << std::endl;
         }
     } else {
-        std::cout << "No CPU PMU event directory was found on this node; only the generic aliases "
-                     "below can be used."
+        std::cout << "No CPU PMU event directory was found on this node: only the generic aliases below "
+                     "can be used, and any other event name cannot be verified."
                   << std::endl;
     }
     std::cout << "Generic hardware aliases (always accepted):" << std::endl;
@@ -3490,44 +3487,73 @@ int32_t InputParser::CheckHostPmuSampleValid(const struct MsprofCmdInfo& cmdInfo
     return MSPROF_DAEMON_OK;
 }
 
-// Per-name rules for --cpu-core-events: reject raw encodings and numeric IDs with a reason that says
-// why, then the character rule, then de-duplicate. Kept separate from the entry point so the option
-// handling and the name rules can be read independently.
+namespace {
+// One error shape for both PMU switches: "Argument <opt>: <problem>. Run <opt>=help to list the
+// supported events." The accepted set lives only in the switch's =help output, so these messages
+// never repeat it and cannot drift from what the switch actually accepts.
+void LogPmuEventError(const char* option, const std::string& problem)
+{
+    CmdLog::CmdErrorLog("Argument %s: %s. Run %s=help to list the supported events.", option, problem.c_str(), option);
+}
+
+// Per-name rules for --cpu-core-events: reject raw encodings and numeric IDs, then the character
+// rule, then check that this node exposes the name. Generic aliases are resolved by the kernel, so
+// they stay usable on a node without a readable event list; any other name is rejected instead of
+// silently producing an empty column.
+int32_t CheckHostPmuEventName(const std::string& item, bool haveNodeEvents, const std::vector<std::string>& nodeEvents)
+{
+    if (LooksLikeRawEncoding(item)) {
+        LogPmuEventError("--cpu-core-events", "'" + item + "' is a raw PMU encoding, which is not supported");
+        return MSPROF_DAEMON_ERROR;
+    }
+    bool isHexCode = false;
+    if (LooksLikeNumericEventId(item, isHexCode)) {
+        if (isHexCode) {
+            LogPmuEventError("--cpu-core-events", "'" + item + "' is a raw PMU encoding, which is not supported");
+        } else {
+            const std::string problem = "'" + item +
+                                        "' is a numeric event ID, which is not supported (nsys numbers events per "
+                                        "machine, so a number collects nothing here)";
+            LogPmuEventError("--cpu-core-events", problem);
+        }
+        return MSPROF_DAEMON_ERROR;
+    }
+    if (!IsPmuEventNameValid(item)) {
+        LogPmuEventError(
+            "--cpu-core-events", "invalid event '" + item + "'; allowed characters are letters, digits, '_' and '-'");
+        return MSPROF_DAEMON_ERROR;
+    }
+    const bool isAlias = std::find(PMU_HARDWARE_ALIAS_NAMES.begin(), PMU_HARDWARE_ALIAS_NAMES.end(), item) !=
+                         PMU_HARDWARE_ALIAS_NAMES.end();
+    if (!isAlias) {
+        if (!haveNodeEvents) {
+            const std::string problem =
+                "cannot verify event '" + item +
+                "' because the CPU PMU event list under /sys/bus/event_source/devices is not readable";
+            LogPmuEventError("--cpu-core-events", problem);
+            return MSPROF_DAEMON_ERROR;
+        }
+        if (std::find(nodeEvents.begin(), nodeEvents.end(), item) == nodeEvents.end()) {
+            LogPmuEventError("--cpu-core-events", "invalid event '" + item + "' (not supported on this node)");
+            return MSPROF_DAEMON_ERROR;
+        }
+    }
+    return MSPROF_DAEMON_OK;
+}
+} // namespace
+
+// Splits and de-duplicates --cpu-core-events; the per-name rules live in CheckHostPmuEventName so
+// neither function grows past the cleancode limit.
 int32_t InputParser::CollectHostPmuEventNames(const std::string& args, std::vector<std::string>& normalized) const
 {
-    std::vector<std::string> items = Utils::Split(args, false, "", std::string(1, PMU_EVENT_SEPARATOR));
+    std::vector<std::string> nodeEvents;
+    const bool haveNodeEvents = ListSysfsPmuEvents(nodeEvents);
+    const std::vector<std::string> items = Utils::Split(args, false, "", std::string(1, PMU_EVENT_SEPARATOR));
     for (const auto& item : items) {
         if (item.empty()) {
             continue;
         }
-        if (LooksLikeRawEncoding(item)) {
-            CmdLog::CmdErrorLog(
-                "Argument --cpu-core-events: '%s' is a raw PMU encoding, which is not supported. "
-                "Use an event name from --cpu-core-events=help.",
-                item.c_str());
-            return MSPROF_DAEMON_ERROR;
-        }
-        bool isHexCode = false;
-        if (LooksLikeNumericEventId(item, isHexCode)) {
-            if (isHexCode) {
-                CmdLog::CmdErrorLog(
-                    "Argument --cpu-core-events: '%s' looks like a raw PMU encoding, which is not supported. "
-                    "Use an event name from --cpu-core-events=help.",
-                    item.c_str());
-            } else {
-                CmdLog::CmdErrorLog(
-                    "Argument --cpu-core-events: '%s' is a numeric event ID. nsys numbers events per machine "
-                    "(2 = Instructions Retired), so a number collects nothing here. Use an event name such as "
-                    "cycles or l1d_cache. Run --cpu-core-events=help for the names this node supports.",
-                    item.c_str());
-            }
-            return MSPROF_DAEMON_ERROR;
-        }
-        if (!IsPmuEventNameValid(item)) {
-            CmdLog::CmdErrorLog(
-                "Argument --cpu-core-events: invalid event '%s'. Allowed characters are letters, digits, "
-                "'_' and '-', e.g. cycles, l1d_cache.",
-                item.c_str());
+        if (CheckHostPmuEventName(item, haveNodeEvents, nodeEvents) != MSPROF_DAEMON_OK) {
             return MSPROF_DAEMON_ERROR;
         }
         if (std::find(normalized.begin(), normalized.end(), item) == normalized.end()) {
@@ -3535,7 +3561,7 @@ int32_t InputParser::CollectHostPmuEventNames(const std::string& args, std::vect
         }
     }
     if (normalized.empty()) {
-        CmdLog::CmdErrorLog("Argument --cpu-core-events: no usable event in '%s'.", args.c_str());
+        LogPmuEventError("--cpu-core-events", "no usable event in '" + args + "'");
         return MSPROF_DAEMON_ERROR;
     }
     return MSPROF_DAEMON_OK;
@@ -3559,13 +3585,12 @@ int32_t InputParser::CheckHostPmuEventsValid(const struct MsprofCmdInfo& cmdInfo
     }
     const char* value = cmdInfo.args[ARGS_HOST_PMU_EVENTS];
     if (value == nullptr) {
-        CmdLog::CmdErrorLog("Argument --cpu-core-events: expected one argument, e.g. "
-                            "--cpu-core-events=cycles,instructions.");
+        LogPmuEventError("--cpu-core-events", "expected one argument, e.g. --cpu-core-events=cycles,instructions");
         return MSPROF_DAEMON_ERROR;
     }
     const std::string args = std::string(value);
     if (args.empty()) {
-        CmdLog::CmdErrorLog("Argument --cpu-core-events is empty. Please input a comma separated counter list.");
+        LogPmuEventError("--cpu-core-events", "the value is empty; input a comma separated event list");
         return MSPROF_DAEMON_ERROR;
     }
     if (args == "help") {
@@ -3653,18 +3678,14 @@ int32_t InputParser::CollectHostPmuOsEventNames(const std::string& args, std::ve
         }
         bool isHexCode = false;
         if (LooksLikeNumericEventId(item, isHexCode)) {
-            CmdLog::CmdErrorLog(
-                "Argument --os-events: '%s' is not an event name. This switch takes kernel counters such as "
-                "page-faults or context-switches; run --os-events=help for the full list.",
-                item.c_str());
+            const std::string problem = "'" + item +
+                                        "' is not an event name; this switch takes kernel counters such as page-faults "
+                                        "or context-switches";
+            LogPmuEventError("--os-events", problem);
             return MSPROF_DAEMON_ERROR;
         }
         if (!IsPmuOsEventNameValid(item)) {
-            CmdLog::CmdErrorLog(
-                "Argument --os-events: invalid event '%s'. Supported values are page-faults, minor-faults, "
-                "major-faults, context-switches, cpu-migrations, alignment-faults, emulation-faults, "
-                "task-clock and cpu-clock.",
-                item.c_str());
+            LogPmuEventError("--os-events", "invalid event '" + item + "'");
             return MSPROF_DAEMON_ERROR;
         }
         if (std::find(normalized.begin(), normalized.end(), item) == normalized.end()) {
@@ -3672,7 +3693,7 @@ int32_t InputParser::CollectHostPmuOsEventNames(const std::string& args, std::ve
         }
     }
     if (normalized.empty()) {
-        CmdLog::CmdErrorLog("Argument --os-events: no usable event in '%s'.", args.c_str());
+        LogPmuEventError("--os-events", "no usable event in '" + args + "'");
         return MSPROF_DAEMON_ERROR;
     }
     return MSPROF_DAEMON_OK;
@@ -3686,12 +3707,12 @@ int32_t InputParser::CheckHostPmuOsEventsValid(const struct MsprofCmdInfo& cmdIn
     }
     const char* value = cmdInfo.args[ARGS_HOST_PMU_OS_EVENTS];
     if (value == nullptr) {
-        CmdLog::CmdErrorLog("Argument --os-events: expected one argument, e.g. --os-events=page-faults.");
+        LogPmuEventError("--os-events", "expected one argument, e.g. --os-events=page-faults");
         return MSPROF_DAEMON_ERROR;
     }
     const std::string args = std::string(value);
     if (args.empty()) {
-        CmdLog::CmdErrorLog("Argument --os-events is empty. Please input a comma separated counter list.");
+        LogPmuEventError("--os-events", "the value is empty; input a comma separated event list");
         return MSPROF_DAEMON_ERROR;
     }
     if (args == "help") {
