@@ -77,7 +77,7 @@ inline void LoadConfigFlie(const std::string& configPath, Json& jsonConfigRoot, 
         jsonConfigFileStream.close();
         flag = true;
     } else {
-        MSPROF_LOGW("Json file path cannot open, path: %s", configPathString.c_str());
+        MSPROF_LOGW("Json file path cannot be opened, path: %s", configPathString.c_str());
         flag = false;
     }
 }

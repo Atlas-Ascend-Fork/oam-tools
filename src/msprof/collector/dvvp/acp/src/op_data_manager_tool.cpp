@@ -87,14 +87,14 @@ bool OpDataManager::CheckSummaryInfoData(uint32_t replayTime) const
     size_t summarySize = summaryInfo_.size();
     FUNRET_CHECK_EXPR_ACTION(
         static_cast<uint32_t>(summarySize) > replayTime, return false,
-        "Op data over flow, summary info collect data size: %zu, while acp replay time: %u. "
-        "Please noted that acp tool applies only to single operator scene.",
+        "Op data overflow, summary info collect data size: %zu, while acp replay time: %u. "
+        "Please note that acp tool applies only to single operator scene.",
         summarySize, replayTime);
 
     FUNRET_CHECK_EXPR_ACTION(
         static_cast<uint32_t>(summarySize) < replayTime, return false,
-        "Op data not enough, summary info collect data size: %zu, while acp replay time: %u."
-        "Please check if exist task execute failed.",
+        "Op data not enough, summary info collect data size: %zu, while acp replay time: %u. "
+        "Please check if any task failed to execute.",
         summarySize, replayTime);
 
     for (auto& summaryIter : summaryInfo_) {
@@ -102,7 +102,7 @@ bool OpDataManager::CheckSummaryInfoData(uint32_t replayTime) const
             FUNRET_CHECK_EXPR_ACTION(
                 iter.beginTime == 0 || iter.endTime == 0 || (iter.aicTotalCycle == 0 && iter.aivTotalCycle == 0),
                 return false,
-                "Op data not complete, task id: %u, stream id: %u, begin time: %llu, end time: %llu, "
+                "Op data not complete, task id: %u, stream id: %u, begin time: %llu ns, end time: %llu ns, "
                 "aic total cycle: %llu, aiv total cycle: %llu.",
                 iter.taskId, iter.streamId, iter.beginTime, iter.endTime, iter.aicTotalCycle, iter.aivTotalCycle);
         }

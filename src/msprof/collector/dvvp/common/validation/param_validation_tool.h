@@ -91,6 +91,7 @@ public:
 private:
     bool CheckControlSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> params) const;
     bool CheckTsSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> params) const;
+    bool CheckSwitchValue(const char* switchName, const std::string& switchStr) const;
     bool CheckPmuSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> params) const;
     bool IsValidInterval(
         const int32_t interval, const std::string& logKey, std::string* invalidKey = nullptr,

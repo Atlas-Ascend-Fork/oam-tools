@@ -50,7 +50,7 @@ std::string DrvGeAicFrq(int32_t deviceId)
         return defAicFrq;
     }
 
-    MSPROF_LOGI("DrvGetAicoreInfo curFreq %u", freq);
+    MSPROF_LOGI("DrvGetAicoreInfo curFreq %" PRId64 " mhz", freq);
     return std::to_string(freq);
 }
 
@@ -69,7 +69,7 @@ std::string DrvGeAivFrq(int32_t deviceId)
         return defAivFrq;
     }
 
-    MSPROF_LOGI("DrvGetAiVectorCoreInfo curFreq %" PRId64 ".", freq);
+    MSPROF_LOGI("DrvGetAiVectorCoreInfo curFreq %" PRId64 " mhz.", freq);
     return std::to_string(freq);
 }
 } // namespace Driver

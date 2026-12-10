@@ -59,7 +59,7 @@ int32_t Platform::Init()
     MSPROF_EVENT("Profiling platform version: %s.", PROF_VERSION_INFO);
     std::unique_lock<std::mutex> lk(mtx_);
     if (platform_ != nullptr) {
-        MSPROF_LOGI("Profiling platform has been inited.");
+        MSPROF_LOGI("Profiling platform has been initialized.");
         return PROFILING_SUCCESS;
     }
     if (ascendHalAdaptor_.Init() != PROFILING_SUCCESS) {
@@ -460,11 +460,14 @@ void Platform::L2CacheAdaptor(std::string& npuEvents, std::string& l2Switch, std
         l2Events = platform_->GetL2CacheEvents();
         if (CheckIfSupport(PLATFORM_TASK_SOC_PMU)) {
             npuEvents = "HA:" + GetL2CacheEvents() + ";SMMU:" + GetSmmuEventStr();
-            if (GetSmmuDFXOffset() != 0 && GetSmmuDFXRegMask() != 0) {
-                npuEvents += ";SMMU_DFX:";
-            }
         }
         MSPROF_LOGI("Platform get l2 cache events: %s, soc pmu events: %s.", l2Events.c_str(), npuEvents.c_str());
+        if (CheckIfSupport(PLATFORM_TASK_SOC_PMU) && GetSmmuDFXOffset() != 0 && GetSmmuDFXRegMask() != 0) {
+            npuEvents += ";SMMU_DFX:";
+            MSPROF_LOGI(
+                "SMMU_DFX tag is appended to soc pmu events, smmu offset: 0x%x, reg mask: 0x%x.", GetSmmuDFXOffset(),
+                GetSmmuDFXRegMask());
+        }
         return;
     }
 

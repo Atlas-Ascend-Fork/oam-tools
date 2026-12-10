@@ -271,7 +271,7 @@ int32_t Argparser::ProcessOptLong(int32_t argc, const CHAR* argv[])
         }
         int32_t optIdx = opt - offset;
         if (optIdx < 0 || optIdx >= static_cast<int32_t>(options_.size())) {
-            CmdLog::CmdErrorLog("Invalid optIdx: %d", optIdx);
+            CmdLog::CmdErrorLog("Invalid optIdx: %d, valid range: [0, %zu)", optIdx, options_.size());
             return ARGPARSE_ERROR;
         }
         if (options_[optIdx].longName == "help") {

@@ -404,7 +404,7 @@ void OpAnalyzer::WriteOpData(std::ofstream& file)
 {
     // check op data
     if (!OpDataManager::instance()->CheckSummaryInfoData(replayTime_)) {
-        MSPROF_LOGE("Op data failed to pass data check, please check whether task run properly.");
+        MSPROF_LOGE("Op data failed to pass data check, please check whether the task runs properly.");
         return;
     }
     std::vector<std::vector<KernelDetail>> dataVec = OpDataManager::instance()->GetSummaryInfo();
@@ -546,7 +546,7 @@ void OpAnalyzer::HandleOpPmuData(const std::string& name, KernelDetail& data, fl
         // add avg pmu value
         (void)avgLen;
         avg[i] += output / KERNEL_EXECUTE_TIME;
-        MSPROF_LOGI("Save summary info index: %u, pmu: %llu, output: %f, avg: %f.", i, data.pmu[i], output, avg[i]);
+        MSPROF_LOGD("Save summary info index: %u, pmu: %llu, output: %f, avg: %f.", i, data.pmu[i], output, avg[i]);
     }
 }
 

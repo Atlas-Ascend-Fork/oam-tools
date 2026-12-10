@@ -562,7 +562,9 @@ bool JsonValue::Contains(const std::string& key) const
         return false;
     }
     if (this->type != JsonValueType::OBJECT) {
-        MSPROF_LOGE("Invalid data type");
+        MSPROF_LOGE(
+            "Invalid data type: current type %d, expected OBJECT type %d, key: %s", static_cast<int32_t>(this->type),
+            static_cast<int32_t>(JsonValueType::OBJECT), key.c_str());
         return false;
     } else {
         return (this->value.objectValue->find(key) != this->value.objectValue->end());

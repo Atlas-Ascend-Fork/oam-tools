@@ -146,7 +146,7 @@ TEST_F(ACP_BIN_UTEST, AcpBin)
     EXPECT_TestAcp(
         {"acp", "profile", "--aic-metrics=PipeUtilization,Custom:0xab"}, PROFILING_FAILED,
         {"[ERROR] Argument --aic-metrics PipeUtilization,Custom:0xab is invalid because of invalid value before custom "
-         "events. Please noted that custom function can not be used with metrics groups."});
+         "events. Please note that custom function can not be used with metrics groups."});
     EXPECT_TestAcp(
         {"acp", "profile", "--aic-metrics=Custom:0xab,PipeUtilization"}, PROFILING_FAILED,
         {"[ERROR] Argument --aic-metrics pipeutilization (lower) is invalid, hexadecimal or decimal parameters are "

@@ -31,7 +31,7 @@ int32_t OpAnalyzerBase::InitFrequency(uint32_t deviceId)
         MSPROF_LOGE("Failed to init Op analyzer frequency: %f ghz, get freq %s mhz.", frequency_, freq.c_str());
         return PROFILING_FAILED;
     } else {
-        MSPROF_EVENT("Success to init Op analyzer frequency: %f.", frequency_);
+        MSPROF_EVENT("Successfully initialized Op analyzer frequency: %f ghz.", frequency_);
         return PROFILING_SUCCESS;
     }
 }

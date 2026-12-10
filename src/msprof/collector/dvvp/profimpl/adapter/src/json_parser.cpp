@@ -40,6 +40,18 @@ std::map<std::string, uint32_t> g_parseJsonModulesMap = {
 std::map<std::string, uint32_t> g_parseJsonReportersMap = {
     {PROF_JSON_API_EVENT, API_EVENT}, {PROF_JSON_COMPACT, COMPACT}, {PROF_JSON_ADDITIONAL, ADDITIONAL}};
 
+static std::string MapKeysString(const std::map<std::string, uint32_t>& m)
+{
+    std::string keys;
+    for (auto& item : m) {
+        if (!keys.empty()) {
+            keys += ",";
+        }
+        keys += item.first;
+    }
+    return keys;
+}
+
 JsonParser::JsonParser() : isInited_(false) {}
 
 JsonParser::~JsonParser() { UnInit(); }
@@ -165,7 +177,9 @@ void JsonParser::ParseJsonChannels(const ProfJsonRoot& profJsonRootFile)
         } else if (
             channelsArray[i][MSPORF_PERIOD_STRING].GetValue<int32_t>() < MIN_CHANNEL_PERIOD ||
             channelsArray[i][MSPORF_PERIOD_STRING].GetValue<int32_t>() > MAX_CHANNEL_PERIOD) {
-            MSPROF_LOGW("The period of Channel %d is out of range", tempChannel.channelId);
+            MSPROF_LOGW(
+                "The period of Channel %d is out of range, current: %d, valid range: [%d, %d]", tempChannel.channelId,
+                channelsArray[i][MSPORF_PERIOD_STRING].GetValue<int32_t>(), MIN_CHANNEL_PERIOD, MAX_CHANNEL_PERIOD);
             tempChannel.period = 0;
         } else {
             tempChannel.period = (channelsArray[i])[MSPORF_PERIOD_STRING].GetValue<int32_t>();
@@ -193,7 +207,10 @@ void JsonParser::CheckModuleReportBufferLen(JsonValue temp, ProfJsonReporters& t
         tempReporter.reportBufferLen = 0;
     } else if ((temp[MSPORF_REPORT_BUFFER_LEN_STRING].GetValue<int32_t>() < MIN_REPORT_BUFFER_LEN ||
                 temp[MSPORF_REPORT_BUFFER_LEN_STRING].GetValue<int32_t>() > MAX_REPORT_BUFFER_LEN)) {
-        MSPROF_LOGW("The reporter buffer len of Reporter %d is out of range", tempReporter.reporterId);
+        MSPROF_LOGW(
+            "The reporter buffer len of Reporter %d is out of range, current: %d, valid range: [%d, %d]",
+            tempReporter.reporterId, temp[MSPORF_REPORT_BUFFER_LEN_STRING].GetValue<int32_t>(), MIN_REPORT_BUFFER_LEN,
+            MAX_REPORT_BUFFER_LEN);
         tempReporter.reportBufferLen = 0;
     } else {
         tempReporter.reportBufferLen = (temp)[MSPORF_REPORT_BUFFER_LEN_STRING].GetValue<int32_t>();
@@ -239,7 +256,10 @@ void JsonParser::CheckChannelReportBufferLen(JsonValue temp, ProfJsonChannels& t
     } else if (
         temp[MSPORF_CHANNEL_BUFFER_SIZE_STRING].GetValue<int32_t>() < MIN_CHANNEL_BUFFER_SIZE ||
         temp[MSPORF_CHANNEL_BUFFER_SIZE_STRING].GetValue<int32_t>() > MAX_CHANNEL_BUFFER_SIZE) {
-        MSPROF_LOGW("The channel buffer size of Channel %d is out of range", tempChannel.channelId);
+        MSPROF_LOGW(
+            "The channel buffer size of Channel %d is out of range, current: %d, valid range: [%d, %d]",
+            tempChannel.channelId, temp[MSPORF_CHANNEL_BUFFER_SIZE_STRING].GetValue<int32_t>(), MIN_CHANNEL_BUFFER_SIZE,
+            MAX_CHANNEL_BUFFER_SIZE);
         tempChannel.reportBufferLen = 0;
     } else {
         tempChannel.reportBufferLen = (temp)[MSPORF_CHANNEL_BUFFER_SIZE_STRING].GetValue<int32_t>();
@@ -255,7 +275,9 @@ void JsonParser::CheckChannelThreshold(JsonValue temp, ProfJsonChannels& tempCha
          temp[MSPORF_THRESHOLD_STRING].GetValue<int32_t>() > MAX_HWTS_THRESHOLD) &&
         (tempChannel.channelId == static_cast<int32_t>(AI_DRV_CHANNEL::PROF_CHANNEL_HWTS_LOG) ||
          tempChannel.channelId == static_cast<int32_t>(AI_DRV_CHANNEL::PROF_CHANNEL_AIV_HWTS_LOG))) {
-        MSPROF_LOGW("The threshold of Channel %d is out of range", tempChannel.channelId);
+        MSPROF_LOGW(
+            "The threshold of Channel %d is out of range, current: %d, valid range: [%d, %d]", tempChannel.channelId,
+            temp[MSPORF_THRESHOLD_STRING].GetValue<int32_t>(), MIN_HWTS_THRESHOLD, MAX_HWTS_THRESHOLD);
         tempChannel.threshold = 0;
     } else {
         tempChannel.threshold = (temp)[MSPORF_THRESHOLD_STRING].GetValue<int32_t>();
@@ -266,7 +288,9 @@ bool JsonParser::CheckJsonModuleId(const std::string& tempString) const
 {
     auto iter = g_parseJsonModulesMap.find(tempString);
     if (iter == g_parseJsonModulesMap.end()) {
-        MSPROF_LOGE("Module Id is invalid.");
+        MSPROF_LOGE(
+            "Module Id %s is invalid, valid module ids: %s.", tempString.c_str(),
+            MapKeysString(g_parseJsonModulesMap).c_str());
         return false;
     }
     return true;
@@ -276,7 +300,9 @@ bool JsonParser::CheckJsonReporterId(const std::string& tempString) const
 {
     auto iter = g_parseJsonReportersMap.find(tempString);
     if (iter == g_parseJsonReportersMap.end()) {
-        MSPROF_LOGE("Reporter Id %s is invalid.", tempString.c_str());
+        MSPROF_LOGE(
+            "Reporter Id %s is invalid, valid reporter ids: %s.", tempString.c_str(),
+            MapKeysString(g_parseJsonReportersMap).c_str());
         return false;
     }
     return true;
@@ -285,7 +311,10 @@ bool JsonParser::CheckJsonReporterId(const std::string& tempString) const
 bool JsonParser::CheckJsonChannelId(const int32_t& channelId) const
 {
     if (channelId >= AI_DRV_CHANNEL::PROF_CHANNEL_MAX || channelId <= AI_DRV_CHANNEL::PROF_CHANNEL_UNKNOWN) {
-        MSPROF_LOGE("Channel Id %d is invalid.", channelId);
+        MSPROF_LOGE(
+            "Channel Id %d is invalid, valid range: (%d, %d).", channelId,
+            static_cast<int32_t>(AI_DRV_CHANNEL::PROF_CHANNEL_UNKNOWN),
+            static_cast<int32_t>(AI_DRV_CHANNEL::PROF_CHANNEL_MAX));
         return false;
     }
     return true;

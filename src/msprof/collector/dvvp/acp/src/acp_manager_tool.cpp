@@ -208,7 +208,9 @@ void AcpManager::DumpBinary(VOID_PTR handle)
 
     binaryObjectPath_ = Utils::CanonicalizePath(params_->result_dir);
     if (binaryObjectPath_.empty()) {
-        MSPROF_LOGE("Binary dump path is invalid.");
+        MSPROF_LOGE(
+            "Binary dump path is invalid, result_dir: %s, expected a non-empty valid path.",
+            params_->result_dir.c_str());
         return;
     }
 
@@ -308,7 +310,7 @@ int32_t AcpManager::SaveBasicOpInfo(SHARED_PTR_ALIA<Uploader> uploader)
 int32_t AcpManager::GetAndCheckParams(int32_t devId)
 {
     if (devId < 0 || devId >= MSVP_MAX_DEV_NUM) {
-        MSPROF_LOGE("Acp get invalid devId: %d.", devId);
+        MSPROF_LOGE("Acp get invalid devId: %d, valid range: [0, %d).", devId, MSVP_MAX_DEV_NUM);
         return PROFILING_FAILED;
     }
 
@@ -392,7 +394,9 @@ uint32_t AcpManager::GetKernelReplayTime() const { return static_cast<uint32_t>(
 void AcpManager::SetKernelReplayMetrics(const uint32_t time)
 {
     FUNRET_CHECK_EXPR_ACTION(params_ == nullptr, return, "Set replay metrics failed, the params is nullptr.");
-    FUNRET_CHECK_EXPR_ACTION(time > metrics_.size() - 1, return, "Set replay metrics failed, invalid time: %u.", time);
+    FUNRET_CHECK_EXPR_ACTION(
+        time > metrics_.size() - 1, return, "Set replay metrics failed, invalid time: %u, valid range: [0, %zu].", time,
+        metrics_.size() - 1);
 
     bool ifGroupMode = (params_->ai_core_metrics.find(CUSTOM_METRICS, 0) == std::string::npos) ? true : false;
     if (ifGroupMode) { // group mode
@@ -402,12 +406,12 @@ void AcpManager::SetKernelReplayMetrics(const uint32_t time)
         int32_t ret =
             Platform::instance()->GetAicoreEvents(params_->ai_core_metrics, params_->ai_core_profiling_events);
         if (ret != PROFILING_SUCCESS) {
-            MSPROF_LOGE("The ai_core_metrics: %s is invalid.", params_->ai_core_metrics.c_str());
+            MSPROF_LOGE("The ai_core_metrics: %s is invalid on current platform.", params_->ai_core_metrics.c_str());
             return;
         }
         ret = Platform::instance()->GetAicoreEvents(params_->aiv_metrics, params_->aiv_profiling_events);
         if (ret != PROFILING_SUCCESS) {
-            MSPROF_LOGE("The aiv_metrics: %s is invalid.", params_->aiv_metrics.c_str());
+            MSPROF_LOGE("The aiv_metrics: %s is invalid on current platform.", params_->aiv_metrics.c_str());
             return;
         }
     } else { // customize mode
@@ -418,8 +422,8 @@ void AcpManager::SetKernelReplayMetrics(const uint32_t time)
     }
 
     MSPROF_LOGI(
-        "Acp kernel replay set ai core metrics: %s, pmu events: %s, time: %u.", params_->ai_core_metrics.c_str(),
-        params_->ai_core_profiling_events.c_str(), time);
+        "Acp kernel replay set ai core metrics: %s, pmu events: %s, replay index: %u.",
+        params_->ai_core_metrics.c_str(), params_->ai_core_profiling_events.c_str(), time);
 }
 
 /**
@@ -525,7 +529,7 @@ void AcpManager::SaveRtMallocMemory(rtStream_t stream)
         // save memory ptr in vector
         AcpBackupAttr attr = {ptr, it.size, it.type, it.moduleId};
         memoryVec_.emplace_back(attr);
-        MSPROF_LOGI(
+        MSPROF_LOGD(
             "Acp save malloc memory, addr: %p, size: %llu bytes, type: %u, moduleId: %u.", attr.addr, attr.size,
             attr.type, attr.moduleId);
     }
@@ -555,7 +559,7 @@ void AcpManager::ResetRtMallocMemory(rtStream_t stream)
 {
     std::lock_guard<std::mutex> lock(mallocMtx_);
     if (mallocVec_.size() != memoryVec_.size()) {
-        MSPROF_LOGE("Malloc size %zu not match memory size %zu.", mallocVec_.size(), memoryVec_.size());
+        MSPROF_LOGE("Malloc size %zu does not match memory size %zu.", mallocVec_.size(), memoryVec_.size());
         return;
     }
 
@@ -570,7 +574,7 @@ void AcpManager::ResetRtMallocMemory(rtStream_t stream)
             mallocVec_[i].addr, mallocVec_[i].size, memoryVec_[i].addr, memoryVec_[i].size, RT_MEMCPY_DEVICE_TO_DEVICE,
             stream);
         FUNRET_CHECK_EXPR_ACTION(ret != ACL_RT_SUCCESS, break, "Failed to memcpy back up ptr, ret: %d.", ret);
-        MSPROF_LOGI(
+        MSPROF_LOGD(
             "Acp reset malloc memory, addr: %p, size: %llu bytes, type: %u, moduleId: %u.", mallocVec_[i].addr,
             mallocVec_[i].size, mallocVec_[i].type, mallocVec_[i].moduleId);
     }

@@ -511,7 +511,7 @@ int32_t RegisterAclrtHooks(AclrtApiInjectionSetFuncT setFunc, AclrtApiInjectionG
         }
         entry.registered = true;
         ++registered;
-        MSPROF_LOGI("Acp inject hook[%s] success.", entry.name);
+        MSPROF_LOGD("Acp inject hook[%s] success.", entry.name);
     }
     return registered;
 }

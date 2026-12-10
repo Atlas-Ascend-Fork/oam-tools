@@ -111,7 +111,7 @@ int32_t ParseRecordContent(
 {
     std::string canonicalResultDir = Utils::CanonicalizePath(resultDir);
     if (canonicalResultDir.empty()) {
-        MSPROF_LOGE("The output dir is invalid");
+        MSPROF_LOGE("The output dir %s is invalid", resultDir.c_str());
         return PROFILING_FAILED;
     }
     const int32_t rootFd = open(canonicalResultDir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -432,7 +432,7 @@ void RunningMode::RemoveRecordFile(const std::string& fileName) const
         return;
     }
     if (remove(fileName.c_str()) != EOK) {
-        MSPROF_LOGE("Remove file: %s failed!", Utils::BaseName(fileName).c_str());
+        MSPROF_LOGE("Remove file: %s failed!", fileName.c_str());
         return;
     }
     return;
@@ -474,7 +474,7 @@ int32_t RunningMode::StartAnalyzeTask()
 
     if (taskPid_ != MSVP_PROCESS) {
         MSPROF_LOGE(
-            "Start analyze task error, process %d is running,"
+            "Start analyze task error, process %d is running, "
             "only one child process can run at the same time.",
             static_cast<int32_t>(taskPid_));
         return PROFILING_FAILED;
@@ -527,7 +527,7 @@ int32_t RunningMode::StartParseTask()
     }
     if (taskPid_ != MSVP_PROCESS) {
         MSPROF_LOGE(
-            "Start parse task error, process %d is running,"
+            "Start parse task error, process %d is running, "
             "only one child process can run at the same time.",
             static_cast<int32_t>(taskPid_));
         return PROFILING_FAILED;
@@ -569,7 +569,7 @@ int32_t RunningMode::StartQueryTask()
     }
     if (taskPid_ != MSVP_PROCESS) {
         MSPROF_LOGE(
-            "Start query task error, process %d is running,"
+            "Start query task error, process %d is running, "
             "only one child process can run at the same time.",
             static_cast<int32_t>(taskPid_));
         return PROFILING_FAILED;
@@ -782,7 +782,7 @@ int32_t RunningMode::StartExportTask()
     }
     if (taskPid_ != MSVP_PROCESS) {
         MSPROF_LOGE(
-            "Start export task error, process %d is running,"
+            "Start export task error, process %d is running, "
             "only one child process can run at the same time.",
             static_cast<int32_t>(taskPid_));
         return PROFILING_FAILED;
@@ -1132,7 +1132,7 @@ int32_t AppMode::StartAppTaskForDynProf()
     }
 
     if (DynProfCliMgr::instance()->StartDynProfCli(params_->ToString()) != PROFILING_SUCCESS) {
-        MSPROF_LOGE("Dynamic profiling start client thread fail.");
+        MSPROF_LOGE("Dynamic profiling start client thread failed.");
         // 关闭app
         StopRunningTasks();
         return PROFILING_FAILED;
@@ -1270,7 +1270,7 @@ int32_t SystemMode::CheckIfDeviceOnline() const
     auto devIds = Utils::Split(params_->devices, false, "", ",");
     const int32_t numDevices = DrvGetDevNum();
     if (numDevices <= 0) {
-        CmdLog::CmdErrorLog("Get dev's num %d failed", numDevices);
+        CmdLog::CmdErrorLog("Get dev's num %d failed, it should be greater than 0", numDevices);
         return PROFILING_FAILED;
     }
     std::vector<int32_t> devices;

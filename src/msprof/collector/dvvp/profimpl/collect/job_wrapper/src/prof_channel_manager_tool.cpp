@@ -35,7 +35,7 @@ int32_t ProfChannelManager::Init()
     index_++;
     MSPROF_LOGI("ProfChannelManager Init index:%" PRIu64, index_);
     if (drvChannelPoll_ != nullptr) {
-        MSPROF_LOGI("ProfChannelManager already inited");
+        MSPROF_LOGI("ProfChannelManager already initialized");
         return PROFILING_SUCCESS;
     }
     MSVP_MAKE_SHARED0(drvChannelPoll_, ChannelPoll, return PROFILING_FAILED);
@@ -72,7 +72,7 @@ void ProfChannelManager::UnInit(bool isReset)
     if (drvChannelPoll_ != nullptr) {
         int32_t ret = drvChannelPoll_->Stop();
         if (ret != PROFILING_SUCCESS) {
-            MSPROF_LOGE("drvChannelPoll_ stop failed");
+            MSPROF_LOGE("drvChannelPoll_ stop failed, ret:%d", ret);
         }
         drvChannelPoll_.reset();
         drvChannelPoll_ = nullptr;

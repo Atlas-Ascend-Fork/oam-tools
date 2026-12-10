@@ -486,7 +486,9 @@ int32_t Utils::ExecCmd(
     std::string stdoutRedirectFile = execCmdParams.stdoutRedirectFile;
     constexpr int32_t maxArgvEnvSize = (1024 * 1024); // 1024 * 1024 means 1mb
     if (argv.size() > maxArgvEnvSize || envp.size() > maxArgvEnvSize) {
-        MSPROF_LOGE("invalid argv or envp size");
+        MSPROF_LOGE(
+            "invalid argv or envp size, argv size: %zu, envp size: %zu, max allowed: %d", argv.size(), envp.size(),
+            maxArgvEnvSize);
         return ret;
     }
     MSPROF_LOGI(
@@ -893,7 +895,8 @@ std::string Utils::HandleEnvString(CONST_CHAR_PTR envPtr)
     }
 
     if ((envLen != 0) && (envValMaxLen < envLen)) {
-        MSPROF_LOGW("The environment variable exceeds the maximum available length of %d.", envValMaxLen);
+        MSPROF_LOGW(
+            "The environment variable length %zu exceeds the maximum available length of %d.", envLen, envValMaxLen);
         return "";
     }
     errno_t err = memcpy_s(val, envValMaxLen, envPtr, envLen);
@@ -950,7 +953,9 @@ bool Utils::CheckStringNumRange(const std::string& numberStr, const std::string&
     }
 
     if (numberStr.length() > target.length()) { // over max int value
-        MSPROF_LOGE("[Utils::CheckStringIsNonNegativeIntNum]numberStr(%s) is too long", numberStr.c_str());
+        MSPROF_LOGE(
+            "[Utils::CheckStringIsNonNegativeIntNum]numberStr(%s) is too long, length: %zu, max length: %zu",
+            numberStr.c_str(), numberStr.length(), target.length());
         return false;
     }
 
@@ -966,7 +971,7 @@ bool Utils::CheckStringNumRange(const std::string& numberStr, const std::string&
         for (uint32_t i = 0; i < numberStr.length(); ++i) {
             if (numberStr[i] > target[i]) {
                 MSPROF_LOGE(
-                    "[Utils::CheckStringIsNonNegativeIntNum]numberStr(%s) is over than %s", numberStr.c_str(),
+                    "[Utils::CheckStringIsNonNegativeIntNum]numberStr(%s) is greater than %s", numberStr.c_str(),
                     target.c_str());
                 return false;
             } else if (numberStr[i] == target[i]) {
@@ -1150,7 +1155,7 @@ std::string Utils::CreateResultPath(const std::string& devId)
 std::string Utils::CreatePidStr(const std::string& pid)
 {
     if (pid.length() > MAX_PID_LENGTH) {
-        MSPROF_LOGE("The length of input pid str is bigger than %d.", MAX_PID_LENGTH);
+        MSPROF_LOGE("The length(%zu) of input pid str is bigger than %d.", pid.length(), MAX_PID_LENGTH);
     }
 
     std::stringstream pidStream;
@@ -1392,7 +1397,7 @@ int32_t WriteFile(const std::string& absolutePath, const std::string& recordFile
 
     if ((fwrite(profName.c_str(), FILE_WRITE_SIZE, profName.length(), file)) != profName.length()) {
         (void)fclose(file);
-        MSPROF_LOGE("Failed to write prof dir");
+        MSPROF_LOGE("Failed to write prof dir to %s", recordFile.c_str());
         return analysis::dvvp::common::error::PROFILING_FAILED;
     }
 
@@ -1535,8 +1540,9 @@ bool Utils::CheckInputArgsLength(int32_t argc, CONST_CHAR_PTR argv[])
 {
     static const int32_t INPUT_MAX_LEN = 512; // 512 : max length
     if (argc > INPUT_MAX_LEN || argv == nullptr || strlen(*argv) > INPUT_MAX_LEN) {
-        CmdLog::CmdErrorLog("input data is invalid,"
-                            "please input argc less than 512 and argv is not null and the len of argv less than 512");
+        CmdLog::CmdErrorLog(
+            "input data is invalid, "
+            "please input argc less than 512 and argv is not null and the len of argv is less than 512");
         return false;
     }
     return true;
@@ -1554,7 +1560,7 @@ bool Utils::CheckBinValid(const std::string& binPath)
         return false;
     }
     if (Utils::IsSoftLink(binPath)) {
-        CmdLog::CmdErrorLog("The file %s is soft link, not support!", binPath.c_str());
+        CmdLog::CmdErrorLog("The file %s is a soft link, which is not supported!", binPath.c_str());
         return false;
     }
     if (Utils::IsDir(binPath)) {

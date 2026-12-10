@@ -48,17 +48,17 @@ ConfigManager::~ConfigManager() { Uninit(); }
 int32_t ConfigManager::Init()
 {
     if (isInit_) {
-        MSPROF_LOGD("ConfigManager has been inited");
+        MSPROF_LOGD("ConfigManager has been initialized");
         return PROFILING_SUCCESS;
     }
     // get device num and id list
     int32_t devNum = DrvGetDevNum();
     if (devNum <= 0) {
-        MSPROF_LOGW("Get device num %d.", devNum);
+        MSPROF_LOGW("Device num %d is invalid, it should be greater than 0", devNum);
     }
     std::vector<int32_t> devList;
     if (devNum > 0 && DrvGetDevIds(devNum, devList) != PROFILING_SUCCESS) {
-        MSPROF_LOGW("Get device id list, device num: %d.", devNum);
+        MSPROF_LOGW("Unable to get device id list, device num: %d.", devNum);
     }
     if (devList.empty()) {
         devList.push_back(0);
@@ -89,7 +89,7 @@ int32_t ConfigManager::Init()
         }
     }
     if (ret != DRV_ERROR_NONE && ret != DRV_ERROR_NOT_SUPPORT) {
-        MSPROF_LOGE("Failed to get chip id.");
+        MSPROF_LOGE("Failed to get chip id, ret=%d.", static_cast<int32_t>(ret));
         return PROFILING_FAILED;
     }
     MSPROF_LOGI("Success to get chip id: %u.", chipId);
@@ -178,7 +178,7 @@ PlatformType ConfigManager::GetPlatformType() const
     if (iter != configMap_.end()) {
         int32_t typeInt = 0;
         FUNRET_CHECK_EXPR_ACTION(
-            !Utils::StrToInt32(typeInt, iter->second), return PlatformType::MINI_TYPE, "iter->second %s is invalid",
+            !Utils::StrToInt32(typeInt, iter->second), return PlatformType::MINI_TYPE, "type %s is invalid",
             iter->second.c_str());
         auto type = static_cast<PlatformType>(typeInt);
         return type;

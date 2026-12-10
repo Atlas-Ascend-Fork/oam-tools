@@ -112,7 +112,7 @@ int32_t MsprofManager::GenerateCollectRunningMode()
 
     if (!params_->devices.empty()) {
         if (Platform::instance()->PlatformIsHelperHostSide()) {
-            CmdLog::CmdErrorLog("sys-device mode not support in helper");
+            CmdLog::CmdErrorLog("sys-device mode is not supported in helper");
             return PROFILING_FAILED;
         }
         MSVP_MAKE_SHARED2(rMode_, SystemMode, "sys-devices", params_, return PROFILING_FAILED);
@@ -121,7 +121,7 @@ int32_t MsprofManager::GenerateCollectRunningMode()
 
     if (!params_->host_sys.empty()) {
         if (Platform::instance()->PlatformIsHelperHostSide()) {
-            CmdLog::CmdErrorLog("sys-host_sys mode not support in helper");
+            CmdLog::CmdErrorLog("sys-host_sys mode is not supported in helper");
             return PROFILING_FAILED;
         }
         MSVP_MAKE_SHARED2(rMode_, SystemMode, "host-sys", params_, return PROFILING_FAILED);
@@ -130,7 +130,7 @@ int32_t MsprofManager::GenerateCollectRunningMode()
 
     if (!params_->hostSysUsage.empty()) {
         if (Platform::instance()->PlatformIsHelperHostSide()) {
-            CmdLog::CmdErrorLog("sys-host_sys_usage mode not support in helper");
+            CmdLog::CmdErrorLog("sys-host_sys_usage mode is not supported in helper");
             return PROFILING_FAILED;
         }
         MSVP_MAKE_SHARED2(rMode_, SystemMode, "host-sys-usage", params_, return PROFILING_FAILED);

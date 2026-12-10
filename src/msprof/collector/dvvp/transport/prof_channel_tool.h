@@ -127,6 +127,7 @@ protected:
 
 private:
     std::vector<SHARED_PTR_ALIA<ChannelReader>> GetAllReaders();
+    std::string GetRegisteredChannels();
     void DispatchReader(SHARED_PTR_ALIA<ChannelReader> reader);
 
     SHARED_PTR_ALIA<analysis::dvvp::common::thread::ThreadPool> threadPool_;

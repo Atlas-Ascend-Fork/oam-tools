@@ -58,7 +58,9 @@ static ParamBasicCheckResult CheckParamEmptyAndSupported(const std::string& swit
         return ParamBasicCheckResult::SUCCESS;
     }
     if (!Platform::instance()->CheckIfSupport(switchName)) {
-        MSPROF_LOGE("Argument [%s] is not supported.", switchName.c_str());
+        MSPROF_LOGE(
+            "Argument [%s] is not supported on the current platform, value: %s.", switchName.c_str(),
+            switchStr.c_str());
         MSPROF_INPUT_ERROR(
             "EK0001", std::vector<std::string>({"config", "value", "reason"}),
             std::vector<std::string>({switchName, switchStr, "Argument is not supported."}));
@@ -104,7 +106,7 @@ bool ParamValidation::CheckLlcEventsIsValid(const std::string& events) const
         } else if ((ch <= '9' && ch >= '0')) {
             continue;
         } else {
-            MSPROF_LOGE("llc events is invalid.%s", events.c_str());
+            MSPROF_LOGE("llc events is invalid. %s", events.c_str());
             return false;
         }
     }
@@ -188,7 +190,8 @@ bool ParamValidation::CheckAicoreMetricsIsValid(const std::string& aicoreMetrics
     }
 
     if (aicoreMetrics.length() > MAX_PARAMS_LEN) {
-        MSPROF_LOGE("The parameter length exceeds the specified value of %d.", MAX_PARAMS_LEN);
+        MSPROF_LOGE(
+            "The parameter length(%zu) exceeds the specified value of %d.", aicoreMetrics.length(), MAX_PARAMS_LEN);
         return false;
     }
 
@@ -211,7 +214,10 @@ bool ParamValidation::CheckAicoreMetricsIsValid(const std::string& aicoreMetrics
         return true;
     }
 
-    MSPROF_LOGE("The aic_metrics[%s] of input config is invalid", aicoreMetrics.c_str());
+    MSPROF_LOGE(
+        "The aic_metrics[%s] of input config is invalid, expected a metrics group supported by the current "
+        "platform",
+        aicoreMetrics.c_str());
     return false;
 }
 
@@ -431,37 +437,37 @@ bool ParamValidation::CheckSystemTraceSwitchProfiling(
         MSPROF_LOGE("[CheckSystemTraceSwitchProfiling]params is null");
         return false;
     }
-    if (!IsValidSwitch(params->cpu_profiling)) {
+    if (!CheckSwitchValue("--sys-cpu-profiling", params->cpu_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->tsCpuProfiling)) {
+    if (!CheckSwitchValue("tsCpuProfiling", params->tsCpuProfiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->aiCtrlCpuProfiling)) {
+    if (!CheckSwitchValue("aiCtrlCpuProfiling", params->aiCtrlCpuProfiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->sys_profiling)) {
+    if (!CheckSwitchValue("--sys-profiling", params->sys_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->pid_profiling)) {
+    if (!CheckSwitchValue("--sys-pid-profiling", params->pid_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->hardware_mem)) {
+    if (!CheckSwitchValue("--sys-hardware-mem", params->hardware_mem)) {
         return false;
     }
-    if (!IsValidSwitch(params->io_profiling)) {
+    if (!CheckSwitchValue("--sys-io-profiling", params->io_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->interconnection_profiling)) {
+    if (!CheckSwitchValue("--sys-interconnection-profiling", params->interconnection_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->dvpp_profiling)) {
+    if (!CheckSwitchValue("--dvpp-profiling", params->dvpp_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->nicProfiling)) {
+    if (!CheckSwitchValue("nicProfiling", params->nicProfiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->roceProfiling)) {
+    if (!CheckSwitchValue("roceProfiling", params->roceProfiling)) {
         return false;
     }
     return true;
@@ -493,6 +499,15 @@ bool ParamValidation::IsValidSwitch(const std::string& switchStr) const
         return true;
     }
     return switchStr.compare(MSVP_PROF_ON) == 0 || switchStr.compare(MSVP_PROF_OFF) == 0;
+}
+
+bool ParamValidation::CheckSwitchValue(const char* switchName, const std::string& switchStr) const
+{
+    if (!IsValidSwitch(switchStr)) {
+        MSPROF_LOGE("Switch %s: invalid value: %s. Please input 'on' or 'off'.", switchName, switchStr.c_str());
+        return false;
+    }
+    return true;
 }
 
 bool ParamValidation::CheckParamL0L1Invalid(const std::string& switchName, const std::string& switchStr) const
@@ -548,41 +563,41 @@ bool ParamValidation::CheckParamEmptyInvalid(const std::string& switchName, cons
 bool ParamValidation::CheckControlSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> params) const
 {
     if (!IsValidSwitch(params->taskTsfw)) {
-        MSPROF_LOGE("Control switch taskTsfw is not valid.");
+        MSPROF_LOGE("Control switch taskTsfw: %s is not valid, please input 'on' or 'off'.", params->taskTsfw.c_str());
     }
     return true;
 }
 
 bool ParamValidation::CheckTsSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> params) const
 {
-    if (!IsValidSwitch(params->ts_task_track)) {
+    if (!CheckSwitchValue("ts_task_track", params->ts_task_track)) {
         return false;
     }
-    if (!IsValidSwitch(params->ts_cpu_usage)) {
+    if (!CheckSwitchValue("ts_cpu_usage", params->ts_cpu_usage)) {
         return false;
     }
-    if (!IsValidSwitch(params->ai_core_status)) {
+    if (!CheckSwitchValue("ai_core_status", params->ai_core_status)) {
         return false;
     }
-    if (!IsValidSwitch(params->ts_timeline)) {
+    if (!CheckSwitchValue("ts_timeline", params->ts_timeline)) {
         return false;
     }
-    if (!IsValidSwitch(params->ts_keypoint)) {
+    if (!CheckSwitchValue("ts_keypoint", params->ts_keypoint)) {
         return false;
     }
-    if (!IsValidSwitch(params->ai_vector_status)) {
+    if (!CheckSwitchValue("ai_vector_status", params->ai_vector_status)) {
         return false;
     }
-    if (!IsValidSwitch(params->ts_fw_training)) {
+    if (!CheckSwitchValue("ts_fw_training", params->ts_fw_training)) {
         return false;
     }
-    if (!IsValidSwitch(params->hwts_log)) {
+    if (!CheckSwitchValue("hwts_log", params->hwts_log)) {
         return false;
     }
-    if (!IsValidSwitch(params->hwts_log1)) {
+    if (!CheckSwitchValue("hwts_log1", params->hwts_log1)) {
         return false;
     }
-    if (!IsValidSwitch(params->ts_memcpy)) {
+    if (!CheckSwitchValue("ts_memcpy", params->ts_memcpy)) {
         return false;
     }
     return true;
@@ -590,22 +605,22 @@ bool ParamValidation::CheckTsSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::mes
 
 bool ParamValidation::CheckPmuSwitchProfiling(SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> params) const
 {
-    if (!IsValidSwitch(params->ai_core_profiling)) {
+    if (!CheckSwitchValue("--ai-core", params->ai_core_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->aiv_profiling)) {
+    if (!CheckSwitchValue("--ai-vector-core", params->aiv_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->ddr_profiling)) {
+    if (!CheckSwitchValue("ddr_profiling", params->ddr_profiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->hccsProfiling)) {
+    if (!CheckSwitchValue("hccsProfiling", params->hccsProfiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->pcieProfiling)) {
+    if (!CheckSwitchValue("pcieProfiling", params->pcieProfiling)) {
         return false;
     }
-    if (!IsValidSwitch(params->hbmProfiling)) {
+    if (!CheckSwitchValue("hbmProfiling", params->hbmProfiling)) {
         return false;
     }
     return true;
@@ -619,8 +634,9 @@ bool ParamValidation::CheckDeviceIdIsValid(const std::string& devId) const
     }
     int32_t devIdInt = 0;
     FUNRET_CHECK_EXPR_ACTION(!Utils::StrToInt32(devIdInt, devId), return false, "devId %s is invalid", devId.c_str());
-    if (devIdInt >= 64) { // 64 : devIdMaxNum
-        MSPROF_LOGW("devId(%s) is over limited.", devId.c_str());
+    const int32_t devIdMaxNum = 64; // 64 : devIdMaxNum
+    if (devIdInt >= devIdMaxNum) {
+        MSPROF_LOGW("devId(%s) is over limited, which should be less than %d.", devId.c_str(), devIdMaxNum);
         return false;
     }
     return true;
@@ -648,6 +664,7 @@ bool ParamValidation::CheckAiCoreEventCoresIsValid(const std::vector<int32_t>& c
     }
     for (uint32_t i = 0; i < coreId.size(); ++i) {
         if (coreId[i] < 0) {
+            MSPROF_LOGE("Core id %d is invalid, expected a non-negative core id.", coreId[i]);
             return false;
         }
     }
@@ -710,7 +727,9 @@ bool ParamValidation::CheckAppNameIsValid(const std::string& appName) const
         } else if ((ch <= '9' && ch >= '0')) {
             continue;
         } else {
-            MSPROF_LOGE("App name [%s] is invalid.", appName.c_str());
+            MSPROF_LOGE(
+                "App name [%s] is invalid, which should only contain letters, digits, '_', '-' and '.'",
+                appName.c_str());
             return false;
         }
     }
@@ -731,7 +750,7 @@ bool ParamValidation::CheckDataTagIsValid(const std::string& tag) const
         } else if ((ch <= '9' && ch >= '0')) {
             continue;
         } else {
-            MSPROF_LOGE("tag is invalid.%s", tag.c_str());
+            MSPROF_LOGE("tag is invalid. %s", tag.c_str());
             return false;
         }
     }
@@ -851,7 +870,9 @@ int32_t ParamValidation::CheckEventsSize(const std::string& events) const
     const std::vector<std::string> eventsList = analysis::dvvp::common::utils::Utils::Split(events, false, "", ",");
     const int32_t eventsListMaxSize = 8; // 8 is max event list len
     if (eventsList.size() > eventsListMaxSize) {
-        MSPROF_LOGE("events Size is incorrect. %s", events.c_str());
+        MSPROF_LOGE(
+            "events size(%zu) is incorrect, which should be no more than %d. events: %s", eventsList.size(),
+            eventsListMaxSize, events.c_str());
         return PROFILING_FAILED;
     }
     return PROFILING_SUCCESS;
@@ -881,7 +902,7 @@ bool ParamValidation::IsValidInterval(
 bool ParamValidation::IsValidSleepPeriod(const int32_t period) const
 {
     if (period < MIN_INTERVAL || period > MAX_PERIOD) {
-        MSPROF_LOGE("Invalid --sys-period: %d s", period);
+        MSPROF_LOGE("Invalid --sys-period: %d s, valid range: [%d, %d] s", period, MIN_INTERVAL, MAX_PERIOD);
         return false;
     }
     return true;
@@ -912,7 +933,7 @@ bool ParamValidation::CheckHostSysOptionsIsValid(const std::string& hostSysOptio
 bool ParamValidation::CheckHostSysPidIsValid(const int32_t hostSysPid) const
 {
     if (hostSysPid < 0) {
-        MSPROF_LOGE("Invalid --host-sys-pid: %d", hostSysPid);
+        MSPROF_LOGE("Invalid --host-sys-pid: %d, valid range: >= 0", hostSysPid);
         return false;
     }
 
@@ -920,7 +941,7 @@ bool ParamValidation::CheckHostSysPidIsValid(const int32_t hostSysPid) const
     OsalStat statBuf;
     int32_t ret = OsalStatGet(hostPidPath.c_str(), &statBuf);
     if (ret < 0) {
-        MSPROF_LOGE("Invalid --host-sys-pid: %d", hostSysPid);
+        MSPROF_LOGE("Invalid --host-sys-pid: %d, failed to stat %s, ret: %d", hostSysPid, hostPidPath.c_str(), ret);
         return false;
     }
     return true;
@@ -960,7 +981,10 @@ bool ParamValidation::ProfStarsAcsqParamIsValid(const std::string& param) const
     for (size_t i = 0; i < paramVec.size(); i++) {
         auto iter = find(starsAcsqParamVec.begin(), starsAcsqParamVec.end(), paramVec.at(i));
         if (iter == starsAcsqParamVec.end()) {
-            MSPROF_LOGE("Invalid stars acsq params.");
+            UtilsStringBuilder<std::string> builder;
+            MSPROF_LOGE(
+                "Invalid stars acsq param %s, valid params: %s.", paramVec.at(i).c_str(),
+                builder.Join(starsAcsqParamVec, ", ").c_str());
             return false;
         }
     }
@@ -1092,7 +1116,7 @@ bool ParamValidation::CheckFreqIsValid(const std::string& switchName, uint32_t f
         freqRange["sys_hardware_mem_freq"] = {1, HZ_TEN_THOUSAND};
     }
     if (!Platform::instance()->CheckIfSupport(switchName)) {
-        MSPROF_LOGE("Argument [%s] is not supported.", switchName.c_str());
+        MSPROF_LOGE("Argument [%s] is not supported on the current platform, freq: %u.", switchName.c_str(), freq);
         MSPROF_INPUT_ERROR(
             "EK0001", std::vector<std::string>({"config", "value", "reason"}),
             std::vector<std::string>({switchName, std::to_string(freq), "Argument is not supported."}));
@@ -1148,7 +1172,7 @@ bool ParamValidation::CheckAiCoreEventsIsValid(const std::vector<std::string>& e
 {
     if (events.size() > Platform::instance()->GetMaxMonitorNumber()) {
         MSPROF_LOGE(
-            "ai core events size(%u) is bigger than %hu", events.size(), Platform::instance()->GetMaxMonitorNumber());
+            "ai core events size(%zu) is bigger than %hu", events.size(), Platform::instance()->GetMaxMonitorNumber());
         return false;
     }
     int32_t minEvent = 1;
@@ -1166,7 +1190,7 @@ bool ParamValidation::CheckAiCoreEventsIsValid(const std::vector<std::string>& e
         const int64_t parsedEvent = strtoll(events[i].c_str(), nullptr, BASE_HEX);
         if (parsedEvent < static_cast<int64_t>(minEvent) || parsedEvent > static_cast<int64_t>(maxEvent)) {
             MSPROF_LOGE(
-                "ai core event[%s] out of range1-%d(0x1-0x%x). please check ai core pmu event.", events[i].c_str(),
+                "ai core event[%s] out of range 1-%d(0x1-0x%x). please check ai core pmu event.", events[i].c_str(),
                 maxEvent, maxEvent);
             return false;
         }

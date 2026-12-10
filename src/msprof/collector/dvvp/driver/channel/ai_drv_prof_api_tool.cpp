@@ -69,7 +69,9 @@ int32_t DrvGetChannels(struct DrvProfChannelsInfo& channels)
         return PROFILING_FAILED;
     }
     if (channelList.channel_num > PROF_CHANNEL_NUM_MAX || channelList.channel_num == 0) {
-        MSPROF_LOGE("DrvGetChannels channel num is invalid, channelNum=%u", channelList.channel_num);
+        MSPROF_LOGE(
+            "DrvGetChannels channel num is invalid, channelNum=%u, valid range: (0, %u]", channelList.channel_num,
+            static_cast<uint32_t>(PROF_CHANNEL_NUM_MAX));
         return PROFILING_FAILED;
     }
     channels.chipType = channelList.chip_type;
@@ -78,7 +80,9 @@ int32_t DrvGetChannels(struct DrvProfChannelsInfo& channels)
         struct DrvProfChannelInfo channel;
         if (channelList.channel[i].channel_id == 0 ||
             channelList.channel[i].channel_id > AI_DRV_CHANNEL::PROF_CHANNEL_MAX) {
-            MSPROF_LOGE("Channel id is invalid, channelId=%u, i=%d", channelList.channel[i].channel_id, i);
+            MSPROF_LOGE(
+                "Channel id is invalid, channelId=%u, i=%u, valid range: (0, %u]", channelList.channel[i].channel_id, i,
+                static_cast<uint32_t>(AI_DRV_CHANNEL::PROF_CHANNEL_MAX));
             continue;
         }
         channel.channelId = static_cast<analysis::dvvp::driver::AI_DRV_CHANNEL>(channelList.channel[i].channel_id);
@@ -122,7 +126,7 @@ bool DrvChannelsMgr::ChannelIsValid(int32_t devId, AI_DRV_CHANNEL channelId)
     std::lock_guard<std::mutex> lk(mtxChannel_);
     auto iter = devIdChannelsMap_.find(devId);
     if (iter == devIdChannelsMap_.end()) {
-        MSPROF_LOGI("ChannelIsValid not find channel map, devId:%d", devId);
+        MSPROF_LOGI("ChannelIsValid did not find channel map, devId:%d", devId);
         return false;
     }
     if (!JsonParser::instance()->GetJsonChannelProfSwitch(static_cast<uint32_t>(channelId))) {
@@ -136,7 +140,9 @@ bool DrvChannelsMgr::ChannelIsValid(int32_t devId, AI_DRV_CHANNEL channelId)
             return true;
         }
     }
-    MSPROF_LOGI("ChannelIsValid not find channel map, devid:%d", devId);
+    MSPROF_LOGI(
+        "ChannelIsValid did not find channelId:%d in the channel map of devId:%d", static_cast<int32_t>(channelId),
+        devId);
     return false;
 }
 
@@ -320,7 +326,7 @@ int32_t DrvAicoreTaskBasedStart(
     }
     MSPROF_EVENT(
         "Begin to start profiling DrvAicoreTaskBasedStart, profDeviceId=%d, profChannel=%d,"
-        " configSize:%dbytes",
+        " configSize:%d bytes",
         profDeviceId, static_cast<int32_t>(profChannel), configSize);
     MSPROF_EVENT(
         "DrvAicoreTaskBasedStart, event_num=%d, events=%s, tag=%d", configP->event_num, eventStr.c_str(), configP->tag);
@@ -410,7 +416,7 @@ int32_t DrvSocPmuTaskStart(int32_t profDeviceId, AI_DRV_CHANNEL profChannel, std
 
     MSPROF_EVENT(
         "Begin to start profiling DrvSocPmuTaskStart, profDeviceId=%d, profChannel=%d, "
-        "events=%s, configSize=%zu",
+        "events=%s, configSize=%zu bytes",
         profDeviceId, static_cast<int32_t>(profChannel), multiSocPmuEvents.c_str(), configSize);
     struct prof_start_para profStartPara;
     profStartPara.sample_period = 0;
@@ -431,7 +437,7 @@ int32_t DrvSocPmuTaskStart(int32_t profDeviceId, AI_DRV_CHANNEL profChannel, std
 
     MSPROF_EVENT(
         "Succeeded to start profiling DrvSocPmuTaskStart, profDeviceId=%d, profChannel=%d, "
-        "events=%s, configSize=%zu",
+        "events=%s, configSize=%zu bytes",
         profDeviceId, static_cast<int32_t>(profChannel), multiSocPmuEvents.c_str(), configSize);
     return PROFILING_SUCCESS;
 }
@@ -459,7 +465,7 @@ size_t DrvPackSocPmuSize(const std::string& socPmuEvents)
     if (socPmuEvents.find(":") == std::string::npos) {
         socPmuSize += (sizeof(SocPmuTlvCfg) + sizeof(SocPmuConfig));
     }
-    MSPROF_EVENT("Get soc pmu size: %zu, events: %s", socPmuSize, socPmuEvents.c_str());
+    MSPROF_EVENT("Get soc pmu size: %zu bytes, events: %s", socPmuSize, socPmuEvents.c_str());
     return socPmuSize;
 }
 
@@ -474,7 +480,7 @@ void DrvCopySocPmuParam(const std::vector<std::string>& eventsList, void* config
     }
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         (configPos + sizeof(SocPmuConfig)) > configSize, return,
-        "Soc pmu param overflow, configSize: %zu, configPos: %zu.");
+        "Soc pmu param overflow, configSize: %zu, configPos: %zu.", configSize, configPos);
     errno_t err =
         memcpy_s(static_cast<uint8_t*>(configP) + configPos, sizeof(SocPmuConfig), &cfg, sizeof(SocPmuConfig));
     FUNRET_CHECK_EXPR_ACTION(err != EOK, return, "Failed to copy soc pmu param.");
@@ -493,7 +499,7 @@ void DrvCopySocPmuNocParam(
     }
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         (configPos + sizeof(SocPmuNocConfig)) > configSize, return,
-        "Soc pmu param overflow, configSize: %zu, configPos: %zu.");
+        "Soc pmu param overflow, configSize: %zu, configPos: %zu.", configSize, configPos);
     errno_t err =
         memcpy_s(static_cast<uint8_t*>(configP) + configPos, sizeof(SocPmuNocConfig), &cfg, sizeof(SocPmuNocConfig));
     FUNRET_CHECK_EXPR_ACTION(err != EOK, return, "Failed to copy soc pmu noc param.");
@@ -548,7 +554,7 @@ void DrvCopySocPmuTlv(analysis::dvvp::driver::SocPmuTlvType type, void* configP,
     }
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         (configPos + sizeof(SocPmuTlvCfg)) > configSize, return,
-        "Soc pmu param overflow, configSize: %zu, configPos: %zu.");
+        "Soc pmu param overflow, configSize: %zu, configPos: %zu.", configSize, configPos);
     errno_t err =
         memcpy_s(static_cast<uint8_t*>(configP) + configPos, sizeof(SocPmuTlvCfg), &tlv, sizeof(SocPmuTlvCfg));
     FUNRET_CHECK_EXPR_ACTION(err != EOK, return, "Failed to copy soc pmu tlv.");
@@ -1026,19 +1032,19 @@ int32_t DrvStart(uint32_t profDeviceId, AI_DRV_CHANNEL profChannel, prof_start_p
     }
     if (ret == DRV_NOT_ENOUGH_SUB_CHANNEL_RESOURCE) {
         MSPROF_LOGE(
-            "Prof channel[%u] of device[%u] is occupied, which may cause by multi-process."
+            "Prof channel[%u] of device[%u] is occupied, which may be caused by multi-process. "
             "Please shut down previous process and retry.",
             static_cast<uint32_t>(profChannel), profDeviceId);
     }
     if (ret == DRV_VF_SUB_RESOURCE_FULL) {
         MSPROF_LOGE(
-            "Prof channel[%u] of device[%u] has not enough resource, which may cause by multi-process."
+            "Prof channel[%u] of device[%u] has not enough resource, which may be caused by multi-process. "
             "Please shut down previous process and retry.",
             static_cast<uint32_t>(profChannel), profDeviceId);
     }
     if (ret == DRV_TS_NOT_BIND_CP_PROCESS) {
         MSPROF_LOGE(
-            "Prof channel[%u] of device[%u] start failed, which may cause by cp process not bind."
+            "Prof channel[%u] of device[%u] start failed, which may be caused by cp process not bound. "
             "Please set device and retry.",
             static_cast<uint32_t>(profChannel), profDeviceId);
     }

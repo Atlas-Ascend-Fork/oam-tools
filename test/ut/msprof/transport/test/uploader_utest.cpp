@@ -174,6 +174,60 @@ TEST_F(UPLOADER_TEST, UploaderFileChunkFailureMessageIncludesContext)
     GlobalMockObject::reset();
 }
 
+TEST_F(UPLOADER_TEST, UploadDataPushFailureMessageUsesExtraInfoForAcpChunk)
+{
+    GlobalMockObject::verify();
+    using namespace analysis::dvvp::transport;
+
+    // ACP end_info reuses extraInfo to carry result_dir instead of jobId.devId
+    auto chunk = std::make_shared<analysis::dvvp::ProfileFileChunk>();
+    chunk->fileName = "end_info.1";
+    chunk->chunk = "aiv_metrics";
+    chunk->chunkSize = chunk->chunk.size();
+    chunk->chunkModule = analysis::dvvp::common::config::PROFILING_IS_FROM_MSPROF_HOST;
+    chunk->extraInfo = "/result/dir/profiler_0";
+
+    std::shared_ptr<Uploader> uploader(new Uploader(_transport));
+    EXPECT_EQ(PROFILING_SUCCESS, uploader->Init());
+    uploader->queue_->Quit();
+
+    testing::internal::CaptureStdout();
+    EXPECT_EQ(PROFILING_FAILED, uploader->UploadData(chunk));
+    const std::string logMsg = testing::internal::GetCapturedStdout();
+
+    EXPECT_NE(std::string::npos, logMsg.find("Push data failed as uploader queue is quitting"));
+    EXPECT_NE(std::string::npos, logMsg.find("extraInfo: /result/dir/profiler_0"));
+    EXPECT_NE(std::string::npos, logMsg.find("data_len: 11 bytes"));
+    EXPECT_EQ(std::string::npos, logMsg.find("jobId.devId"));
+    uploader.reset();
+    GlobalMockObject::reset();
+}
+
+TEST_F(UPLOADER_TEST, UploadDataPushFailureMessageKeepsJobDevInfoForChannelChunk)
+{
+    GlobalMockObject::verify();
+    using namespace analysis::dvvp::transport;
+
+    auto chunk = std::make_shared<analysis::dvvp::ProfileFileChunk>();
+    chunk->fileName = "data/ts.12.0.0";
+    chunk->chunk = "raw";
+    chunk->chunkSize = chunk->chunk.size();
+    chunk->extraInfo = Utils::PackDotInfo("123", "0");
+
+    std::shared_ptr<Uploader> uploader(new Uploader(_transport));
+    EXPECT_EQ(PROFILING_SUCCESS, uploader->Init());
+    uploader->queue_->Quit();
+
+    testing::internal::CaptureStdout();
+    EXPECT_EQ(PROFILING_FAILED, uploader->UploadData(chunk));
+    const std::string logMsg = testing::internal::GetCapturedStdout();
+
+    EXPECT_NE(std::string::npos, logMsg.find("extraInfo: 123.0"));
+    EXPECT_NE(std::string::npos, logMsg.find("data_len: 3 bytes"));
+    uploader.reset();
+    GlobalMockObject::reset();
+}
+
 TEST_F(UPLOADER_TEST, Flush)
 {
     GlobalMockObject::verify();

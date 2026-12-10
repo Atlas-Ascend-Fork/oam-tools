@@ -72,15 +72,15 @@ int32_t CheckOutputValid(std::string& output)
     }
     if (path.size() > MAX_PATH_LENGTH) {
         CmdLog::CmdErrorLog(
-            "Argument --output is invalid because of exceeds"
-            " the maximum length of %d",
-            MAX_PATH_LENGTH);
+            "Argument --output is invalid because it exceeds"
+            " the maximum length of %d, current length: %zu",
+            MAX_PATH_LENGTH, path.size());
         return ARGPARSE_ERROR;
     }
     if (Utils::CreateDir(path) != PROFILING_SUCCESS) {
         char errBuf[MAX_ERR_STRING_LEN + 1] = {0};
         CmdLog::CmdErrorLog(
-            "Create output dir failed.ErrorCode: %d, ErrorInfo: %s.", OsalGetErrorCode(),
+            "Create output dir %s failed. ErrorCode: %d, ErrorInfo: %s.", path.c_str(), OsalGetErrorCode(),
             OsalGetErrorFormatMessage(OsalGetErrorCode(), errBuf, MAX_ERR_STRING_LEN));
         return ARGPARSE_ERROR;
     }
@@ -94,8 +94,8 @@ int32_t CheckOutputValid(std::string& output)
     }
     output = Utils::CanonicalizePath(path);
     if (output.empty()) {
-        CmdLog::CmdErrorLog("Argument --output is invalid because of"
-                            " get the canonicalized absolute pathname failed");
+        CmdLog::CmdErrorLog("Argument --output is invalid because getting the"
+                            " canonicalized absolute pathname failed");
         return ARGPARSE_ERROR;
     }
     return ARGPARSE_OK;
@@ -142,7 +142,7 @@ int32_t CheckCustomEventIsValid(std::string::size_type pos, std::string& metrics
     if (pos > 0) {
         CmdLog::CmdErrorLog(
             "Argument --aic-metrics %s is invalid because of invalid value before custom events. "
-            "Please noted that custom function can not be used with metrics groups.",
+            "Please note that custom function can not be used with metrics groups.",
             metrics.c_str());
         return ARGPARSE_ERROR;
     }
@@ -339,8 +339,8 @@ int32_t ProfileCommandRun(Argparser& profCommand)
     }
     params->application = profCommand.appArgs;
     if (params->instrProfiling.compare("on") == 0 && params->pcSampling.compare("on") == 0) {
-        CmdLog::CmdErrorLog("Start profiling failed because instr-profiling and pc-sampling switch"
-                            "have been enabled together.");
+        CmdLog::CmdErrorLog("Start profiling failed because instr-profiling and pc-sampling switches"
+                            " have been enabled together.");
         return PROFILING_FAILED;
     }
     int32_t taskPid = MSVP_PROCESS;

@@ -74,13 +74,16 @@ void MsprofParamsAdapter::GenerateLlcEvents(SHARED_PTR_ALIA<analysis::dvvp::mess
         GenerateLlcDefEvents(params);
         return;
     }
+    std::string supportedTypes = "none";
     if (Analysis::Dvvp::Common::Config::ConfigManager::instance()->GetPlatformType() == PlatformType::MINI_TYPE) {
+        supportedTypes = std::string(LLC_PROFILING_CAPACITY) + ", " + LLC_PROFILING_BANDWIDTH;
         if (params->llc_profiling.compare(LLC_PROFILING_CAPACITY) == 0) {
             params->llc_profiling_events = GenerateCapacityEvents();
         } else if (params->llc_profiling.compare(LLC_PROFILING_BANDWIDTH) == 0) {
             params->llc_profiling_events = GenerateBandwidthEvents();
         }
     } else if (Platform::instance()->IsSupportLlcProfiling()) {
+        supportedTypes = std::string(LLC_PROFILING_READ) + ", " + LLC_PROFILING_WRITE;
         if (params->llc_profiling.compare(LLC_PROFILING_READ) == 0) {
             params->llc_profiling_events = LLC_PROFILING_READ;
         } else if (params->llc_profiling.compare(LLC_PROFILING_WRITE) == 0) {
@@ -88,7 +91,9 @@ void MsprofParamsAdapter::GenerateLlcEvents(SHARED_PTR_ALIA<analysis::dvvp::mess
         }
     }
     if (params->llc_profiling_events.empty()) {
-        MSPROF_LOGE("Does not support this llc profiling type : %s", Utils::BaseName(params->llc_profiling).c_str());
+        MSPROF_LOGE(
+            "The llc profiling type %s is not supported, valid types: %s",
+            Utils::BaseName(params->llc_profiling).c_str(), supportedTypes.c_str());
     }
 }
 

@@ -66,7 +66,8 @@ STATIC void SetEnvList(CONST_CHAR_PTR& envp, std::vector<std::string>& envpList)
         envpList.push_back(*env++);
         envpLen++;
         if (envpLen >= maxEnvpLen) {
-            CmdLog::CmdErrorLog("Truncate env params due to exceeding limit!");
+            CmdLog::CmdErrorLog(
+                "Truncate env params due to exceeding limit, current count: %u, max count: %u", envpLen, maxEnvpLen);
             break;
         }
     }

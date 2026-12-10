@@ -584,7 +584,8 @@ bool ParseEventSpecs(const std::string& list, std::vector<EventSpec>& specs)
         const std::string item = list.substr(pos, (comma == std::string::npos) ? std::string::npos : comma - pos);
         const size_t slash = item.find('/');
         if (slash == std::string::npos || slash == 0 || slash + 1 >= item.size()) {
-            FtraceLog::Instance().Write("error", "check=events result=fail detail=bad format: " + item);
+            FtraceLog::Instance().Write(
+                "error", "check=events result=fail detail=bad format: " + item + " expected=<subsystem/event[,...]>");
             return false;
         }
         EventSpec spec;
@@ -690,12 +691,15 @@ bool ResolveCpus(const Options& options, const std::string& cpuList, std::vector
 {
     if (!cpuList.empty()) {
         if (!ParseCpuList(cpuList, cpus)) {
-            FtraceLog::Instance().Write("error", "check=cpus result=fail detail=bad list: " + cpuList);
+            FtraceLog::Instance().Write(
+                "error", "check=cpus result=fail detail=bad list: " + cpuList + " expected=<cpu-list> such as 0-3,8");
             return false;
         }
     } else if (!options.cpuMask.empty()) {
         if (!ParseHexMask(options.cpuMask, cpus)) {
-            FtraceLog::Instance().Write("error", "check=cpus result=fail detail=bad mask: " + options.cpuMask);
+            FtraceLog::Instance().Write(
+                "error", "check=cpus result=fail detail=bad mask: " + options.cpuMask +
+                             " expected=<hex-mask> such as ff or 0xff");
             return false;
         }
     } else {
@@ -710,7 +714,9 @@ bool CheckDiskSpace(Options& options, const std::vector<int32_t>& cpus, uint64_t
         static_cast<uint64_t>(options.bufferSizeKb) * kKbToBytes * static_cast<uint64_t>(cpus.size());
     const uint64_t needBytes = static_cast<uint64_t>(static_cast<double>(estimateBytes) * kDiskEstimateFactor);
     if (!CheckDisk(options.outputDir, needBytes, freeMb)) {
-        FtraceLog::Instance().Write("error", "check=disk result=fail detail=insufficient free space");
+        FtraceLog::Instance().Write(
+            "error", "check=disk result=fail detail=insufficient free space free_mb=" + std::to_string(freeMb) +
+                         " required_mb=" + std::to_string(needBytes / kBytesPerMb));
         return false;
     }
     return true;
@@ -831,7 +837,7 @@ int32_t StartReaders(
     const std::vector<int32_t>& cpus, std::vector<std::unique_ptr<CpuReader>>& readers)
 {
     if (!TraceFs::Prepare(traceRoot, options, specs, cpus)) {
-        FtraceLog::Instance().Write("error", "prepare tracefs failed");
+        FtraceLog::Instance().Write("error", "prepare tracefs failed: " + traceRoot);
         return EXIT_TRACEFS;
     }
     readers.reserve(cpus.size());

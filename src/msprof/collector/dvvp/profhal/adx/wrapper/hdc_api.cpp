@@ -210,7 +210,9 @@ int32_t HdcStorePackage(const IdeHdcPacket& packet, struct IoVec& ioVec)
     // little packgae packet type
     if (packet.type == IDE_DAEMON_LITTLE_PACKAGE) {
         if ((uint64_t)ioVec.len + packet.len > UINT32_MAX) {
-            MSPROF_LOGE("buf_len : %u bytes, packet->len: %u bytes", ioVec.len, packet.len);
+            MSPROF_LOGE(
+                "buf_len %u bytes plus packet->len %u bytes exceeds the maximum of %u", ioVec.len, packet.len,
+                UINT32_MAX);
             return IDE_DAEMON_ERROR;
         }
 
@@ -249,7 +251,8 @@ static int32_t HdcReadPackage(struct drvHdcMsg& pmsg, IdeLastPacket& isLast, int
             IdeHdcPacket* packet = (struct IdeHdcPacket*)pBuf;
             // store package by packet type
             int32_t err = HdcStorePackage(*packet, ioVec);
-            IDE_CTRL_VALUE_FAILED(err == IDE_DAEMON_OK, return IDE_DAEMON_ERROR, "Hdc store package, error");
+            IDE_CTRL_VALUE_FAILED(
+                err == IDE_DAEMON_OK, return IDE_DAEMON_ERROR, "Hdc store package failed, err: %d", err);
             // receive the last package is true
             if (packet->isLast == static_cast<int8_t>(IdeLastPacket::IDE_LAST_PACK)) {
                 isLast = IdeLastPacket::IDE_LAST_PACK;
@@ -286,10 +289,13 @@ int32_t HdcReadIovecToMem(std::list<struct IoVec>& hdcIoList, uint32_t bufLen, I
 static void ModifyTimeInfo(int32_t& nbFlag, uint32_t& timeout)
 {
     if (timeout != 0) {
+        const uint32_t inputTimeoutSec = timeout;
         timeout += IDE_RESPONSE_WAIT_TIME;
         timeout *= IDE_HDC_WAIT_TIME_SECS;
         nbFlag = IDE_DAEMON_TIMEOUT;
-        MSPROF_LOGD("[HdcSessionRead]Starting the Scheduled Mode, flag is %d, timeout is %u.", nbFlag, timeout);
+        MSPROF_LOGD(
+            "[HdcSessionRead]Starting the Scheduled Mode, flag is %d, timeout: input %u s, wait %u ms.", nbFlag,
+            inputTimeoutSec, timeout);
     }
 }
 
@@ -337,7 +343,8 @@ static int32_t HdcSessionRead(
         int32_t err = HdcReadPackage(*pmsg, isLast, recvBufCount, ioBase);
         bufLen += ioBase.len;
         IoVecAddToList(ioBase, hdcIoList);
-        IDE_CTRL_VALUE_FAILED(err == IDE_DAEMON_OK, goto ERROR_BRANCH, "[HdcSessionRead]Hdc receive package, error");
+        IDE_CTRL_VALUE_FAILED(
+            err == IDE_DAEMON_OK, goto ERROR_BRANCH, "[HdcSessionRead]Hdc receive package, error %d", err);
         // if isLast is true the last package is received, not receive again;
         if (isLast == IdeLastPacket::IDE_LAST_PACK) {
             break;
@@ -466,8 +473,9 @@ int32_t HdcSessionWrite(HDC_SESSION session, IdeSendBuffT buf, int32_t len, int3
     int32_t count = 1;
     struct IdeHdcPacket* packet = nullptr;
 
-    IDE_CTRL_VALUE_FAILED(
-        (session != nullptr && buf != nullptr && len > 0), return IDE_DAEMON_ERROR, "Invalid Parameter");
+    IDE_CTRL_VALUE_FAILED(session != nullptr, return IDE_DAEMON_ERROR, "session is nullptr");
+    IDE_CTRL_VALUE_FAILED(buf != nullptr, return IDE_DAEMON_ERROR, "buf is nullptr");
+    IDE_CTRL_VALUE_FAILED(len > 0, return IDE_DAEMON_ERROR, "len is invalid, value: %d, expect > 0", len);
     uint32_t capacity = 0;
     int32_t err = HdcCapacity(&capacity);
     IDE_CTRL_VALUE_FAILED(err == IDE_DAEMON_OK, return IDE_DAEMON_ERROR, "Hdc Capacity Failed, err: %d", err);
@@ -481,7 +489,7 @@ int32_t HdcSessionWrite(HDC_SESSION session, IdeSendBuffT buf, int32_t len, int3
     const uint32_t maxDatalen = capacity - sizeof(struct IdeHdcPacket);
     packet = (struct IdeHdcPacket*)IdeXmalloc(sizeof(struct IdeHdcPacket) + maxDatalen);
     if (packet == nullptr) {
-        MSPROF_LOGE("[HdcSessionWrite]IdeXmalloc %lu Size failed", sizeof(struct IdeHdcPacket) + maxDatalen);
+        MSPROF_LOGE("[HdcSessionWrite]IdeXmalloc %lu bytes failed", sizeof(struct IdeHdcPacket) + maxDatalen);
         IDE_FREE_HDC_MSG_AND_SET_NULL(pmsg);
         return IDE_DAEMON_ERROR;
     }
@@ -501,7 +509,7 @@ int32_t HdcSessionWrite(HDC_SESSION session, IdeSendBuffT buf, int32_t len, int3
 int32_t HdcWrite(HDC_SESSION session, IdeSendBuffT buf, int32_t len)
 {
     IDE_CTRL_VALUE_FAILED(session != nullptr, return IDE_DAEMON_ERROR, "session is nullptr");
-    IDE_CTRL_VALUE_FAILED(len > 0, return IDE_DAEMON_ERROR, "len is invalid");
+    IDE_CTRL_VALUE_FAILED(len > 0, return IDE_DAEMON_ERROR, "len is invalid, value: %d, expect > 0", len);
     IDE_CTRL_VALUE_FAILED(buf != nullptr, return IDE_DAEMON_ERROR, "buf is nullptr");
 
     return Analysis::Dvvp::Adx::HdcSessionWrite(session, buf, len, IDE_DAEMON_BLOCK);
@@ -521,7 +529,7 @@ int32_t HdcWriteNb(HDC_SESSION session, IdeSendBuffT buf, int32_t len)
 {
     IDE_CTRL_VALUE_FAILED(session != nullptr, return IDE_DAEMON_ERROR, "session is nullptr");
     IDE_CTRL_VALUE_FAILED(buf != nullptr, return IDE_DAEMON_ERROR, "buf is nullptr");
-    IDE_CTRL_VALUE_FAILED(len > 0, return IDE_DAEMON_ERROR, "len is invalid");
+    IDE_CTRL_VALUE_FAILED(len > 0, return IDE_DAEMON_ERROR, "len is invalid, value: %d, expect > 0", len);
 
     return Analysis::Dvvp::Adx::HdcSessionWrite(session, buf, len, IDE_DAEMON_NOBLOCK);
 }
@@ -539,8 +547,10 @@ int32_t HdcWriteNb(HDC_SESSION session, IdeSendBuffT buf, int32_t len)
  */
 int32_t HdcSessionConnect(int32_t peerNode, int32_t peerDevid, HDC_CLIENT client, HDC_SESSION_PTR session)
 {
-    IDE_CTRL_VALUE_FAILED(peerNode >= 0, return IDE_DAEMON_ERROR, "peer_node is invalid");
-    IDE_CTRL_VALUE_FAILED(peerDevid >= 0, return IDE_DAEMON_ERROR, "peer_devid is invalid");
+    IDE_CTRL_VALUE_FAILED(
+        peerNode >= 0, return IDE_DAEMON_ERROR, "peer_node is invalid, value: %d, expect >= 0", peerNode);
+    IDE_CTRL_VALUE_FAILED(
+        peerDevid >= 0, return IDE_DAEMON_ERROR, "peer_devid is invalid, value: %d, expect >= 0", peerDevid);
     IDE_CTRL_VALUE_FAILED(client != nullptr, return IDE_DAEMON_ERROR, "client is nullptr");
     IDE_CTRL_VALUE_FAILED(session != nullptr, return IDE_DAEMON_ERROR, "session is nullptr");
 
@@ -577,9 +587,12 @@ int32_t HdcSessionConnect(int32_t peerNode, int32_t peerDevid, HDC_CLIENT client
 int32_t HalHdcSessionConnect(
     int32_t peerNode, int32_t peerDevid, int32_t hostPid, HDC_CLIENT client, HDC_SESSION_PTR session)
 {
-    IDE_CTRL_VALUE_FAILED(peerNode >= 0, return IDE_DAEMON_ERROR, "peer_node is invalid");
-    IDE_CTRL_VALUE_FAILED(peerDevid >= 0, return IDE_DAEMON_ERROR, "peer_devid is invalid");
-    IDE_CTRL_VALUE_FAILED(hostPid >= 0, return IDE_DAEMON_ERROR, "host_pid is invalid");
+    IDE_CTRL_VALUE_FAILED(
+        peerNode >= 0, return IDE_DAEMON_ERROR, "peer_node is invalid, value: %d, expect >= 0", peerNode);
+    IDE_CTRL_VALUE_FAILED(
+        peerDevid >= 0, return IDE_DAEMON_ERROR, "peer_devid is invalid, value: %d, expect >= 0", peerDevid);
+    IDE_CTRL_VALUE_FAILED(
+        hostPid >= 0, return IDE_DAEMON_ERROR, "host_pid is invalid, value: %d, expect >= 0", hostPid);
     IDE_CTRL_VALUE_FAILED(client != nullptr, return IDE_DAEMON_ERROR, "client is nullptr");
     IDE_CTRL_VALUE_FAILED(session != nullptr, return IDE_DAEMON_ERROR, "session is nullptr");
 
@@ -653,12 +666,14 @@ int32_t HdcCapacity(IdeU32Pt segment)
 
     error = drvHdcGetCapacity(&capacity);
     if (error != DRV_ERROR_NONE) {
-        MSPROF_LOGE("Get Hdc Capacity Failed,error: %d", error);
+        MSPROF_LOGE("Get Hdc Capacity Failed, error: %d", error);
         return IDE_DAEMON_ERROR;
     }
     uint32_t maxSegment = capacity.maxSegment;
     if (maxSegment > (uint32_t)IDE_MAX_HDC_SEGMENT || maxSegment < (uint32_t)IDE_MIN_HDC_SEGMENT) {
-        MSPROF_LOGE("Get invalid hdc capacity segment: %u", capacity.maxSegment);
+        MSPROF_LOGE(
+            "Get invalid hdc capacity segment: %u, expect [%u, %u]", capacity.maxSegment, IDE_MIN_HDC_SEGMENT,
+            IDE_MAX_HDC_SEGMENT);
         return IDE_DAEMON_ERROR;
     }
     if (segment == nullptr) {
@@ -724,12 +739,14 @@ int32_t IdeGetVfIdBySession(HDC_SESSION session, int32_t& vfId)
  */
 int32_t IdeCreatePacket(CmdClassT type, IdeString value, uint32_t valueLen, IdeRecvBuffT buf, IdeI32Pt bufLen)
 {
-    if (value == nullptr || buf == nullptr || bufLen == nullptr) {
-        MSPROF_LOGE("[IdeCreatePacket]input invalid parameter");
-        return IDE_DAEMON_ERROR;
-    }
+    IDE_CTRL_VALUE_FAILED(value != nullptr, return IDE_DAEMON_ERROR, "[IdeCreatePacket]value is nullptr");
+    IDE_CTRL_VALUE_FAILED(buf != nullptr, return IDE_DAEMON_ERROR, "[IdeCreatePacket]buf is nullptr");
+    IDE_CTRL_VALUE_FAILED(bufLen != nullptr, return IDE_DAEMON_ERROR, "[IdeCreatePacket]bufLen is nullptr");
+
     if ((uint64_t)valueLen + sizeof(struct tlv_req) + 1 > UINT32_MAX) {
-        MSPROF_LOGE("[IdeCreatePacket]value_len: %u bytes, tlv_len: %lu bytes", valueLen, sizeof(struct tlv_req));
+        MSPROF_LOGE(
+            "[IdeCreatePacket]value_len %u bytes plus tlv_len %lu bytes exceeds the maximum of %u", valueLen,
+            sizeof(struct tlv_req), UINT32_MAX);
         return IDE_DAEMON_ERROR;
     }
     uint32_t mallocValueLen = valueLen + 1;

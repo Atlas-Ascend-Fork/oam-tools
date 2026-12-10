@@ -114,7 +114,8 @@ int32_t Application::ResolveAppCmd(
     }
     cmd = GetCmdString(paramsCmd[0]);
     if (cmd.empty()) {
-        MSPROF_LOGE("app_dir(%s) is not valid.", Utils::BaseName(paramsCmd[0]).c_str());
+        MSPROF_LOGE(
+            "app_dir(%s) is not valid, expected a valid executable path.", Utils::BaseName(paramsCmd[0]).c_str());
         return PROFILING_FAILED;
     }
     return PROFILING_SUCCESS;

@@ -58,7 +58,9 @@ int64_t GetMonotonicMs() { return static_cast<int64_t>(Utils::GetClockMonotonicR
 void DynProfClient::SetParams(const std::string& params)
 {
     if (params.size() >= DYN_PROF_PARAMS_MAX_LEN || params.empty()) {
-        MSPROF_LOGE("dynamic profiling param length error, len=%zu bytes.", params.size());
+        MSPROF_LOGE(
+            "dynamic profiling param length error, len=%zu bytes, valid range: [1, %u) bytes.", params.size(),
+            DYN_PROF_PARAMS_MAX_LEN);
         return;
     }
     MSPROF_LOGD("set params, size:%zu", params.size());
@@ -404,7 +406,7 @@ DynProfMsgRsqCode DynProfClient::DynProfCliRecvRsq(const int32_t cliSockFd, DynP
     // rsq在req后
     if (static_cast<int32_t>(rsqMsg.msgType) != static_cast<int32_t>(req) + 1) {
         MSPROF_LOGE(
-            "req type:%d and rsq type:%d is not matched", static_cast<int32_t>(req),
+            "req type:%d and rsq type:%d are not matched", static_cast<int32_t>(req),
             static_cast<int32_t>(rsqMsg.msgType));
         return DynProfMsgRsqCode::DYN_PROF_RSQ_FAIL;
     }
@@ -581,7 +583,7 @@ int32_t DynProfCliMgr::StartDynProfCli(const std::string& params)
     MSVP_MAKE_SHARED0(dynProfCli_, DynProfClient, return PROFILING_FAILED);
     dynProfCli_->SetParams(params);
     if (dynProfCli_->Start() != PROFILING_SUCCESS) {
-        MSPROF_LOGE("Dynamic profiling start client thread fail.");
+        MSPROF_LOGE("Dynamic profiling start client thread failed.");
         return PROFILING_FAILED;
     }
     MSPROF_LOGI("Dynamic profiling start client.");

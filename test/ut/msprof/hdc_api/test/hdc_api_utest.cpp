@@ -19,6 +19,7 @@
 #include <string>
 #include "securec.h"
 #include "hdc_api.h"
+#include "adx_config.h"
 #include "extra_config.h"
 #include "osal.h"
 
@@ -97,6 +98,17 @@ static hdcError_t stub_halHdcRecv_Timeout(
     unsigned int timeout)
 {
     *recvBufCount = 0;
+    return DRV_ERROR_WAIT_TIMEOUT;
+}
+
+static unsigned int g_capturedHdcRecvTimeout = 0;
+
+static hdcError_t stub_halHdcRecv_CaptureTimeout(
+    HDC_SESSION session, struct drvHdcMsg* msg, int bufLen, unsigned long long flag, int* recvBufCount,
+    unsigned int timeout)
+{
+    *recvBufCount = 0;
+    g_capturedHdcRecvTimeout = timeout;
     return DRV_ERROR_WAIT_TIMEOUT;
 }
 
@@ -425,6 +437,26 @@ TEST_F(HDC_API_TEST, HdcRead_Timeout)
     int32_t recvLen = 0;
     IdeMemHandle recvBuf = nullptr;
     EXPECT_EQ(IDE_DAEMON_ERROR, HdcRead((HDC_SESSION)0x1, &recvBuf, &recvLen, 0));
+    GlobalMockObject::verify();
+}
+
+TEST_F(HDC_API_TEST, HdcRead_SecondsTimeoutLoggedWithInputAndWaitTime)
+{
+    constexpr uint32_t inputTimeoutSec = 5;
+    const uint32_t expectedWaitMs = (inputTimeoutSec + IdeDaemon::Common::Config::IDE_RESPONSE_WAIT_TIME) *
+                                    IdeDaemon::Common::Config::IDE_HDC_WAIT_TIME_SECS;
+    MOCKER(drvHdcAllocMsg).stubs().will(invoke(stub_drvHdcAllocMsg_Success));
+    MOCKER(halHdcRecv).stubs().will(invoke(stub_halHdcRecv_CaptureTimeout));
+    int32_t recvLen = 0;
+    IdeMemHandle recvBuf = nullptr;
+    g_capturedHdcRecvTimeout = 0;
+
+    testing::internal::CaptureStdout();
+    EXPECT_EQ(IDE_DAEMON_ERROR, HdcRead((HDC_SESSION)0x1, &recvBuf, &recvLen, inputTimeoutSec));
+    const std::string logMsg = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(expectedWaitMs, g_capturedHdcRecvTimeout);
+    EXPECT_NE(std::string::npos, logMsg.find("input 5 s, wait " + std::to_string(expectedWaitMs) + " ms"));
     GlobalMockObject::verify();
 }
 

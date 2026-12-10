@@ -427,7 +427,7 @@ bool DrvGetDeviceStatus(const uint32_t deviceId)
         return true;
     }
     if (ret != DRV_ERROR_NONE) {
-        MSPROF_LOGE("Failed to get device %u status.", deviceId);
+        MSPROF_LOGE("Failed to get device %u status, ret=%d", deviceId, static_cast<int32_t>(ret));
         return false;
     }
     if (deviceStatus == DRV_STATUS_COMMUNICATION_LOST) {

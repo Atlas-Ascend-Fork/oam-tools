@@ -77,7 +77,7 @@ bool OpAnalyzerBiu::SplitFileName(const std::string& fileName)
     }
     FUNRET_CHECK_EXPR_ACTION(
         groupPos >= underline || underline >= dotPos, return false,
-        "The obtained cursor is"
+        "The obtained cursor is "
         "abnormal. group pos is %" PRIu64 ", underline is %" PRIu64 ", dot pos is %" PRIu64 ", in fileName %s.",
         groupPos, underline, dotPos, fileName.c_str());
     std::string groupNumber = fileName.substr(groupPos + GROUP_STR_LEN, underline - groupPos - GROUP_STR_LEN);
@@ -107,12 +107,12 @@ bool OpAnalyzerBiu::SplitFileName(const std::string& fileName)
  */
 void OpAnalyzerBiu::ParseBiuData(SHARED_PTR_ALIA<analysis::dvvp::ProfileFileChunk> fileChunkReq)
 {
-    FUNRET_CHECK_EXPR_ACTION(!inited_, return, "ParseBiuData is not been initialized.");
+    FUNRET_CHECK_EXPR_ACTION(!inited_, return, "ParseBiuData has not been initialized.");
     FUNRET_CHECK_EXPR_ACTION(fileChunkReq == nullptr, return, "Received nullptr filechunk data.");
     dataPtr_ = fileChunkReq->chunk.c_str();
     dataLen_ = fileChunkReq->chunkSize;
     if (!SplitFileName(fileChunkReq->fileName)) {
-        MSPROF_LOGE("Split file name %s failed, when parse biu data.", fileChunkReq->fileName.c_str());
+        MSPROF_LOGE("Split file name %s failed when parsing biu data.", fileChunkReq->fileName.c_str());
         return;
     }
     MSPROF_LOGD("ParseBiuData received %u bytes data.", dataLen_);
@@ -161,8 +161,8 @@ void OpAnalyzerBiu::HandleStampData(const BiuPerfProfile* data)
 {
     if (biuData_[group_][groupTag_].initTimes != SYSCNT_DATA_TIMES) {
         MSPROF_LOGE(
-            "HandleStampData failed in group %u tag %u as syscnt data only have %u.", group_, groupTag_,
-            biuData_[group_][groupTag_].initTimes);
+            "HandleStampData failed in group %u tag %u as syscnt data only have %u, expected %u.", group_, groupTag_,
+            biuData_[group_][groupTag_].initTimes, SYSCNT_DATA_TIMES);
         return;
     }
     if (groupTag_ == 0) {                                                  // aic is 0, aiv is 1 or 2
@@ -193,7 +193,10 @@ void OpAnalyzerBiu::HandleStampData(const BiuPerfProfile* data)
 void OpAnalyzerBiu::HandleSyscnt(const BiuPerfProfile* data)
 {
     if (biuData_[group_][groupTag_].initTimes >= SYSCNT_DATA_TIMES) {
-        MSPROF_LOGE("HandleSyscnt reads an unexpected amount of data in group %u tag %u", group_, groupTag_);
+        MSPROF_LOGE(
+            "HandleSyscnt reads an unexpected amount of data in group %u tag %u, initTimes %u, expected less "
+            "than %u",
+            group_, groupTag_, biuData_[group_][groupTag_].initTimes, SYSCNT_DATA_TIMES);
         return;
     }
     // assemble the syscnt
@@ -249,8 +252,8 @@ void OpAnalyzerBiu::HandleStatusData(const BiuPerfProfile* data)
 {
     if (biuData_[group_][groupTag_].initTimes != SYSCNT_DATA_TIMES) {
         MSPROF_LOGE(
-            "HandleStatusData failed in group %u tag %u as syscnt data only have %u.", group_, groupTag_,
-            biuData_[group_][groupTag_].initTimes);
+            "HandleStatusData failed in group %u tag %u as syscnt data only have %u, expected %u.", group_, groupTag_,
+            biuData_[group_][groupTag_].initTimes, SYSCNT_DATA_TIMES);
         return;
     }
     std::vector<uint16_t> checkList = CheckBits(data->events);
@@ -360,7 +363,7 @@ void OpAnalyzerBiu::SaveDataToFile(std::string path)
     createTimes++;
     FUNRET_CHECK_EXPR_ACTION_LOGW(
         createTimes >= UINT64_MAX, createTimes = 0,
-        "Overflow detected! Resetting json file"
+        "Overflow detected! Resetting json file "
         "creation times.")
     MSPROF_LOGI("The Json file has been created, path: %s.", path.c_str());
 }

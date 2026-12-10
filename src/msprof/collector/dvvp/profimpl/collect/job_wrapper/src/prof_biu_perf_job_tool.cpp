@@ -41,7 +41,8 @@ int32_t ProfBiuPerfJob::Init(const SHARED_PTR_ALIA<CollectionJobCfg> cfg)
     int64_t aiCoreNum = 0;
     int32_t ret = DrvGetAiCoreNum(collectionJobCfg_->comParams->devId, aiCoreNum);
     if (ret != PROFILING_SUCCESS) {
-        MSPROF_LOGE("[ProfBiuPerfJob]Failed to DrvGetAiCoreNum, deviceId=%d", collectionJobCfg_->comParams->devId);
+        MSPROF_LOGE(
+            "[ProfBiuPerfJob]Failed to DrvGetAiCoreNum, ret:%d, deviceId=%d", ret, collectionJobCfg_->comParams->devId);
         return PROFILING_FAILED;
     }
     if (InitGroupConfig(aiCoreNum) != PROFILING_SUCCESS) {
@@ -108,7 +109,8 @@ uint32_t ProfBiuPerfJob::GenGroupVector(int64_t aiCoreNum)
 {
     FUNRET_CHECK_EXPR_ACTION(
         aiCoreNum < 0 || aiCoreNum > std::numeric_limits<uint32_t>::max(), return 0,
-        "Aicore number %" PRId64 " is abnormal.", aiCoreNum);
+        "Aicore number %" PRId64 " is abnormal, valid range: [0, %u].", aiCoreNum,
+        std::numeric_limits<uint32_t>::max());
     uint32_t lowerCore = aiCoreNum;
     if (groupNum_ > BIU_PERF_LOWER_GROUP_NUM && aiCoreNum > DAVID_DIE0_AICORE_NUM) {
         lowerCore = static_cast<uint32_t>(aiCoreNum) >> 1;
@@ -185,7 +187,8 @@ int32_t ProfBiuPerfJob::Process()
         }
         if (ret != PROFILING_SUCCESS) {
             RemoveReader(std::to_string(collectionJobCfg_->comParams->devId), devId, channelId);
-            MSPROF_LOGE("[ProfBiuPerfJob]DrvInstrProfileStart failed. devId:%d, channelId:%d", devId, channelId);
+            MSPROF_LOGE(
+                "[ProfBiuPerfJob]DrvInstrProfileStart failed, ret:%d, devId:%d, channelId:%d", ret, devId, channelId);
             continue;
         }
         MSPROF_LOGI("Start biu perf job end, devId:%d, channelId:%d", devId, channelId);

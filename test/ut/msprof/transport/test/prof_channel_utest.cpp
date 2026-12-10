@@ -25,6 +25,7 @@
 #include "prof_channel_tool.h"
 #include "collection_entry.h"
 #include "uploader_mgr_tool.h"
+#include "ascend_hal.h"
 
 using namespace analysis::dvvp::common::error;
 using namespace Analysis::Dvvp::Common::Statistics;
@@ -417,6 +418,56 @@ TEST_F(TRANSPORT_PROF_CHANNELPOLL_UTEST, run_quit)
     EXPECT_EQ(PROFILING_SUCCESS, poll->Stop());
 
     poll.reset();
+}
+
+TEST_F(TRANSPORT_PROF_CHANNELPOLL_UTEST, run_poll_error_logs_registered_channels)
+{
+    GlobalMockObject::verify();
+
+    std::shared_ptr<analysis::dvvp::transport::ChannelPoll> poll(new analysis::dvvp::transport::ChannelPoll());
+    std::shared_ptr<analysis::dvvp::transport::ChannelReader> reader(new analysis::dvvp::transport::ChannelReader(
+        0, analysis::dvvp::driver::PROF_CHANNEL_TS_CPU, "data/ts.12.0.0", _job_ctx));
+    reader->Init();
+    EXPECT_EQ(PROFILING_SUCCESS, poll->AddReader(0, analysis::dvvp::driver::PROF_CHANNEL_TS_CPU, reader));
+
+    poll->isStart_ = true;
+    MOCKER(&analysis::dvvp::driver::DrvChannelPoll).stubs().will(returnValue(PROF_ERROR));
+
+    auto errorContext = MsprofErrorManager::instance()->GetErrorManagerContext();
+    testing::internal::CaptureStdout();
+    poll->Run(errorContext);
+    const std::string logMsg = testing::internal::GetCapturedStdout();
+    poll->isStart_ = false;
+
+    const std::string tsCpuChannel = std::to_string(static_cast<int32_t>(analysis::dvvp::driver::PROF_CHANNEL_TS_CPU));
+    EXPECT_EQ(1, poll->pollCount_);
+    EXPECT_NE(
+        std::string::npos,
+        logMsg.find(
+            "Failed to poll channel, ret: " + std::to_string(PROF_ERROR) + ", registered channels: 0:" + tsCpuChannel));
+    EXPECT_EQ(std::string::npos, logMsg.find("polling channels"));
+    poll.reset();
+    GlobalMockObject::reset();
+}
+
+TEST_F(TRANSPORT_PROF_CHANNELPOLL_UTEST, run_poll_error_without_reader_logs_none)
+{
+    GlobalMockObject::verify();
+
+    std::shared_ptr<analysis::dvvp::transport::ChannelPoll> poll(new analysis::dvvp::transport::ChannelPoll());
+
+    poll->isStart_ = true;
+    MOCKER(&analysis::dvvp::driver::DrvChannelPoll).stubs().will(returnValue(PROF_ERROR));
+
+    auto errorContext = MsprofErrorManager::instance()->GetErrorManagerContext();
+    testing::internal::CaptureStdout();
+    poll->Run(errorContext);
+    const std::string logMsg = testing::internal::GetCapturedStdout();
+    poll->isStart_ = false;
+
+    EXPECT_NE(std::string::npos, logMsg.find("registered channels: none"));
+    poll.reset();
+    GlobalMockObject::reset();
 }
 
 TEST_F(TRANSPORT_PROF_CHANNELPOLL_UTEST, ChannelBufferBase)

@@ -40,7 +40,7 @@ int32_t ProfStarsSocLogJob::Init(const SHARED_PTR_ALIA<CollectionJobCfg> cfg)
     }
 
     if (cfg->comParams->params->profMode.compare(MSVP_PROF_SYSTEM_MODE) == 0) {
-        MSPROF_LOGI("[ProfStarsSocLogJob]Stars log job not enable in system mode.");
+        MSPROF_LOGI("[ProfStarsSocLogJob]Stars log job is not enabled in system mode.");
         return PROFILING_FAILED;
     }
 
@@ -140,7 +140,7 @@ int32_t ProfFftsProfileJob::Init(const SHARED_PTR_ALIA<CollectionJobCfg> cfg)
     collectionJobCfg_ = cfg;
     if (collectionJobCfg_->comParams->params->ai_core_profiling.compare("on") != 0 &&
         collectionJobCfg_->comParams->params->aiv_profiling.compare("on") != 0) {
-        MSPROF_LOGI("Aicore not enable, devId:%d", collectionJobCfg_->comParams->devId);
+        MSPROF_LOGI("Aicore is not enabled, devId:%d", collectionJobCfg_->comParams->devId);
         return PROFILING_FAILED;
     }
 
@@ -181,7 +181,7 @@ int32_t ProfFftsProfileJob::Init(const SHARED_PTR_ALIA<CollectionJobCfg> cfg)
     aivMode_ = aivMode_ | (1 << static_cast<uint32_t>(FFTS_PROF_TYPE_SUBTASK));
 
     MSPROF_LOGI(
-        "ffts profile init success, channelId_(0x%x), cfgMode(0x%x), aicMode(0x%x), aicPeriod(%u),"
+        "ffts profile init success, channelId_(0x%x), cfgMode(0x%x), aicMode(0x%x), aicPeriod(%u), "
         "aivMode(0x%x), aivPeriod(%u)",
         channelId_, cfgMode_, aicMode_, aicPeriod_, aivMode_, aivPeriod_);
     return PROFILING_SUCCESS;
@@ -265,7 +265,7 @@ int32_t ProfStarsSocProfileJob::Init(const SHARED_PTR_ALIA<CollectionJobCfg> cfg
     if (Platform::instance()->GetMaxMonitorNumber() == ACC_PMU_EVENT_MAX_NUM &&
         cfg->comParams->params->interconnection_profiling != MSVP_PROF_ON &&
         cfg->comParams->params->hardware_mem != MSVP_PROF_ON && cfg->comParams->params->sysLp != MSVP_PROF_ON) {
-        MSPROF_LOGI("[ProfStarsSocProfileJob]Soc_profile not enable");
+        MSPROF_LOGI("[ProfStarsSocProfileJob]Soc_profile is not enabled");
         return PROFILING_FAILED;
     }
 

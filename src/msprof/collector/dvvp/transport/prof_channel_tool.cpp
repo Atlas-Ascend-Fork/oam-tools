@@ -102,7 +102,7 @@ int32_t ChannelReader::Uinit()
     MSPROF_EVENT(
         "device id %d, channel: %d, total_size_channel: %lld bytes, file:%s, job_id:%s,"
         "channelReadCnt:%lld, readExecCnt: %u, dispatchInCnt: %u, dispatchOutCnt: %u, "
-        "uploadDataMaxDuration: %llu.",
+        "uploadDataMaxDuration: %llu ns.",
         deviceId_, static_cast<int32_t>(channelId_), totalSize_, relativeFileName_.c_str(), jobCtx_->job_id.c_str(),
         drvChannelReadCont_, readExecCnt_, totalSchedulingInCnt_, totalSchedulingOutCnt_, uploadDataMaxDuration_);
     std::string tag =
@@ -363,6 +363,19 @@ std::vector<SHARED_PTR_ALIA<ChannelReader>> ChannelPoll::GetAllReaders()
     return res;
 }
 
+std::string ChannelPoll::GetRegisteredChannels()
+{
+    std::string channels;
+    std::lock_guard<std::mutex> lk(mtx_);
+    for (auto iter = readers_.cbegin(); iter != readers_.cend(); ++iter) {
+        for (auto channelIter = iter->second.cbegin(); channelIter != iter->second.cend(); ++channelIter) {
+            channels += "," + std::to_string(iter->first) + ":" + std::to_string(channelIter->first);
+        }
+    }
+
+    return channels.empty() ? "none" : channels.substr(1);
+}
+
 void ChannelPoll::DispatchReader(SHARED_PTR_ALIA<ChannelReader> reader)
 {
     if (!reader->GetSchedulingStatus()) {
@@ -453,8 +466,10 @@ void ChannelPoll::Run(const error_message::ErrorManagerContext& errorContext)
         const int32_t ret = DrvChannelPoll(channels, channelNum, defaultTimeoutSec);
         pollCount_++;
         if (ret == PROF_ERROR) {
-            MSPROF_LOGE("Failed to poll channel");
-            MSPROF_INNER_ERROR("EK9999", "Failed to poll channel");
+            const std::string registeredChannels = GetRegisteredChannels();
+            MSPROF_LOGE("Failed to poll channel, ret: %d, registered channels: %s.", ret, registeredChannels.c_str());
+            MSPROF_INNER_ERROR(
+                "EK9999", "Failed to poll channel, ret: %d, registered channels: %s.", ret, registeredChannels.c_str());
             break;
         }
         if (ret == PROF_STOPPED_ALREADY) {
