@@ -496,8 +496,12 @@ std::string DescribeLockHolder(const std::string& lockPath)
     const size_t pidPos = content.find("pid=");
     std::string alive = "unknown";
     if (pidPos != std::string::npos) {
+        // The record carries more fields after pid=, so cut the value at the next space before
+        // parsing; passing the whole tail would always fail the strict full-consumption check.
+        const size_t begin = pidPos + kPidFieldLen;
+        const size_t end = content.find(' ', begin);
         int32_t holder = 0;
-        if (ParseInt32(content.substr(pidPos + kPidFieldLen), holder)) {
+        if (ParseInt32(content.substr(begin, (end == std::string::npos) ? std::string::npos : end - begin), holder)) {
             alive = IsPidAlive(holder) ? "alive" : "gone";
         }
     }
@@ -1046,7 +1050,13 @@ int32_t CollectAndFinish(
 }
 } // namespace
 
+// UT entry: the test binary links gtest's main, so the production entry point is renamed when the
+// file is compiled for the unit tests (same pattern as msprofbin's LltMain).
+#ifdef __PROF_LLT
+int FtraceLltMain(int argc, char* argv[])
+#else
 int main(int argc, char* argv[])
+#endif
 {
     // One plog event per run, before any other work: whatever happens next (bad args, node lock
     // busy, collection failure) the log still shows which collector build produced the artifacts.

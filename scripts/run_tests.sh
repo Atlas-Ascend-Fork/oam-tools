@@ -636,9 +636,10 @@ collect_gcov_coverage() {
 }
 
 # 动态生成 msprof 覆盖率统计白名单：
-# oam-tools 本仓只编译/安装 acp 与 msprofbin 两个模块，其余 lib(profapi/profimpl/
-# msprofiler 等)在 runtime 仓编译。覆盖率只应统计这两个模块实际编译的源文件，
-# 因此从二者的生产 CMakeLists 动态解析源文件清单，避免分母混入本仓不编译的代码。
+# oam-tools 本仓只编译/安装 acp、msprofbin 与 ftrace_collector 三个模块，其余
+# lib(profapi/profimpl/msprofiler 等)在 runtime 仓编译。覆盖率只应统计这三个模块
+# 实际编译的源文件，因此从它们各自的生产 CMakeLists 动态解析源文件清单，避免分母
+# 混入本仓不编译的代码。
 # $1 输出白名单文件路径
 gen_msprof_cov_whitelist() {
     local out_file="$1"
@@ -665,7 +666,8 @@ def resolve(token, cmdir):
     return os.path.normpath(os.path.join(cmdir, token))
 srcs = set()
 for cm in [os.path.join(dvvp, "acp", "CMakeLists.txt"),
-           os.path.join(dvvp, "msprofbin", "CMakeLists.txt")]:
+           os.path.join(dvvp, "msprofbin", "CMakeLists.txt"),
+           os.path.join(dvvp, "ftrace_collector", "CMakeLists.txt")]:
     if not os.path.isfile(cm):
         continue
     cmdir = os.path.dirname(cm)

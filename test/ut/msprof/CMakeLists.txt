@@ -67,6 +67,7 @@ set(MSPROF_UT_SUBDIRS
     app
     common
     driver
+    ftrace_collector
     hdc_api
     msprofbin
     platform
