@@ -360,6 +360,8 @@ f	0640	0644		tools/hccl_test/opbase_test/hccl_reducescatterv_rootinfo_test.cc
 f	0640	0644		tools/hccl_test/opbase_test/hccl_reducescatterv_rootinfo_test.h
 f	0640	0644		tools/hccl_test/opbase_test/hccl_scatter_rootinfo_test.cc
 f	0640	0644		tools/hccl_test/opbase_test/hccl_scatter_rootinfo_test.h
+f	0640	0644		tools/hccl_test/opbase_test/hccl_sendrecv_rootinfo_test.cc
+f	0640	0644		tools/hccl_test/opbase_test/hccl_sendrecv_rootinfo_test.h
 d	0750	0755		tools/msaicerr
 d	0750	0755		tools/msaicerr/ms_interface
 f	0750	0755		tools/msaicerr/ms_interface/aic_error_info.py

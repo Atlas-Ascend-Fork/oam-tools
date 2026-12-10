@@ -34,7 +34,7 @@ MPI_LIB_DIR = ${MPI_HOME}/lib
 PROF_INC_DIR = ${ASCEND_DIR}/include
 PROF_LIB_DIR = ${ASCEND_DIR}/lib64
 
-LIST = all_gather_test all_gatherv_test all_reduce_test alltoallv_test alltoall_test broadcast_test reduce_scatter_test reduce_scatterv_test reduce_test scatter_test alltoallvc_test
+LIST = all_gather_test all_gatherv_test all_reduce_test alltoallv_test alltoall_test broadcast_test reduce_scatter_test reduce_scatterv_test reduce_test scatter_test alltoallvc_test sendrecv_test
 
 #
 #library flags
@@ -64,6 +64,7 @@ reduce_scatterv_test: SRC = hccl_reducescatterv_rootinfo_test.cc
 reduce_test: SRC = hccl_reduce_rootinfo_test.cc
 scatter_test: SRC = hccl_scatter_rootinfo_test.cc
 alltoallvc_test: SRC = hccl_alltoallvc_rootinfo_test.cc
+sendrecv_test: SRC = hccl_sendrecv_rootinfo_test.cc
 
 #
 #make

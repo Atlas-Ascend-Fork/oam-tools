@@ -351,6 +351,8 @@ f	0555		tools/hccl_test/opbase_test/hccl_reducescatterv_rootinfo_test.cc
 f	0555		tools/hccl_test/opbase_test/hccl_reducescatterv_rootinfo_test.h
 f	0555		tools/hccl_test/opbase_test/hccl_scatter_rootinfo_test.cc
 f	0555		tools/hccl_test/opbase_test/hccl_scatter_rootinfo_test.h
+f	0555		tools/hccl_test/opbase_test/hccl_sendrecv_rootinfo_test.cc
+f	0555		tools/hccl_test/opbase_test/hccl_sendrecv_rootinfo_test.h
 d	0755		tools/msaicerr
 d	0755		tools/msaicerr/ms_interface
 f	0555		tools/msaicerr/ms_interface/aic_error_info.py
