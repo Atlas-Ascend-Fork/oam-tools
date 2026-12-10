@@ -24,11 +24,9 @@ set(OAM_BUNDLE_BASE_URL
 # 故按"当天或已过周三用本周三，否则用上周三"推算日期拼地址。
 set(OAM_BUNDLE_WEEKLY_BASE_URL
     "https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN")
-# weekly 包取不到时的固定回退包目录（cann-3rd bucket 无更新周包可指，实测
-# 2026-10 月 weekly.NN 均 403；ascend-cann bucket 实测保留 ≥3 周历史目录）。
-# 当前指向上一周期（2026-10-28 周三）的集成包，随时间推移会再度陈旧，
-# 须与原 weekly.NN 相同方式人工同步此值。
-set(OAM_BUNDLE_WEEKLY_FALLBACK_DIR "20261028_newest")
+# 最近周三对应的目录取不到时（周三当天包发布前最常见）回退到再往前一个周三的
+# {YYYYMMDD}_newest/ 目录，日期由 oam_previous_wednesday 推算；两处都取不到则配置期报错。
+# 不再指向固定的历史目录：固定目录会随时间推移不断陈旧，需要人工同步。
 
 # OBS 上实际存在包的分支白名单。新增 release 线时须在此同步，
 # 并先确认 OBS bucket 下已上传对应的 <branch>/cann-oam-tools-release-<arch>.tar.gz。
@@ -215,6 +213,42 @@ function(oam_recent_wednesday RESULT_VAR)
     set(${RESULT_VAR} "${_y}${_m}${_d}" PARENT_SCOPE)
 endfunction()
 
+# 推算上一周的周三日期（YYYYMMDD）：最近周三（oam_recent_wednesday）再往前 7 天。
+# 结果写入 RESULT_VAR（PARENT_SCOPE）。日期换算没有与 oam_recent_wednesday 抽成
+# 公共函数：test/host/test_bundle_wednesday_timezone.py 会把 oam_recent_wednesday
+# 的源码单独抽出、写进 cmake -P 脚本执行，所以 oam_recent_wednesday 必须保持自包含。
+function(oam_previous_wednesday RESULT_VAR)
+    oam_recent_wednesday(_recent)
+    string(SUBSTRING "${_recent}" 0 4 _y)
+    string(SUBSTRING "${_recent}" 4 2 _m)
+    string(SUBSTRING "${_recent}" 6 2 _d)
+    math(EXPR _jd "${_d} - 32075 + 1461 * (${_y} + 4800 + (${_m} - 14) / 12) / 4
+        + 367 * (${_m} - 2 - (${_m} - 14) / 12 * 12) / 12
+        - 3 * ((${_y} + 4900 + (${_m} - 14) / 12) / 100) / 4")
+    math(EXPR _jd "${_jd} - 7")
+    math(EXPR _l "${_jd} + 68569")
+    math(EXPR _n "4 * ${_l} / 146097")
+    math(EXPR _l "${_l} - (146097 * ${_n} + 3) / 4")
+    math(EXPR _i "4000 * (${_l} + 1) / 1461001")
+    math(EXPR _l "${_l} - 1461 * ${_i} / 4 + 31")
+    math(EXPR _j "80 * ${_l} / 2447")
+    set(_d "${_l} - 2447 * ${_j} / 80")
+    math(EXPR _d "${_d}")
+    math(EXPR _l "${_j} / 11")
+    math(EXPR _m "${_j} + 2 - 12 * ${_l}")
+    math(EXPR _y "100 * (${_n} - 49) + ${_i} + ${_l}")
+    # 补零拼回 YYYYMMDD。
+    string(LENGTH "${_m}" _m_len)
+    if(_m_len LESS 2)
+        set(_m "0${_m}")
+    endif()
+    string(LENGTH "${_d}" _d_len)
+    if(_d_len LESS 2)
+        set(_d "0${_d}")
+    endif()
+    set(${RESULT_VAR} "${_y}${_m}${_d}" PARENT_SCOPE)
+endfunction()
+
 function(oam_install_bundle)
     set(_bundle_dir "${OAM_TOOLS_DIR}/bundle")
     set(_bundle_meta "${_bundle_dir}/${OAM_BUNDLE_META_NAME}")
@@ -340,13 +374,14 @@ function(oam_install_bundle)
         set(_url "${OAM_BUNDLE_BASE_URL}/${_bundle_branch}/${_release_tar_name}")
 
         # master 分支优先取 ascend-cann bucket 按最近周三日期命名的集成包，
-        # 取不到再回退同 bucket 上一周期的固定集成包目录；发布线分支仍走原地址。
+        # 取不到再回退同 bucket 中按同一规则命名的上一周目录；发布线分支仍走原地址。
         set(_urls "")
         if(_bundle_branch STREQUAL "master")
             oam_recent_wednesday(_wed)
+            oam_previous_wednesday(_prev_wed)
             list(APPEND _urls
                 "${OAM_BUNDLE_WEEKLY_BASE_URL}/${_wed}_newest/${_release_tar_name}|weekly ${_wed}"
-                "${OAM_BUNDLE_WEEKLY_BASE_URL}/${OAM_BUNDLE_WEEKLY_FALLBACK_DIR}/${_release_tar_name}|fallback ${OAM_BUNDLE_WEEKLY_FALLBACK_DIR}")
+                "${OAM_BUNDLE_WEEKLY_BASE_URL}/${_prev_wed}_newest/${_release_tar_name}|fallback weekly ${_prev_wed}")
         else()
             list(APPEND _urls "${_url}|branch ${_bundle_branch}")
         endif()
