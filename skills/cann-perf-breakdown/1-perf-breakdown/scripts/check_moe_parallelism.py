@@ -16,8 +16,8 @@
 
 Checks (MP1..MP3):
   MP1: ep_size derived from shapes matches declared trace_scope.ep
-  MP2: evidence 不得使用 "absence of X ->" 式推断（必须有正向形状证据）
-  MP3: num_experts / experts_per_rank 一致性（router、expert_tokens、grouped_matmul）
+  MP2: evidence must not use "absence of X ->" style inference (positive shape evidence required)
+  MP3: num_experts / experts_per_rank consistency (router, expert_tokens, grouped_matmul)
 
 When MoE operators are present in trace, ep_size is arithmetic, not inference.
 """
@@ -147,7 +147,7 @@ def check_moe_parallelism(config, raw_ops):
         if claimed_ep not in (None, 'unknown', 1):
             issues.append(Issue(
                 'MP1', 'warning', 'trace_scope.ep',
-                f'trace 无 MoE 算子，但 ep 声明为 {claimed_ep}（应为 1 或 unknown）'
+                f'the trace has no MoE operators, but ep is declared as {claimed_ep} (expected 1 or unknown)'
             ).to_dict())
         return issues, {'has_moe': False}
 
@@ -211,7 +211,7 @@ def check_moe_parallelism(config, raw_ops):
             elif gmm_experts != experts_per_rank:
                 issues.append(Issue(
                     'MP3', 'error', 'trace_scope.ep',
-                    f'experts_per_rank 不一致: MoeComputeExpertTokens={experts_per_rank}, '
+                    f'experts_per_rank mismatch: MoeComputeExpertTokens={experts_per_rank}, '
                     f'GroupedMatmul weight[0]={gmm_experts}'
                 ).to_dict())
 
@@ -221,7 +221,7 @@ def check_moe_parallelism(config, raw_ops):
         if num_experts % experts_per_rank != 0:
             issues.append(Issue(
                 'MP3', 'error', 'trace_scope.ep',
-                f'num_experts={num_experts} 不能被 experts_per_rank={experts_per_rank} 整除'
+                f'num_experts={num_experts} is not divisible by experts_per_rank={experts_per_rank}'
             ).to_dict())
         else:
             derived_ep = num_experts // experts_per_rank
@@ -236,28 +236,28 @@ def check_moe_parallelism(config, raw_ops):
         if claimed_ep is None or claimed_ep == 'unknown':
             issues.append(_with_ep_repair_policy(Issue(
                 'MP1', 'warning', 'trace_scope.ep',
-                f'trace 形状推导 ep={derived_ep} (num_experts={num_experts} ÷ '
-                f'experts_per_rank={experts_per_rank})，但 trace_scope.ep 未声明'
+                f'trace shapes derive ep={derived_ep} (num_experts={num_experts} / '
+                f'experts_per_rank={experts_per_rank}), but trace_scope.ep is undeclared'
             ).to_dict()))
         elif claimed_ep != derived_ep:
             issues.append(_with_ep_repair_policy(Issue(
                 'MP1', 'error', 'trace_scope.ep',
-                f'trace_scope.ep={claimed_ep} 与形状推导 ep={derived_ep} 不符 '
+                f'trace_scope.ep={claimed_ep} does not match the ep={derived_ep} derived from shapes '
                 f'(num_experts={num_experts} ÷ experts_per_rank={experts_per_rank})'
             ).to_dict()))
     elif has_moe:
         message = (
-            f'trace 有 MoE 算子但无法从形状推导 ep_size（num_experts={num_experts}, '
-            f'experts_per_rank={experts_per_rank}）')
+            f'the trace has MoE operators but ep_size cannot be derived from shapes (num_experts={num_experts}, '
+            f'experts_per_rank={experts_per_rank})')
         if claimed_ep in (None, 'unknown'):
             issues.append(Issue(
                 'MP1', 'info', 'trace_scope.ep',
-                f'{message}；保持 unknown，不据此推断并行度'
+                f'{message}; keeping unknown, parallelism is not inferred from this'
             ).to_dict())
         elif not positive_ep_evidence:
             issues.append(_with_ep_repair_policy(Issue(
                 'MP1', 'warning', 'trace_scope.ep',
-                f'{message}，且没有与声明值匹配的正向 runtime/source 证据'
+                f'{message}, and no positive runtime/source evidence matches the declared value'
             ).to_dict()))
 
     # MP2: check for "absence of X ->" style evidence
@@ -268,7 +268,7 @@ def check_moe_parallelism(config, raw_ops):
             if '→' in ev or '->' in ev:
                 issues.append(Issue(
                     'MP2', 'warning', 'trace_scope.evidence',
-                    f'证据使用 "absence of X ->" 式间接推断，应改用正向形状证据: {ev[:100]}'
+                    f'evidence uses "absence of X ->" style indirect inference; use positive shape evidence instead: {ev[:100]}'
                 ).to_dict())
 
     errors = [i for i in issues if i.get('severity') == 'error']
@@ -310,7 +310,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
-        print(f'MoE parallelism check 已写入: {args.output}  '
+        print(f'MoE parallelism check written: {args.output}  '
               f'errors={detail["error_count"]} warnings={detail["warning_count"]}')
     else:
         print(text)

@@ -154,16 +154,16 @@ def _check_classification(manifest, counts, issues, detail):
                     'values': list(MOE_WITNESS_PREFIXES),
                 }],
             },
-            'message': (f'manifest 声明全部层为 dense，但 trace 存在 MoE 算子（{witness_text}）。'
-                        f'部署的模型与 manifest 架构分类不符'
-                        f'（manifest 置信度 {confidence}）。'
-                        f'请按 checkpoint config.json 或 trace 证据修正 classification')})
+            'message': (f'the manifest declares every layer dense, but the trace contains MoE operators ({witness_text}). '
+                        f'; the deployed model does not match the manifest architecture classification'
+                        f' (manifest confidence {confidence}). '
+                        f'Correct classification using checkpoint config.json or trace evidence')})
     elif not moe_hits and classes and 'moe' in classes:
         issues.append({
             'id': 'MT2', 'severity': 'warning',
             'node_path': 'model_manifest.layer_groups',
-            'message': ('manifest 声明存在 MoE 层，但 trace 无任何 MoE 算子：'
-                        '可能是 enable_moe_block=False 的 dense 部署，或该 step 未走到专家路径')})
+            'message': ('the manifest declares MoE layers, but the trace contains no MoE operators: '
+                        'this may be a dense deployment with enable_moe_block=False, or the step did not exercise the expert path')})
 
 
 def check_manifest_trace(manifest, raw_ops):
@@ -189,10 +189,10 @@ def check_manifest_trace(manifest, raw_ops):
               'implied_layer_counts': {}}
 
     if not witnesses:
-        detail['note'] = 'trace 中没有可用于反推层数的 witness kernel，跳过'
+        detail['note'] = 'no witness kernel in the trace can be used to infer layer count; skipped'
         return issues, detail
     if not isinstance(num_main, int) or num_main <= 0:
-        detail['note'] = 'manifest num_main_layers 不是正整数，跳过'
+        detail['note'] = 'manifest num_main_layers is not a positive integer; skipped'
         return issues, detail
 
     # Divisibility: with N layers, a per-layer kernel must appear a whole multiple of N
@@ -228,20 +228,20 @@ def check_manifest_trace(manifest, raw_ops):
         # observable, and even that is invocations, not layers: one learned module called
         # N times is indistinguishable here from N modules called once.
         witness_text = ', '.join(f'{k}={v["count"]}' for k, v in sorted(inconsistent.items()))
-        message = (f'manifest 声明 {num_main} 层，但 trace 的 per-layer kernel 数量无法被其整除'
-                   f'（{witness_text}）')
+        message = (f'manifest declares {num_main} layers, but the per-layer kernel counts in the trace are not divisible by it'
+                   f' ({witness_text})')
         distinct = set(witnesses.values())
         if len(distinct) == 1:
             observed = distinct.pop()
-            message += (f'；每个 witness 均出现 {observed} 次，说明本次采集观测到 {observed} 次'
-                        f'per-layer 调用（调用次数，不等于层数）')
+            message += (f'; each witness appears {observed} times, meaning this capture observed {observed} '
+                        f'per-layer invocations (invocation count, not layer count)')
             detail['observed_invocations'] = observed
         else:
-            message += ('；各 witness 计数不一致，说明它们覆盖的层子集不同'
-                        '（如注意力锚点跨 dense+MoE+MTP，MoE gate 仅跨 MoE+MTP），'
-                        '无法反推单一层数')
+            message += ('; witness counts disagree, meaning they cover different layer subsets'
+                        ' (for example an attention anchor spans dense+MoE+MTP while a MoE gate spans MoE+MTP only), '
+                        'so no single layer count can be inferred')
             detail['witness_scopes_differ'] = True
-        message += '。请核对 checkpoint config.json 与实际加载的权重'
+        message += '. Verify checkpoint config.json against the actually loaded weights'
         # Never an error, at any manifest confidence — bc.TRACE_CAN_ONLY_FALSIFY_COVERAGE.
         # The layer count is a scalar the source owns, and this check is not the coverage
         # direction: a trace covering one step witnesses only the paths that step executed
@@ -251,8 +251,8 @@ def check_manifest_trace(manifest, raw_ops):
         # CAN settle is coverage, and that is C1's job, not MT1's.
         confidence = bc.manifest_fact_confidence(manifest)
         severity = 'warning'
-        message += (f'（manifest 置信度 {confidence}；trace 仅为辅助证据，不裁定层数，'
-                    f'需由 checkpoint config.json 确认。trace 能证伪的只有覆盖率，见 C1）')
+        message += (f' (manifest confidence {confidence}; the trace is corroborating evidence only and does not arbitrate layer count, '
+                    f'confirm it from checkpoint config.json. The only thing the trace can falsify is coverage; see C1)')
         detail['manifest_confidence'] = confidence
         issues.append({'id': 'MT1', 'severity': severity,
                        'node_path': 'model_manifest.num_main_layers',
@@ -287,7 +287,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
-        print(f'manifest/trace 交叉校验已写入: {args.output}  status={report["status"]}')
+        print(f'manifest/trace cross-check written: {args.output}  status={report["status"]}')
     else:
         print(text)
     sys.exit(1 if errors else 0)

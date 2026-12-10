@@ -56,11 +56,11 @@ class GemmaAdapter(BaseAdapter):
 
     known_deviations = (
         {'id': 'layer_types_runtime_built',
-         'reason': 'sliding/full 的逐层分类由 config.__init__ 在运行期构建列表，'
-                   'AST 不展开为具体层号；保持 dense 单组而不猜测'},
+         'reason': 'the sliding/full per-layer classification is built at run time by config.__init__; '
+                   'AST does not expand it to concrete layer indices, so a single dense group is kept instead of guessing'},
         {'id': 'enable_moe_block_gated',
-         'reason': 'MoE 块由 enable_moe_block 开关控制且与 dense MLP 同层共存；'
-                   '实际是否走专家路径取决于部署配置，不能从 Python 默认值推断'},
+         'reason': 'the MoE block is gated by enable_moe_block and coexists with the dense MLP in the '
+                   'same layer; whether the expert path runs depends on deployment config and cannot be inferred from Python defaults'},
     )
 
     def matches(self, evidence):
@@ -69,10 +69,10 @@ class GemmaAdapter(BaseAdapter):
         reasons = []
         named = sorted(c for c in classes if 'Gemma' in c)
         if named:
-            reasons.append(f'class 名含 Gemma: {named[:3]}')
+            reasons.append(f'class name contains Gemma: {named[:3]}')
         if ('sliding_window' in keys and 'num_hidden_layers' in keys
                 and 'first_k_dense_replace' not in keys):
-            reasons.append('config 含 sliding_window + num_hidden_layers 且无 '
+            reasons.append('config has sliding_window + num_hidden_layers and no '
                            'first_k_dense_replace')
         if not reasons:
             return False
@@ -87,5 +87,5 @@ class GemmaAdapter(BaseAdapter):
         # The sliding/full per-layer split is built at runtime (list comprehension over
         # num_hidden_layers with a modulo pattern). We do not evaluate it statically to
         # concrete indices; record the gap so it is never silently guessed.
-        gaps.append('Gemma sliding/full per-layer 分类由 config.__init__ 运行时构建，'
-                    '未静态展开为具体层号（保持 dense 单组）')
+        gaps.append('the Gemma sliding/full per-layer classification is built at run time by '
+                    'config.__init__ and was not statically expanded to concrete layer indices (kept as a single dense group)')

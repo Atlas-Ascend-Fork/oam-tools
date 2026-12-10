@@ -315,23 +315,23 @@ def main():
     parser = argparse.ArgumentParser(description='Regression check L1–L8 vs baseline (+ MA1–MA3 vs manifest)')
     parser.add_argument('--baseline', help='baseline analysis_config.json')
     parser.add_argument('--new', required=True, help='new analysis_config.json')
-    parser.add_argument('--manifest', help='model_manifest.json，做语义架构回归(MA1-MA3)')
+    parser.add_argument('--manifest', help='model_manifest.json for semantic architecture regression (MA1-MA3)')
     parser.add_argument('--strict-soft', action='store_true',
-                        help='把 soft fail（L5/L6/L8）也视为阻断（CI 用）')
+                        help='treat soft failures (L5/L6/L8) as blocking (for CI)')
     parser.add_argument('--mode', default='A', choices=['A', 'B'],
-                        help='Mode B 跳过 L6/L7/L8（无 op_indices/kernels）')
-    parser.add_argument('--report', help='输出 Markdown 报告路径')
-    parser.add_argument('--json', action='store_true', help='以 JSON 输出 stdout')
-    parser.add_argument('--l5', type=float, default=0.95, help='L5 Jaccard 阈值')
-    parser.add_argument('--l6', type=float, default=0.90, help='L6 Jaccard 阈值')
+                        help='Mode B skips L6/L7/L8 (no op_indices/kernels)')
+    parser.add_argument('--report', help='output path for the Markdown report')
+    parser.add_argument('--json', action='store_true', help='emit JSON to stdout')
+    parser.add_argument('--l5', type=float, default=0.95, help='L5 Jaccard threshold')
+    parser.add_argument('--l6', type=float, default=0.90, help='L6 Jaccard threshold')
     args = parser.parse_args()
 
     if not args.baseline and not args.manifest:
-        sys.stderr.write('错误: 需要 --baseline 或 --manifest 之一\n')
+        sys.stderr.write('error: one of --baseline or --manifest is required\n')
         sys.exit(2)
     for p in (args.baseline, args.new, args.manifest):
         if p and not os.path.exists(p):
-            sys.stderr.write(f'错误: 文件不存在: {p}\n')
+            sys.stderr.write(f'error: file not found: {p}\n')
             sys.exit(1)
 
     with open(args.new, 'r', encoding='utf-8') as f:
@@ -382,14 +382,14 @@ def main():
             print(f'[{mark}] {f["id"]}')
             if not f['pass']:
                 print(f'    detail: {json.dumps(f.get("detail", f), ensure_ascii=False)[:500]}')
-        print(f'\n汇总: hard_fails={len(hard_fails)}, soft_fails={len(soft_fails)}')
+        print(f'\nsummary: hard_fails={len(hard_fails)}, soft_fails={len(soft_fails)}')
 
     if args.report:
         lines = [f'# Regression Check: {os.path.basename(args.new)} vs baseline\n']
         lines.append(f'- Baseline: `{args.baseline}`')
         lines.append(f'- New:      `{args.new}`')
         lines.append(f'- Mode:     {args.mode}\n')
-        lines.append('| 项 | 通过 | 详情 |')
+        lines.append('| item | pass | details |')
         lines.append('|---|---|---|')
         for f in findings:
             mark = '✓' if f['pass'] else '✗'
@@ -397,7 +397,7 @@ def main():
             lines.append(f'| {f["id"]} | {mark} | `{detail}` |')
         with open(args.report, 'w', encoding='utf-8') as fp:
             fp.write('\n'.join(lines) + '\n')
-        print(f'\nReport 已保存到: {args.report}')
+        print(f'\nReport saved to: {args.report}')
 
     sys.exit(1 if hard_fails else 0)
 

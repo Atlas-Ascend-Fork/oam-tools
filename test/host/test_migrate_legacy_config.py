@@ -96,9 +96,9 @@ def test_legacy_config_accepts_bom_and_preserves_migration(tmp_path, encoding):
 @pytest.mark.parametrize(
     ("source", "exit_code", "message"),
     [
-        ('{"layer_types":', 2, "无法读取配置"),
-        ("[]", 2, "根节点须为 JSON 对象"),
-        ('{"schema_version": 2}', 1, "输入已是 schema v2"),
+        ('{"layer_types":', 2, "cannot read config"),
+        ("[]", 2, "root must be a JSON object"),
+        ('{"schema_version": 2}', 1, "already schema v2"),
     ],
 )
 def test_unusable_source_does_not_change_existing_output(
@@ -139,7 +139,7 @@ def test_parser_recursion_error_leaves_output_intact(tmp_path, monkeypatch, caps
     stderr = capsys.readouterr().err
     assert error.value.code == 2
     assert str(config) in stderr
-    assert "无法读取配置" in stderr
+    assert "cannot read config" in stderr
     assert output.read_bytes() == b"existing output"
 
 
@@ -155,7 +155,7 @@ def test_invalid_output_encoding_leaves_destination_intact(tmp_path, existing_ou
 
     assert result.returncode == 2, result.stderr
     assert str(output) in result.stderr
-    assert "无法写入输出" in result.stderr
+    assert "cannot write output" in result.stderr
     assert "Traceback" not in result.stderr
     assert not result.stdout
     if existing_output:
@@ -176,6 +176,6 @@ def test_unwritable_output_reports_its_path(tmp_path, output_is_directory):
 
     assert result.returncode == 2, result.stderr
     assert str(output) in result.stderr
-    assert "无法写入输出" in result.stderr
+    assert "cannot write output" in result.stderr
     assert "Traceback" not in result.stderr
     assert not result.stdout

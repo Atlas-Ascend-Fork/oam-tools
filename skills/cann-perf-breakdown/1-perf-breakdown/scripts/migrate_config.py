@@ -45,19 +45,19 @@ def migrate(v1: dict) -> dict:
     if layer_types is None:
         layer_types = {}
     elif not isinstance(layer_types, dict):
-        raise ValueError('layer_types 须为 JSON 对象')
+        raise ValueError('layer_types must be a JSON object')
     layer_structure = v1.get('layer_structure') or {}
 
     layer_groups = []
     all_main_indices = set()
     for ltype, info in layer_types.items():
         if not isinstance(info, dict):
-            raise ValueError(f'layer_types[{ltype!r}] 须为 JSON 对象')
+            raise ValueError(f'layer_types[{ltype!r}] must be a JSON object')
         idxs = info.get('layer_indices')
         if idxs is None:
             idxs = []
         elif not isinstance(idxs, list) or any(type(idx) is not int or idx < 0 for idx in idxs):
-            raise ValueError(f'layer_types[{ltype!r}].layer_indices 须为非负整数数组')
+            raise ValueError(f'layer_types[{ltype!r}].layer_indices must be an array of non-negative integers')
         all_main_indices.update(idxs)
         layer_groups.append({
             'type': ltype,
@@ -120,28 +120,28 @@ def main():
     args = parser.parse_args()
 
     if not os.path.exists(args.config):
-        sys.stderr.write(f'错误: 文件不存在: {args.config}\n')
+        sys.stderr.write(f'error: file not found: {args.config}\n')
         sys.exit(2)
 
     try:
         with open(args.config, 'r', encoding='utf-8-sig') as f:
             v1 = json.load(f)
     except (OSError, ValueError, RecursionError) as error:
-        sys.stderr.write(f'错误: 无法读取配置 {args.config}: {error}\n')
+        sys.stderr.write(f'error: cannot read config {args.config}: {error}\n')
         sys.exit(2)
 
     if not isinstance(v1, dict):
-        sys.stderr.write(f'错误: 配置 {args.config} 的根节点须为 JSON 对象\n')
+        sys.stderr.write(f'error: config {args.config} root must be a JSON object\n')
         sys.exit(2)
 
     if v1.get('schema_version') == 2:
-        sys.stderr.write('输入已是 schema v2，无需迁移\n')
+        sys.stderr.write('input is already schema v2; nothing to migrate\n')
         sys.exit(1)
 
     try:
         v2 = migrate(v1)
     except ValueError as error:
-        sys.stderr.write(f'错误: 无效配置 {args.config}: {error}\n')
+        sys.stderr.write(f'error: invalid config {args.config}: {error}\n')
         sys.exit(2)
     try:
         # Complete UTF-8 encoding before touching the destination.
@@ -149,9 +149,9 @@ def main():
         with open(args.output, 'wb') as f:
             f.write(output)
     except (OSError, ValueError, RecursionError) as error:
-        sys.stderr.write(f'错误: 无法写入输出 {args.output}: {error}\n')
+        sys.stderr.write(f'error: cannot write output {args.output}: {error}\n')
         sys.exit(2)
-    print(f'已迁移为 v2 (legacy_unverified): {args.output}')
+    print(f'migrated to v2 (legacy_unverified): {args.output}')
     print(f'  num_main_layers={v2["architecture"]["num_main_layers"]}  '
           f'trace_instances={len(v2["trace_instances"])}')
 

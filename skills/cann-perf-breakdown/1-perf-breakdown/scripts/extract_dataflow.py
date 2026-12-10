@@ -546,7 +546,7 @@ class ForwardGraph:
                 'kind': 'fused_residual_init',
                 'symbol': entry['symbol'],
                 'writes': list(writes),
-                'note': '残差绑定在调用前明确为 None；该调用初始化残差流，不是汇合点',
+                'note': 'the residual is explicitly None before the call; this call initializes the residual stream and is not a merge point',
             })
             return
         operands = [r for r in entry['reads']
@@ -560,8 +560,8 @@ class ForwardGraph:
             'operands': operands,
             'carries_in': carried,
             'writes': list(writes),
-            'note': '残差在被调用模块内部相加（fused add-norm），源码中没有独立的 `a + b`；'
-                    '合并点即该调用本身',
+            'note': 'the residual is added inside the called module (fused add-norm), so the source has no standalone `a + b`; '
+                    'the merge point is the call itself',
         })
 
     def _add_call(self, symbol, writes, reads_expr, node, kind='call'):
@@ -730,9 +730,9 @@ class ForwardGraph:
             'severity': 'unparsable',
             'call_symbols': sorted({path for path, _ in calls}),
             'call_sites': _sorted_call_sites(calls),
-            'reason': f'{type(statement).__name__} 包含 submodule 调用，但不属于此 reducer '
-                      f'已识别的语句类型，无法确定其执行语义；'
-                      f'需要在 config.deviations 中显式声明',
+            'reason': f'{type(statement).__name__} contains a submodule call but is not a statement type this reducer '
+                      f'recognizes, so its execution semantics cannot be determined; '
+                      f'declare it explicitly in config.deviations',
         })
 
     def _enclosing_loop_targets(self):
@@ -776,8 +776,8 @@ class ForwardGraph:
                 condition=condition,
                 calls=calls,
                 construct='If',
-                reason=f'分支条件 `{condition}` 依赖运行期数据，展开后的数据流图不可靠；'
-                       f'需要在 config 中以 deviations 显式声明所走分支',
+                reason=f'branch condition `{condition}` depends on run-time data, so the expanded dataflow graph is unreliable; '
+                       f'declare the taken branch explicitly in config.deviations',
                 implicit_passthrough=not statement.orelse,
             )
             return
@@ -797,8 +797,8 @@ class ForwardGraph:
             'severity': 'unparsable',
             'call_symbols': sorted({path for path, _ in calls}),
             'call_sites': _sorted_call_sites(calls),
-            'reason': f'{type(statement).__name__} 包含 submodule 调用，此 reducer 无法'
-                      f'确定其执行语义；需要显式 deviation 声明',
+            'reason': f'{type(statement).__name__} contains a submodule call, but this reducer cannot'
+                      f' determine its execution semantics; declare an explicit deviation',
         })
 
     def _with(self, statement):
@@ -871,8 +871,9 @@ class ForwardGraph:
             'severity': 'unparsable',
             'call_symbols': sorted({path for path, _ in calls}),
             'call_sites': _sorted_call_sites(calls),
-            'reason': f'{type(statement).__name__} 属于控制流节点，但此 reducer 没有对应的'
-                      f'归约分支，无法确定其执行语义；需要在 config.deviations 中显式声明',
+            'reason': f'{type(statement).__name__} is a control-flow node, but this reducer has no corresponding '
+                      f'reduction branch, so its execution semantics cannot be determined; '
+                      f'declare it explicitly in config.deviations',
         })
 
     def _selector_branch(self, statement, arms, selectors, condition, calls, construct,
@@ -963,9 +964,9 @@ class ForwardGraph:
             condition=condition,
             calls=arm_calls,
             construct='Match',
-            reason=f'match 目标 `{condition}` 无法在运行前确定命中哪个 case，'
-                   f'展开后的数据流图不可靠；'
-                   f'需要在 config 中以 deviations 显式声明所走分支',
+            reason=f'the match target `{condition}` cannot be resolved to a case before run time, '
+                   f'so the expanded dataflow graph is unreliable; '
+                   f'declare the taken branch explicitly in config.deviations',
             implicit_passthrough=False,
         )
 
@@ -1094,9 +1095,9 @@ class ForwardGraph:
                 entry['condition'] = condition
             entry['call_symbols'] = call_symbols
             entry['call_sites'] = call_sites
-            entry['reason'] = '不同分支对残差是否为 None 的结论不一致；' \
-                              '后续 fused 调用无法绑定到唯一的残差拓扑，' \
-                              '需要在 config.deviations 中显式声明'
+            entry['reason'] = 'different branches disagree about whether the residual is None; ' \
+                              'so subsequent fused calls cannot be bound to a unique residual topology; ' \
+                              'declare it explicitly in config.deviations'
             self.unsupported.append(entry)
         self.known_none = set.intersection(*(state[2] for state in arm_states)) \
             if arm_states else saved_known_none
@@ -1140,8 +1141,8 @@ class ForwardGraph:
                 'construct': type(statement).__name__,
                 'iterates_over': iterable,
                 'call_ids': produced,
-                'note': '循环体每次迭代都执行，属于主路径；迭代次数由运行期决定，'
-                        '不在此处展开为固定次数',
+                'note': 'the loop body runs on every iteration and is on the main path; the iteration count is decided at run time, '
+                        'it is not expanded to a fixed count here',
             })
         self._loop_else(statement, visible)
 
@@ -1234,10 +1235,10 @@ class ForwardGraph:
             'severity': 'unparsable',
             'call_symbols': sorted({path for path, _ in calls}),
             'call_sites': _sorted_call_sites(calls),
-            'reason': f'{type(statement).__name__} 的 else 子句只在循环未被 break 时执行，'
-                      f'循环体内存在 break，此 reducer 不跟踪其是否触发，'
-                      f'无法确定其中的 submodule 调用是否在主路径上；'
-                      f'需要在 config.deviations 中显式声明',
+            'reason': f'the else clause of {type(statement).__name__} runs only if the loop completes without break, '
+                      f'the loop body contains a break that this reducer does not track, '
+                      f'so it cannot determine whether the submodule calls inside are on the main path; '
+                      f'declare it explicitly in config.deviations',
         })
 
     def _rebind_unpacked(self, targets, value):
@@ -1552,7 +1553,7 @@ def main():
     modules = []
     for path in args.source:
         if not os.path.exists(path):
-            sys.stderr.write(f'错误: 文件不存在: {path}\n')
+            sys.stderr.write(f'error: file not found: {path}\n')
             sys.exit(2)
         modules.extend(extract_file(path, args.classes, args.forward_name,
                                     include_variants=not args.no_variants))
@@ -1575,7 +1576,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as stream:
             stream.write(text + '\n')
-        print(f'dataflow 已写入: {args.output}  modules={len(modules)} '
+        print(f'dataflow written: {args.output}  modules={len(modules)} '
               f'variants={report["config_gated_variants"]} '
               f'merges={report["merge_count"]} blocking={blocking}')
     else:

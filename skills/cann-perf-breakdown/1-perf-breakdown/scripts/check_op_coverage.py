@@ -115,14 +115,14 @@ def check_coverage_v2(config: dict, raw_ops: dict, allow_unmapped: bool = False)
     missing = sorted(raw_indices - covered)
     for idx in missing:
         issues.append(Issue('C1', 'error', f'op_index={idx}',
-                            f'op_index={idx} ({kind_by_idx.get(idx, "?")}) 无任何归属 '
-                            f'(model/runtime/excluded/unmapped 均未包含)'))
+                            f'op_index={idx} ({kind_by_idx.get(idx, "?")}) has no ownership at all '
+                            f'(not included in model/runtime/excluded/unmapped)'))
 
     # C2 duplicate (op owned more than once, across any categories)
     duplicates = sorted([idx for idx, owners in per_owner.items() if len(owners) > 1])
     for idx in duplicates:
         issues.append(Issue('C2', 'error', f'op_index={idx}',
-                            f'op_index={idx} 被多个 owner 覆盖: {per_owner[idx]}'))
+                            f'op_index={idx} is covered by more than one owner: {per_owner[idx]}'))
 
     # C3 out-of-range. Not the forbidden "source has it, trace does not" direction: the
     # config is claiming a concrete op_index that does not exist in this capture's raw_ops,
@@ -131,37 +131,37 @@ def check_coverage_v2(config: dict, raw_ops: dict, allow_unmapped: bool = False)
     out_of_range = sorted(covered - raw_indices)
     for idx in out_of_range:
         issues.append(Issue('C3', 'error', f'op_index={idx}',
-                            f'op_index={idx} 出现在配置中但不存在于 raw_ops (owners={per_owner[idx]})'))
+                            f'op_index={idx} appears in the config but not in raw_ops (owners={per_owner[idx]})'))
 
     # C4 UNMAPPED is a blocker in strict mode (free-text reason does NOT cover an op).
     #    --allow-unmapped downgrades to warning but the run becomes EXPLORATORY, never passed.
     if unmapped:
         sev = 'warning' if allow_unmapped else 'error'
         issues.append(Issue('C4', sev, 'unmapped_ops',
-                            f'{len(unmapped)} 个 op 归属未知（unmapped）：{sorted(unmapped)[:30]}'
-                            f'{"..." if len(unmapped) > 30 else ""}。'
-                            f'严格模式要求 unmapped=0（填 reason 不算完成映射）。'))
+                            f'{len(unmapped)} ops have unknown ownership (unmapped): {sorted(unmapped)[:30]}'
+                            f'{"..." if len(unmapped) > 30 else ""}. '
+                            f'Strict mode requires unmapped=0 (filling in a reason does not count as a mapping).'))
 
     # C6 main-compute kernel illegally excluded
     for idx, rc in excluded.items():
         kind = kind_by_idx.get(idx, '')
         if bc.is_main_compute_kind(kind):
             issues.append(Issue('C6', 'error', f'op_index={idx}',
-                                f'主计算算子 {kind} (op {idx}) 不允许放入 excluded_profiler_ops '
+                                f'main compute operator {kind} (op {idx}) must not be placed in excluded_profiler_ops '
                                 f'(reason_code={rc})'))
 
     # C7 excluded entry must carry evidence (schema already requires; double-guard)
     for e in config.get('excluded_profiler_ops', []) or []:
         if not e.get('evidence'):
             issues.append(Issue('C7', 'error', 'excluded_profiler_ops',
-                                f'excluded 条目 {e.get("op_indices")} 缺少 evidence'))
+                                f'excluded entry {e.get("op_indices")} lacks evidence'))
 
     # C5 is diagnostic only: optional annotations do not decide exact coverage.
     # Explicit shape validation remains available through --with-shapes/validate_shapes.
     for idx, info in collect_registered_kernels(config).items():
         if is_shape_always_required(info['name']) and not info['has_shape_semantic']:
             issues.append(Issue('C5', 'info', f'{info["path"]}/kernels[index={idx}]',
-                                f'{info["name"]} 未提供可选 shape_semantic 注解（不影响覆盖校验）'))
+                                f'{info["name"]} provides no optional shape_semantic annotation (does not affect coverage validation)'))
 
     model_c = len(model)
     runtime_c = len(runtime)
@@ -208,8 +208,8 @@ def check_coverage_legacy(config: dict, raw_ops: dict):
         walk(aux)
 
     issues = [Issue('C0', 'info', '<global>',
-                    'legacy v1 config: exact per-instance coverage 不可用（layer_structure 只含代表层）。'
-                    '请用 migrate_config.py 转为 v2 后再做精确覆盖核算。')]
+                    'legacy v1 config: exact per-instance coverage is unavailable (layer_structure contains representative layers only). '
+                    'Run migrate_config.py to migrate to v2 before computing exact coverage.')]
     summary = {
         'total_ops': n_ops,
         'covered_ops': len(covered & raw_indices),
@@ -237,13 +237,13 @@ def main():
     parser.add_argument('-c', '--config', required=True)
     parser.add_argument('-r', '--raw-ops', dest='raw_ops', required=True)
     parser.add_argument('--allow-unmapped', action='store_true',
-                        help='探索模式：unmapped 降级为 warning（结果非 passed，仅 exploratory）')
+                        help='exploratory mode: unmapped ops are downgraded to a warning (the result is exploratory, never passed)')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
 
     for p in (args.config, args.raw_ops):
         if not os.path.exists(p):
-            sys.stderr.write(f'错误: 文件不存在: {p}\n')
+            sys.stderr.write(f'error: file not found: {p}\n')
             sys.exit(2)
 
     issues, summary, version = run(args.config, args.raw_ops, allow_unmapped=args.allow_unmapped)
@@ -262,7 +262,7 @@ def main():
     else:
         for it in issues:
             print(f'[{it["severity"].upper()}] {it["id"]} @ {it["node_path"]}: {it["message"]}')
-        print(f'\n汇总: {json.dumps(summary, ensure_ascii=False)}')
+        print(f'\nsummary: {json.dumps(summary, ensure_ascii=False)}')
         print(f'errors={len(errors)}')
 
     sys.exit(1 if errors else 0)

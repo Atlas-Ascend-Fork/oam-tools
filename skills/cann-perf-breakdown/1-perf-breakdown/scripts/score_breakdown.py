@@ -210,7 +210,7 @@ def evidence_cap(manifest, raw_ops):
     """Highest score these inputs may yield, with the reason recorded alongside."""
     has_source, has_checkpoint, has_trace = evidence_inputs(manifest, raw_ops)
     cap = EVIDENCE_CAP_TABLE[(has_source, has_checkpoint, has_trace)]
-    present = [name for name, flag in (('源码', has_source),
+    present = [name for name, flag in (('source', has_source),
                                        ('checkpoint config', has_checkpoint),
                                        ('trace', has_trace)) if flag]
     return cap, {
@@ -218,8 +218,8 @@ def evidence_cap(manifest, raw_ops):
         'has_checkpoint_config': has_checkpoint,
         'has_trace': has_trace,
         'cap': cap,
-        'reason': (f'输入包含 {"+".join(present)}' if present else '无可用输入')
-                  + f'：证据上限 {cap}',
+        'reason': (f'inputs include {"+".join(present)}' if present else 'no usable input')
+                  + f'; evidence cap {cap}',
     }
 
 
@@ -407,21 +407,21 @@ def critique_gate_findings(critique, critique_validation=None):
     """
     if critique is None:
         return [('GATE_CRITIQUE_MISSING',
-                 '正式评分必须提供独立批判报告 critique_report.json',
+                 'a formal score requires the independent critique report critique_report.json',
                  'critique report is missing')]
 
     findings = []
     if critique and critique.get('critique_kind') == 'targeted':
         findings.append((
             'GATE_CRITIQUE_NOT_FINAL',
-            'score_breakdown.py 只接受最终十一项完整 critique；targeted critique '
-            '仅用于中间修正，不能进入正式评分',
+            'score_breakdown.py accepts only the final eleven-item full critique; targeted critique '
+            'is for intermediate correction only and cannot enter formal scoring',
             'critique_kind=targeted'))
         return findings
     if critique_validation is None:
         findings.append((
             'GATE_CRITIQUE_VALIDATION_MISSING',
-            '正式评分必须提供 validate_critique.py 生成的 critique_validation.json',
+            'a formal score requires critique_validation.json produced by validate_critique.py',
             'critique validation is missing'))
         detail = {}
         validation_issues = []
@@ -431,7 +431,7 @@ def critique_gate_findings(critique, critique_validation=None):
         if critique_validation.get('status') != 'passed':
             findings.append((
                 'GATE_CRITIQUE_VALIDATION_FAILED',
-                'critique_validation.status 必须为 passed；批判证据尚不可采纳',
+                'critique_validation.status must be passed; the critique evidence is not yet admissible',
                 f'status={critique_validation.get("status", "missing")}'))
 
     # A critique not bound to the current inputs is not a critique of this candidate. Checked
@@ -443,7 +443,7 @@ def critique_gate_findings(critique, critique_validation=None):
     if stale:
         findings.append((
             'GATE_CRITIQUE_STALE',
-            'critique_report 未绑定当前输入哈希：配置或证据已变化，必须重新进行完整批判',
+            'critique_report is not bound to the current input hashes: the config or evidence changed, so a full critique must be redone',
             '; '.join(item.get('message', '') for item in stale[:3])))
 
     inadmissible = [issue for issue in validation_issues
@@ -454,7 +454,7 @@ def critique_gate_findings(critique, critique_validation=None):
     if inadmissible:
         findings.append((
             'GATE_CRITIQUE_INADMISSIBLE',
-            'critique_report 未通过确定性校验（伪造定位符、缺少强制检查项或结论自相矛盾）',
+            'critique_report failed deterministic validation (fabricated locators, missing mandatory checks, or self-contradictory conclusions)',
             '; '.join(item.get('id', '') for item in inadmissible[:5])))
 
     error_issues = [item for item in critique.get('issues') or []
@@ -462,7 +462,7 @@ def critique_gate_findings(critique, critique_validation=None):
     if error_issues:
         findings.append((
             'GATE_CRITIQUE_BLOCKING_ISSUES',
-            f'批判报告存在 {len(error_issues)} 个 error 问题，必须修正后重新批判',
+            f'the critique report has {len(error_issues)} error issues; fix them and critique again',
             ', '.join(item.get('id', '?') for item in error_issues[:6])))
 
     unresolved = [check.get('id') for check in critique.get('checks') or []
@@ -470,14 +470,14 @@ def critique_gate_findings(critique, critique_validation=None):
     if unresolved:
         findings.append((
             'GATE_CRITIQUE_UNRESOLVED_CHECKS',
-            f'批判的十一项检查中有 {len(unresolved)} 项未通过（failed 或 unknown）；'
-            f'unknown 不计为通过',
+            f'{len(unresolved)} of the eleven critique checks did not pass (failed or unknown); '
+            f'unknown does not count as passed',
             ', '.join(str(item) for item in unresolved[:6])))
 
     if detail and not detail.get('clears_candidate', False) and not findings:
         findings.append((
             'GATE_CRITIQUE_NOT_CLEARED',
-            'critique validation 判定该候选未获通过',
+            'critique validation judged this candidate not cleared',
             'clears_candidate=false'))
     return findings
 
@@ -632,17 +632,17 @@ def score_breakdown(validation, config, raw_ops, manifest, critique=None,
         evidence_score = min(evidence_score, DIMENSION_MINIMUMS['evidence_traceability'])
         layer_note = (f'num_main_layers={manifest.get("num_main_layers")} '
                       f'source=python_default, unconfirmed'
-                      f'（checkpoint config.json 未绑定，confidence={layer_confidence}）：'
-                      f'架构完整性不得达到分项最低分，正式流程需先绑定 checkpoint')
+                      f' (checkpoint config.json not bound, confidence={layer_confidence}): '
+                      f'architecture integrity must not reach the dimension minimum; bind a checkpoint before the formal flow')
 
     if layer_unconfirmed and not caps['scalars_bound']:
         # Tier A: the scalar cannot be bound from the supplied inputs. The final critique still
         # evaluates the candidate's architecture, while the evidence tier limits the conclusion.
         layer_note = (f'num_main_layers={manifest.get("num_main_layers")} '
                       f'source=python_default, unconfirmed'
-                      f'（capture_tier={tier}：输入不含 checkpoint config.json 或 source_snapshot，'
-                      f'该标量无法绑定）：架构语义仍由最终 critique 评价，'
-                      f'结论上限为 verified_unbound_scalars，不据此判定拆解错误')
+                      f' (capture_tier={tier}: the inputs contain neither checkpoint config.json nor source_snapshot, '
+                      f'so this scalar cannot be bound); architecture semantics are still judged by the final critique, '
+                      f'and the conclusion is capped at verified_unbound_scalars; this is not grounds for calling the decomposition wrong')
 
     coverage_components = [
         ('coverage:exact_pct', 15, exact_pct / 100.0, True),
@@ -655,37 +655,37 @@ def score_breakdown(validation, config, raw_ops, manifest, critique=None,
     semantic_evidence = 'critique_report.json'
 
     dimensions = [
-        _dimension('architecture_integrity', '架构完整性', architecture_components,
+        _dimension('architecture_integrity', 'architecture integrity', architecture_components,
                    ['validation:architecture', 'validation:regression', semantic_evidence,
                     'model_manifest.json', f'capture_tier={tier}']
                    + ([layer_note] if layer_note else []),
-                   ['按 manifest 和源码修正层数、层类型、MTP learned layer 与 invocation。']
-                   + (['绑定 checkpoint config.json 以确认 num_main_layers。']
+                   ['Correct the layer count, layer types, MTP learned layers and invocations from the manifest and source.']
+                   + (['Bind checkpoint config.json to confirm num_main_layers.']
                       if layer_unconfirmed else [])),
-        _dimension('dataflow_branch_correctness', '数据流与分支正确性', dataflow_components,
+        _dimension('dataflow_branch_correctness', 'dataflow and branch correctness', dataflow_components,
                    ['validation:dataflow', 'validation:structure', 'validation:sublayers',
                     semantic_evidence, 'structures'],
-                   ['恢复源码中的 Q/K/V、残差、MoE/GQA/MLA 分支；确保父节点等于子节点 op union。',
-                    '提供 dataflow_source.json（或 --model-source）让分支拓扑可机器核对。']),
-        _dimension('layer_submodule_boundaries', 'Layer/子模块边界', boundary_components,
+                   ['Restore the Q/K/V, residual and MoE/GQA/MLA branches from the source; ensure each parent equals the op union of its children.',
+                    'Provide dataflow_source.json (or --model-source) so branch topology can be machine-checked.']),
+        _dimension('layer_submodule_boundaries', 'layer/submodule boundaries', boundary_components,
                    ['validation:structure', 'validation:coverage', 'validation:sublayers',
                     semantic_evidence],
-                   ['根据源码 anchor 和 op 时序收紧 layer/submodule 边界，消除跨层和重叠归属。']),
+                   ['Tighten layer/submodule boundaries from source anchors and op timing; remove cross-layer and overlapping ownership.']),
         # Kernel coverage and evidence traceability are computed from inputs that are always
         # present when the run got this far (the op list, the config), so both are single
         # always-runnable components: there is no tier at which they cannot be evaluated.
-        _dimension('kernel_exact_coverage', 'Kernel 精确覆盖',
+        _dimension('kernel_exact_coverage', 'exact kernel coverage',
                    coverage_components,
                    [f'exact_coverage_pct={exact_pct}',
                     f'total_ops={len(raw_ops.get("operators", []))}'],
-                   ['逐个处理 missing/unmapped/duplicate/out_of_range；主计算 Kernel 不得 excluded。']),
-        _dimension('evidence_traceability', '证据与可追溯性',
+                   ['Resolve each missing/unmapped/duplicate/out_of_range item; main compute kernels must not be excluded.']),
+        _dimension('evidence_traceability', 'evidence traceability',
                    evidence_components,
                    [f'code_ref_ratio={code_ref_ratio:.3f}',
                     f'manifest_evidence_gaps={len(manifest_gaps)}']
-                   + ([f'证据缺口（不扣分，仅记录）: {manifest_gaps[0]}'] if manifest_gaps else [])
+                   + ([f'evidence gap (recorded only, no deduction): {manifest_gaps[0]}'] if manifest_gaps else [])
                    + ([layer_note] if layer_note else []),
-                   ['为架构事实和结构节点补充真实 source_ref/code_ref，解决 manifest evidence gaps。']),
+                   ['Add genuine source_ref/code_ref to architecture facts and structure nodes to close manifest evidence gaps.']),
     ]
     # The architecture cap is applied after the fact so it acts on the dimension as scored,
     # rather than on one component: the cap is a statement about the dimension's total. It is
@@ -719,7 +719,7 @@ def score_breakdown(validation, config, raw_ops, manifest, critique=None,
     # the override a route to a formal score. Data-availability issues no longer need that
     # loophole: `manifest_trace` reports as `info`, so a partial capture reaches `passed`.
     if validation.get('status') != 'passed' or blocking_validation_issues:
-        block('GATE_VALIDATION', 'global', '统一校验状态必须精确为 passed',
+        block('GATE_VALIDATION', 'global', 'the unified validation status must be exactly passed',
               f'status={validation.get("status", "missing")}')
         for index, issue in enumerate(blocking_validation_issues):
             block(f'VALIDATION_{issue.get("id", "ISSUE")}_{index}',
@@ -740,28 +740,28 @@ def score_breakdown(validation, config, raw_ops, manifest, critique=None,
         count = coverage.get(field, 0) or 0
         if count:
             block(f'GATE_COVERAGE_{field.upper()}', 'kernel_exact_coverage',
-                  f'coverage.{field} 必须为 0', f'{field}={count}')
+                  f'coverage.{field} must be 0', f'{field}={count}')
     raw_total = len(raw_ops.get('operators', []))
     coverage_total = coverage.get('total_ops')
     if coverage_total is None:
         block('GATE_NO_COVERAGE_TOTAL', 'kernel_exact_coverage',
-              'coverage 必须提供 total_ops', 'coverage.total_ops is missing')
+              'coverage must provide total_ops', 'coverage.total_ops is missing')
     elif coverage_total != raw_total:
         block('GATE_INPUT_MISMATCH', 'kernel_exact_coverage',
-              '评分输入不属于同一次拆解，raw_ops 数量与 validation coverage 不一致',
+              'the scoring inputs do not belong to the same decomposition: the raw_ops count disagrees with validation coverage',
               f'raw_ops={raw_total}, coverage.total_ops={coverage_total}')
     if config.get('unmapped_ops'):
         block('GATE_CONFIG_UNMAPPED', 'kernel_exact_coverage',
-              'unmapped_ops 必须为空', f'groups={len(config["unmapped_ops"])}')
+              'unmapped_ops must be empty', f'groups={len(config["unmapped_ops"])}')
     if config.get('migration', {}).get('status') == 'legacy_unverified':
         block('GATE_LEGACY_UNVERIFIED', 'architecture_integrity',
-              'legacy_unverified 配置必须依据源码重新验证', 'migration.status=legacy_unverified')
+              'a legacy_unchecked config must be re-validated against the source', 'migration.status=legacy_unverified')
     if not architecture_config.get('source_of_truth'):
         block('GATE_NO_SOURCE_TRUTH', 'evidence_traceability',
-              'Mode A 精确拆解必须提供 architecture.source_of_truth', 'source_of_truth is empty')
+              'a Mode A exact decomposition must provide architecture.source_of_truth', 'source_of_truth is empty')
     if not nodes or not any(n.get('code_ref') for n in nodes):
         block('GATE_NO_CODE_REF', 'evidence_traceability',
-              '结构树必须至少具有可追溯的 code_ref', 'no structure node has code_ref')
+              'the structure tree must have at least one traceable code_ref', 'no structure node has code_ref')
 
     total = sum(d['score'] for d in dimensions)
     runnable_total = sum(d['runnable_max'] for d in dimensions)
@@ -866,11 +866,11 @@ def score_breakdown(validation, config, raw_ops, manifest, critique=None,
         'hard_gates': {'passed': not blocking, 'blocking_issues': blocking},
         'required_actions': required_actions,
         'constraints': [
-            '不得降低评分阈值或分项阈值',
-            '不得删除主计算 Kernel 或扩大 excluded_profiler_ops 来提分',
-            '不得为提高 correctness 而把可运行的检查标为 skipped：分母只允许因输入确实缺失而缩小',
-            '下一轮从历史最佳配置开始，只修正有证据的问题',
-            'analysis_config/raw_ops/model_manifest 任一变化后必须重新完成独立 critique',
+            'do not lower the score threshold or any dimension threshold',
+            'do not delete main compute kernels or widen excluded_profiler_ops to raise the score',
+            'do not mark a runnable check skipped to raise correctness: the denominator may shrink only when an input is truly missing',
+            'start the next round from the best historical config and fix only evidenced problems',
+            'any change to analysis_config/raw_ops/model_manifest requires a fresh independent critique',
         ],
     }
 
@@ -898,7 +898,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
-        print(f'breakdown score 已写入: {args.output}  status={report["status"]} '
+        print(f'breakdown score written: {args.output}  status={report["status"]} '
               f'tier={report["capture_tier"]} '
               f'score={report["score"]}/{report["runnable_max"]} '
               f'(nominal {report["max_score"]}) '

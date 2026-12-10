@@ -74,7 +74,7 @@ def check_node(node, path, issues):
         # SL2 sibling overlap
         if overlap:
             issues.append(Issue('SL2', 'error', path,
-                                f'节点 {name} 子节点间 op 重叠: {sorted(overlap)[:20]}'))
+                                f'node {name} has overlapping ops between child nodes: {sorted(overlap)[:20]}'))
         # SL1: an intermediate node that ALSO declares its own op_indices must keep them
         # DISJOINT from its children (otherwise the op is double-counted parent+child).
         # Ops that belong to no child are permitted (schema allows extra own ops), but they
@@ -82,21 +82,21 @@ def check_node(node, path, issues):
         dbl = own & child_union
         if dbl:
             issues.append(Issue('SL1', 'error', path,
-                                f'节点 {name} 自身 op 与子节点重复计数: {sorted(dbl)[:20]}'))
+                                f'node {name} counts its own ops again in child nodes: {sorted(dbl)[:20]}'))
         for c in children:
             check_node(c, f'{path}/{c.get("name", "?")}', issues)
     else:
         # SL3 leaf must have ops (or be an explicit branches node)
         if not own and 'branches' not in node:
             issues.append(Issue('SL3', 'error', path,
-                                f'叶节点 {name} 无 op_indices（报告会显示零耗时空节点）'))
+                                f'leaf node {name} has no op_indices (the report will show an empty node with zero cost)'))
 
     # SL4 main semantic node must resolve to real ops
     low = name.lower()
     if any(h in low for h in MAIN_SEMANTIC_HINTS):
         if not node_ops(node):
             issues.append(Issue('SL4', 'error', path,
-                                f'主语义节点 {name} 没有任何真实 op'))
+                                f'primary semantic node {name} has no real ops'))
 
 
 def rep_instance_ops(config, group_type):
@@ -213,8 +213,8 @@ def check_sublayers(config, raw_ops=None):
             extra = sorted(tmpl_ops - rep_ops)
             if extra:
                 issues.append(Issue('SL5', 'warning', path,
-                                    f'{gtype} 模板 op {extra[:20]} 不在代表实例范围内'
-                                    f'（模板源自代码，实例仅为单步 trace，可能是该步未走到的分支）'))
+                                    f'template op {extra[:20]} of {gtype} is outside the representative instance range'
+                                    f' (the template comes from code while the instance is a single-step trace, possibly a branch not taken in that step)'))
             # SL7: the falsifiable direction — an op the representative instance ran that no
             # template node claims. The trace executed it, so the code-derived template is
             # incomplete. This is how op 372 (the `scales=` Cast emitted BEFORE
@@ -223,8 +223,8 @@ def check_sublayers(config, raw_ops=None):
             uncovered = sorted(rep_ops - tmpl_ops)
             if uncovered:
                 issues.append(Issue('SL7', 'error', path,
-                                    f'{gtype} 代表实例的 op {uncovered[:20]} 未被模板任何节点覆盖'
-                                    f'（trace 执行了它但代码拆解没有它，证明拆解不完整）'))
+                                    f'representative instance op {uncovered[:20]} of {gtype} is not covered by any template node'
+                                    f' (the trace executed it but the code decomposition does not include it, proving the decomposition is incomplete)'))
             # SL6 every invocation sharing one template must have the same op count.
             #
             # Downstream attribution translates the representative's leaf offsets onto the other
@@ -245,16 +245,16 @@ def check_sublayers(config, raw_ops=None):
                 rep_ids = {i.get('representative_instance_id') for i in insts} - {None}
                 rep_length = next(
                     (n for n, ids in by_length.items() if set(ids) & rep_ids), None)
-                basis = '计算 op' if comm_aware else 'op'
+                basis = 'compute op' if comm_aware else 'op'
                 for length, ids in sorted(by_length.items()):
                     if length == rep_length:
                         continue
                     issue = Issue(
                         'SL6', 'error', path,
-                        f'{gtype} 的 invocation {ids} 有 {length} 个{basis}，'
-                        f'代表实例有 {rep_length} 个：共用同一模板会让区间平移整体'
-                        f'错位。请将其拆为独立 layer_group 并给出自己的模板'
-                        f'（首层 residual=None 导致输入 norm 未融合是常见原因）')
+                        f'invocations {ids} of {gtype} have {length} {basis}(s), '
+                        f'but the representative instance has {rep_length}: sharing one template would misalign the translated ranges'
+                        f'. Split them into separate layer_groups and give each its own template'
+                        f' (a first layer with residual=None leaving its input norm unfused is a common cause)')
                     source_ref = tree.get('code_ref') or tree.get('source_ref')
                     issue['source_evidence'] = [source_ref] if source_ref else []
                     evidence_ids = set(ids) | rep_ids
@@ -291,9 +291,9 @@ def check_sublayers(config, raw_ops=None):
                 if len(raw_lengths) > 1:
                     issues.append(Issue(
                         'SL6', 'info', path,
-                        f'{gtype} 各 invocation 的计算 op 数一致（{next(iter(by_length))}），'
-                        f'原始 op 数不同 {dict(sorted(raw_lengths.items()))}：差异全部来自 '
-                        f'core=COMMUNICATION 同步桩（建链开销/采样时序），非架构差异，不拆分模板'))
+                        f'all invocations of {gtype} have the same compute-op count ({next(iter(by_length))}), '
+                        f'but raw op counts differ {dict(sorted(raw_lengths.items()))}: the difference comes entirely from '
+                        f'core=COMMUNICATION sync stubs (link setup cost / sampling timing), so it is not an architecture difference and the template is not split'))
 
     # SL7 dense layer-0 must not be silently forced onto the layer1/2 template if its op
     # count differs. We detect it: if a dense instance's length differs from the template's
@@ -309,8 +309,8 @@ def check_sublayers(config, raw_ops=None):
             # representative (SL5 would then fire), or if a dense instance references the
             # layer-1 template range directly. Here we just document it.
             issues.append(Issue('SL7', 'info', 'structures/DeepseekV3DecoderLayer_dense',
-                                f'dense invocation op 数不一致 {lengths}；layer 0 有独立 RmsNorm，'
-                                f'代表模板取 layer 1（fusion 一致），layer 0 差异已在 instance.note 标注'))
+                                f'dense invocation op counts disagree {lengths}; layer 0 has a standalone RmsNorm, '
+                                f'the representative template uses layer 1 (consistent fusion); the layer-0 difference is recorded in instance.note'))
 
     # SL8 a layer template that norms its input must declare the residual it carries.
     #
@@ -337,11 +337,11 @@ def check_sublayers(config, raw_ops=None):
             continue
         issues.append(Issue(
             'SL8', 'warning', f'structures/{gtype}',
-            f'{gtype} 声明了 norm({norms}) 与 attention({attention}) 但没有任何 branches：'
-            f'残差/跳连是变量传递、不体现在 children 顺序里，下游不允许推导，'
-            f'因此 branches 为空会让架构图缺失全部残差边而不报错。'
-            f'请按源码声明每处残差的 inputs/output（含跨层残差与多路相加），'
-            f'或显式说明该结构确实没有残差'))
+            f'{gtype} declares norm({norms}) and attention({attention}) but no branches at all: '
+            f'residuals/skip connections are passed as variables and do not appear in children order, so downstream must not infer them; '
+            f'an empty branches list therefore makes the architecture graph lose every residual edge without any complaint. '
+            f'Declare each residual inputs/output pair as the source does (including cross-layer residuals and multi-way sums), '
+            f'or state explicitly that this structure truly has no residuals'))
     _attach_repair_policies(config, issues, representative_ops)
     return issues
 
@@ -352,7 +352,7 @@ def main():
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
     if not os.path.exists(args.config):
-        sys.stderr.write(f'错误: 文件不存在: {args.config}\n')
+        sys.stderr.write(f'error: file not found: {args.config}\n')
         sys.exit(2)
     with open(args.config, 'r', encoding='utf-8') as f:
         config = json.load(f)
@@ -370,7 +370,7 @@ def main():
     else:
         for it in issues:
             print(f'[{it["severity"].upper()}] {it["id"]} @ {it["node_path"]}: {it["message"]}')
-        print(f'\n汇总: errors={len(errors)}, warnings={len(warnings)}')
+        print(f'\nsummary: errors={len(errors)}, warnings={len(warnings)}')
     sys.exit(1 if errors else 0)
 
 

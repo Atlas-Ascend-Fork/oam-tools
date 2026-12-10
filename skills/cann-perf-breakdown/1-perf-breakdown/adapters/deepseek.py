@@ -64,17 +64,17 @@ class DeepseekAdapter(BaseAdapter):
     dataflow_invariants = (
         {'id': 'shared_expert_parallel',
          'requires': 'shared_expert',
-         'reason': '共享专家与路由专家读同一份 MoE 输入，在 combine 点汇合；'
-                   '写成串行链会把并行支路的耗时算进主链'},
+         'reason': 'shared experts and routed experts read the same MoE input and join at the '
+                   'combine point; a serial chain would fold parallel-branch time into the main chain'},
     )
 
     known_deviations = (
         {'id': 'quantisation_gated_arms',
-         'reason': 'w8a8/量化分支由部署配置在运行前固定，属 config-gated：'
-                   '应作为 variants 提取并绑定 execution profile，而非 data-dependent'},
+         'reason': 'the w8a8/quantization branch is fixed by deployment config before run time '
+                   '(config-gated); extract it as variants bound to an execution profile, not as data-dependent'},
         {'id': 'index_config_not_inherited',
-         'reason': 'index_topk/index_n_heads 定义在 DeepseekV3IndexConfig，'
-                   '主 config 不继承；sparse indexer 由 modeling 源码的类存在性判定'},
+         'reason': 'index_topk/index_n_heads are defined on DeepseekV3IndexConfig and not inherited '
+                   'by the main config; the sparse indexer is detected by class presence in the modeling source'},
     )
 
     def matches(self, evidence):
@@ -83,10 +83,10 @@ class DeepseekAdapter(BaseAdapter):
         reasons = []
         named = sorted(c for c in classes if 'Deepseek' in c or 'DeepSeek' in c)
         if named:
-            reasons.append(f'class 名含 Deepseek: {named[:3]}')
+            reasons.append(f'class name contains Deepseek: {named[:3]}')
         signature = {'first_k_dense_replace', 'num_nextn_predict_layers'}
         if signature <= keys:
-            reasons.append('config 同时含 first_k_dense_replace 与 num_nextn_predict_layers')
+            reasons.append('config contains both first_k_dense_replace and num_nextn_predict_layers')
         if not reasons:
             return False
         # A class name is the family declaring itself; a key signature only says the config

@@ -184,12 +184,12 @@ def validate_graph(graph, config, model_id=None):
         except (TypeError, ValueError, OverflowError):
             issues.append(_issue(
                 'G1', 'error', item.get('id', '<graph>'),
-                f'repeatCount={count!r} 无法解析为整数'))
+                f'repeatCount={count!r} cannot be parsed as an integer'))
             continue
         if len(indices) != repeat_count:
             issues.append(_issue(
                 'G1', 'error', item.get('id', '<graph>'),
-                f'repeatCount={count} 与 instanceIndices 长度 {len(indices)} 不一致'))
+                f'repeatCount={count} does not match the instanceIndices length {len(indices)}'))
 
     clusters = _decoder_clusters(items, structure_keys)
     # Clusters are matched against `structures`, which holds one template per repeated
@@ -229,8 +229,8 @@ def validate_graph(graph, config, model_id=None):
         if missing_main:
             issues.append(_issue(
                 'G2', 'error', 'architecture.layer_groups',
-                f'图中缺少已声明的主干 decoder 分组 {missing_main}'
-                f'（已绘制: {sorted(drawn_types)}）：声明存在的分组不能从图中消失'))
+                f'the graph is missing declared main decoder groups {missing_main}'
+                f' (drawn: {sorted(drawn_types)}): declared groups must not disappear from the graph'))
         for item, _ in clusters:
             # `structureKey` is the declaring key from `structures`, preserved even when
             # `--rename-group` replaced the visible name. Prefer it: the node id tail is the
@@ -243,9 +243,9 @@ def validate_graph(graph, config, model_id=None):
             if config_owner and graph_owner and graph_owner != config_owner:
                 issues.append(_issue(
                     'G2', 'error', item.get('id', '<graph>'),
-                    f'图中 architectureGroupType={graph_owner!r} 与 '
+                    f'graph architectureGroupType={graph_owner!r} and '
                     f'analysis_config structures.{structure_key}.architecture_group_type='
-                    f'{config_owner!r} 不一致；图只能透传 learned owner，不能改写归属'))
+                    f'{config_owner!r} disagree; the graph must pass the learned owner through and may not rewrite ownership'))
             gtype = _cluster_owner_type(item, config)
             # The pager index spans declared layers; G2 is about what the capture claims to
             # have observed, so prefer the explicit observed list when the graph carries it.
@@ -256,21 +256,21 @@ def validate_graph(graph, config, model_id=None):
                 if only_owner:
                     issues.append(_issue(
                         'G2', 'warning', item.get('id', '<graph>'),
-                        f'运行时模板 {gtype!r} 的 learned owner 未验证；架构仅声明 '
-                        f'{only_owner!r}，且相关 trace 的 model_layer_index 全为 unknown。'
-                        '允许生成报告，但不能据此声明精确模型层归属'))
+                        f'learned owner of runtime template {gtype!r} is unverified; architecture declares only '
+                        f'{only_owner!r}, and all related trace model_layer_index values are unknown. '
+                        'A report may be generated, but exact model-layer ownership must not be claimed from this'))
                     continue
                 issues.append(_issue(
                     'G2', 'error', item.get('id', '<graph>'),
-                    f'分组 {gtype!r} 未在 architecture 的 layer_groups / '
-                    f'prediction_modules 中声明 (已声明: {sorted(declared_by_type)})'))
+                    f'group {gtype!r} is not declared in architecture layer_groups / '
+                    f'prediction_modules (declared: {sorted(declared_by_type)})'))
                 continue
             stray = sorted(set(got) - declared_by_type[gtype])
             if stray:
                 issues.append(_issue(
                     'G2', 'error', item.get('id', '<graph>'),
-                    f'分组 {gtype} 观测到层号 {stray}，但其声明范围是 '
-                    f'{sorted(declared_by_type[gtype])}：层号归属错组或被伪造'))
+                    f'group {gtype} observes layer indices {stray}, but its declared range is '
+                    f'{sorted(declared_by_type[gtype])}: layer indices are assigned to the wrong group or fabricated'))
 
     # G3 exact coverage of the main layer range
     num_main = architecture.get('num_main_layers')
@@ -290,10 +290,10 @@ def validate_graph(graph, config, model_id=None):
             if unsupported_observed:
                 issues.append(_issue(
                     'G3', 'error', 'trace_instances.model_layer_index',
-                    '图把数字层号标为本次采集已观测，但 trace 没有数字层号证据：'
+                    'the graph marks numeric layer indices as observed in this capture, but the trace has no numeric layer evidence: '
                     + '; '.join(f'{node} -> {indices}'
                                for node, indices in sorted(unsupported_observed.items()))
-                    + '；禁止用 invocation_index 生成 model_layer_index'))
+                    + '; do not derive model_layer_index from invocation_index'))
         seen = {}
         for item, _ in clusters:
             for idx in _repeat_indices(item):
@@ -302,7 +302,7 @@ def validate_graph(graph, config, model_id=None):
         if overlaps:
             issues.append(_issue(
                 'G3', 'error', 'architecture.num_main_layers',
-                f'层号被多个 decoder 分组重复覆盖: '
+                f'layer indices are covered by more than one decoder group: '
                 + '; '.join(f'layer {k} -> {v}' for k, v in sorted(overlaps.items()))))
         # A declared layer is covered if the graph carries it at all -- either an observed
         # instance of a repeated group, or a metric-free declared-not-observed node. A
@@ -323,19 +323,19 @@ def validate_graph(graph, config, model_id=None):
         if has_unknown_only_trace and missing:
             issues.append(_issue(
                 'G3', 'warning', 'trace_instances.model_layer_index',
-                '本次采集的 model_layer_index 全部为 unknown，无法验证主层号精确覆盖；'
-                '保留 architecture 声明，但不把 invocation_index 伪装成模型层号'))
+                'all model_layer_index values in this capture are unknown, so exact main-layer coverage cannot be verified; '
+                'keeping the architecture declaration without disguising invocation_index as a model layer index'))
         elif missing:
             issues.append(_issue(
                 'G3', 'error', 'architecture.num_main_layers',
-                f'图完全未出现层号 {missing}（num_main_layers={num_main}）：'
-                '声明存在但未观测的层必须作为 source-only 节点保留，不能从图中消失'))
+                f'the graph never shows layer indices {missing} (num_main_layers={num_main}): '
+                'declared but unobserved layers must be kept as source-only nodes and must not disappear from the graph'))
         elif declared_only:
             detail_note = sorted(declared_only)
             issues.append(_issue(
                 'G3', 'warning', 'architecture.num_main_layers',
-                f'层号 {detail_note[0]}..{detail_note[-1]}（{len(detail_note)} 层）'
-                '声明存在但本次采集未观测，已作为 source-only 节点保留（不带指标）'))
+                f'layer indices {detail_note[0]}..{detail_note[-1]} ({len(detail_note)} layers)'
+                'are declared but unobserved in this capture and are kept as source-only nodes (without metrics)'))
         # Prediction modules sit past the main stack by construction: a learned MTP module is
         # indexed at num_hidden_layers (DeepSeek's `layer_idx == config.num_hidden_layers`),
         # so its index is legitimately outside [0, num_main). Only indices belonging to no
@@ -350,7 +350,7 @@ def validate_graph(graph, config, model_id=None):
         if extra:
             issues.append(_issue(
                 'G3', 'error', 'architecture.num_main_layers',
-                f'图中层号超出 [0,{num_main - 1}]: {extra}'))
+                f'graph layer indices exceed [0,{num_main - 1}]: {extra}'))
 
     # G4 nested repeat restating the parent's indices
     for item, parent in items:
@@ -361,9 +361,9 @@ def validate_graph(graph, config, model_id=None):
         if mine and theirs and sorted(set(mine)) == sorted(set(theirs)):
             issues.append(_issue(
                 'G4', 'warning', item.get('id', '<graph>'),
-                f'子节点重复了父节点 {parent.get("id", "?")} 的 instanceIndices '
-                f'({sorted(set(mine))})，会被读成 {len(mine)}x{len(theirs)} 次调用；'
-                '重复语义应只由父节点承担'))
+                f'child repeats instanceIndices of parent {parent.get("id", "?")} '
+                f'({sorted(set(mine))}), which would be read as {len(mine)}x{len(theirs)} invocations; '
+                'the repetition semantics should be carried by the parent node only'))
 
     # G5 every graph backendNodeId resolves to a config node.
     # Decoder group clusters are matched positionally by G2/G3 (the graph may name them
@@ -388,13 +388,13 @@ def validate_graph(graph, config, model_id=None):
         if tail not in known_names and tail not in structure_keys:
             issues.append(_issue(
                 'G5', 'error', item.get('id', '<graph>'),
-                f'backendNodeId={backend} 在 analysis_config 中找不到对应节点'))
+                f'backendNodeId={backend} has no matching node in analysis_config'))
 
     # G6 every config leaf appears in the graph
     for name in sorted(leaf_names - graph_names):
         issues.append(_issue(
             'G6', 'warning', f'<config leaf {name}>',
-            f'config 叶节点 {name} 未出现在图中，报告会丢掉该节点'))
+            f'config leaf {name} is missing from the graph and will be dropped from the report'))
 
     # G7 a declared residual branch must actually bypass something.
     #
@@ -419,16 +419,16 @@ def validate_graph(graph, config, model_id=None):
                 if src not in pos or out not in pos:
                     issues.append(_issue(
                         'G7', 'error', f'structures.{key}.branches',
-                        f'残差分支 {branch.get("name")} 的端点 {src}->{out} '
-                        f'不在 {key} 的 children 顺序里，无法判定绕过范围'))
+                        f'endpoints {src}->{out} of residual branch {branch.get("name")} '
+                        f'are not in the children order of {key}, so the bypassed range cannot be determined'))
                     continue
                 i, j = pos[src], pos[out]
                 span = order[i + 1:j] if i < j else order[i + 1:] + order[:j]
                 if not span:
                     issues.append(_issue(
                         'G7', 'error', f'structures.{key}.branches',
-                        f'残差分支 {branch.get("name")} 声明 {src}->{out}，但两者之间没有'
-                        f'任何被绕过的节点：残差起点取在主路径上了（方向反了）'))
+                        f'residual branch {branch.get("name")} declares {src}->{out}, but no node lies between them'
+                        f': the residual start is on the main path (direction reversed)'))
 
     detail = {
         'graph_items': len(items),
@@ -451,9 +451,9 @@ def _load_object(path):
         with open(path, encoding='utf-8') as stream:
             data = json.load(stream)
     except (OSError, ValueError) as error:
-        raise InputFileError(f'无法读取 {path}: {error}') from error
+        raise InputFileError(f'cannot read {path}: {error}') from error
     if not isinstance(data, dict):
-        raise InputFileError(f'{path} 的根节点须为 JSON 对象')
+        raise InputFileError(f'{path} root must be a JSON object')
     return data
 
 
@@ -473,13 +473,13 @@ def main():
 
     for path in (args.graph, args.config):
         if not os.path.exists(path):
-            sys.stderr.write(f'错误: 文件不存在: {path}\n')
+            sys.stderr.write(f'error: file not found: {path}\n')
             sys.exit(2)
 
     try:
         issues, detail = validate_file(args.graph, args.config)
     except InputFileError as error:
-        parser.exit(2, f'错误: {error}\n')
+        parser.exit(2, f'error: {error}\n')
     errors = [i for i in issues if i['severity'] == 'error']
     warnings = [i for i in issues if i['severity'] == 'warning']
     report = {
@@ -496,7 +496,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as stream:
             stream.write(text + '\n')
-        print(f'graph consistency 已写入: {args.output}  status={report["status"]}')
+        print(f'graph consistency written: {args.output}  status={report["status"]}')
     elif args.json:
         print(text)
     else:

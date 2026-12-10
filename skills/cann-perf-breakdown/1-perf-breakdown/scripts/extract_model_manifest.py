@@ -137,11 +137,11 @@ def find_weights_config(model_dir, runtime_config=None, checkpoint_config=None,
         try:
             document = bc.load_yaml_subset_file(yaml_path)
         except bc.YamlSubsetError as exc:
-            message = f'{origin}: runtime YAML 无法解析（{exc}）'
+            message = f'{origin}: runtime YAML cannot be parsed ({exc})'
             if explicit:
                 raise ValueError(message) from exc
             if notices is not None:
-                notices.append(message + '；该文件中的 model_path 声明未被采信')
+                notices.append(message + '; the model_path declared in that file was not trusted')
             continue
         for value in bc.collect_yaml_values(document, 'model_path'):
             declared.append((origin, value))
@@ -257,9 +257,9 @@ def build_manifest(config_path, modeling_path, model_name, base_dir, model_dir=N
                 fact.method = 'weights_config_json'
                 fact.confidence = 'high'
     else:
-        where = declared_weights_path or '未在 YAML 中声明'
-        gaps.append(f'checkpoint config.json 不可达（model_path={where}）：'
-                    f'以下数值来自 Python 默认参数，可能与实际权重不符')
+        where = declared_weights_path or 'not declared in YAML'
+        gaps.append(f'{bc.UNREACHABLE_CHECKPOINT_MARKER} (model_path={where}): '
+                    f'the following values come from Python default arguments and may not match the actual weights')
         for fact in facts:
             if fact.method == 'ast_default_arg' and fact.confidence == 'high':
                 fact.confidence = 'low'
@@ -270,11 +270,11 @@ def build_manifest(config_path, modeling_path, model_name, base_dir, model_dir=N
     capabilities = adapter.capabilities(evidence, config_defaults)
     if selection['confidence'] in ('medium', 'unknown') and selection['name'] != 'generic':
         gaps.append(
-            f"适配器 `{selection['name']}` 由 config key 签名匹配（confidence="
-            f"{selection['confidence']}），未见该族 class 名：{'; '.join(selection['reasons'])}")
+            f"adapter `{selection['name']}` matched by config key signature (confidence="
+            f"{selection['confidence']}), but no class name of that family was seen: {'; '.join(selection['reasons'])}")
     if selection['name'] == 'generic':
-        gaps.append('未匹配任何族适配器：使用 generic 基类，不假设 MoE 边界/预测模块的 '
-                    'config key 拼写；相关数值若缺失属未知而非不存在')
+        gaps.append('no family adapter matched: using the generic base class, with no assumptions about MoE boundaries/prediction module '
+                    'config key spelling; missing values are unknown rather than absent')
 
     manifest = {
         'schema_version': 1,
@@ -328,9 +328,9 @@ def build_manifest(config_path, modeling_path, model_name, base_dir, model_dir=N
     checkpoint = provenance['checkpoint_config']
     if checkpoint.get('evidence_level') == 4:
         gaps.append(
-            f'checkpoint config.json 不可达且无运行期记录（{checkpoint.get("method")}）：'
-            f'num_main_layers={num_main} 等标量仅有源码默认值支撑，'
-            f'部署时可能被覆盖。结论按 tier={provenance["tier"]} 标注，不据此判定拆解错误')
+            f'{bc.UNREACHABLE_CHECKPOINT_MARKER} and there is no run-time record ({checkpoint.get("method")}): '
+            f'scalars such as num_main_layers={num_main} are supported only by source defaults and '
+            f'may be overridden at deployment; conclusions are tagged tier={provenance["tier"]} and are not grounds for calling the decomposition wrong')
     return manifest
 
 
@@ -424,7 +424,7 @@ def detect_capture_provenance(model_dir, capture_dir, base_dir,
         checkpoint.update(evidence_level=1, method='self_defined_source_is_truth',
                           source_ref=(os.path.relpath(modeling_path, base_dir)
                                       if modeling_path else None),
-                          note='权重随机初始化，不存在可覆盖源码的 checkpoint：源码即架构真值')
+                          note='weights are randomly initialized and no checkpoint overrides the source: the source is the architecture truth')
     else:
         record = (_find_runtime_config_record(capture_dir, base_dir)
                   or _find_runtime_config_record(model_dir, base_dir))
@@ -433,20 +433,20 @@ def detect_capture_provenance(model_dir, capture_dir, base_dir,
         elif source_snapshot:
             checkpoint.update(evidence_level='2S', method='ast_default_bound_by_snapshot',
                               source_ref=source_snapshot,
-                              note='源码快照与本次采集同源，AST 默认值即本次实际值')
+                              note='the source snapshot and this capture share the same origin, so AST defaults are the actual values')
         else:
             checkpoint.update(evidence_level=4, method='ast_default_arg_unbound',
-                              note='仅有源码默认参数，且无法证明源码与本次 trace 同源：'
-                                   '部署时可能被 checkpoint 覆盖')
+                              note='only source defaults are available, and the source cannot be shown to share an origin with this trace: '
+                                   'they may be overridden by a checkpoint at deployment')
 
     if self_defined:
-        tier, tier_reason = 'S0', '模型定义在仓库内、权重随机初始化，源码即唯一真值'
+        tier, tier_reason = 'S0', 'the model is defined in the repository with randomly initialized weights, so the source is the only truth'
     elif capture_manifest and source_snapshot and step_marks:
-        tier, tier_reason = 'S', '自采：capture_manifest + source_snapshot + step_marks 齐备'
+        tier, tier_reason = 'S', 'self-captured: capture_manifest + source_snapshot + step_marks are all present'
     elif modeling_path:
-        tier, tier_reason = 'A', '第三方交付：有源码但无采集溯源链，源码与 trace 的同源性无法证明'
+        tier, tier_reason = 'A', 'third-party delivery: source is present but there is no capture provenance chain, so source/trace provenance cannot be proven'
     else:
-        tier, tier_reason = 'B', '无模型源码：拓扑无法核对'
+        tier, tier_reason = 'B', 'no model source: topology cannot be verified'
 
     return {
         'tier': tier,
@@ -467,20 +467,20 @@ def detect_capture_provenance(model_dir, capture_dir, base_dir,
 
 def main():
     parser = argparse.ArgumentParser(description='Static model architecture manifest extractor (AST only)')
-    parser.add_argument('--model-dir', help='模型目录（自动定位 configuration_*.py / modeling_*.py）')
-    parser.add_argument('--config', help='configuration 源文件')
-    parser.add_argument('--modeling', help='modeling 源文件')
+    parser.add_argument('--model-dir', help='model directory (locates configuration_*.py / modeling_*.py automatically)')
+    parser.add_argument('--config', help='configuration source file')
+    parser.add_argument('--modeling', help='modeling source file')
     parser.add_argument('--model-name', default=None)
-    parser.add_argument('--base-dir', default=None, help='source_ref 相对根目录（默认当前工作目录）')
+    parser.add_argument('--base-dir', default=None, help='base directory for source_ref (default: current working directory)')
     parser.add_argument('--capture-dir',
-                        help='采集目录：探测 capture_manifest.json / source_snapshot/ / '
-                             'step_marks.json 与运行期 config 记录，用于判定采集溯源档位。'
-                             '未提供时仅按 --model-dir 探测')
+                        help='capture directory: probes capture_manifest.json / source_snapshot/ / '
+                             'step_marks.json and run-time config records to determine the capture provenance tier. '
+                             'Without it only --model-dir is probed')
     parser.add_argument('--runtime-config',
-                        help='本次采集实际使用的 runtime YAML；有多个 YAML 时禁止猜测')
+                        help='runtime YAML actually used for this capture; guessing is forbidden when several YAML files exist')
     parser.add_argument('--checkpoint-config',
-                        help='显式部署 checkpoint config.json；优先于 runtime YAML')
-    parser.add_argument('-o', '--output', help='输出 model_manifest.json（默认打印）')
+                        help='explicitly deployed checkpoint config.json; takes precedence over runtime YAML')
+    parser.add_argument('-o', '--output', help='output model_manifest.json (default: print to stdout)')
     args = parser.parse_args()
 
     config_path = args.config
@@ -491,7 +491,7 @@ def main():
         modeling_path = modeling_path or m
 
     if not config_path:
-        sys.stderr.write('错误: 未找到 configuration 源文件（--config 或 --model-dir）\n')
+        sys.stderr.write('error: no configuration source found (use --config or --model-dir)\n')
         sys.exit(2)
 
     base_dir = args.base_dir or os.getcwd()
@@ -506,7 +506,7 @@ def main():
     except ValueError as exc:
         # The file the user pointed at cannot be honoured. Falling back to whatever the
         # walk happens to find would report a different checkpoint as if it were this one.
-        sys.stderr.write(f'错误: {exc}\n')
+        sys.stderr.write(f'error: {exc}\n')
         sys.exit(2)
 
     text = json.dumps(manifest, indent=2, ensure_ascii=False)
@@ -514,7 +514,7 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
         with open(args.output, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
-        print(f'model_manifest 已生成: {args.output}')
+        print(f'model_manifest generated: {args.output}')
         prov = manifest['capture_provenance']
         print(f'adapter={manifest["adapter"]}  num_main_layers={manifest["num_main_layers"]}  '
               f'layer_groups={len(manifest["layer_groups"])}  '

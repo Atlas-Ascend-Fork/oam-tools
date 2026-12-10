@@ -110,28 +110,28 @@ def build_segments(operators, candidate):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Layer 边界候选检测')
+    parser = argparse.ArgumentParser(description='layer boundary candidate detection')
     parser.add_argument('-r', '--raw-ops', dest='raw_ops', required=True,
-                        help='raw_ops.json 路径（或 raw_ops.compact.json）')
+                        help='path to raw_ops.json (or raw_ops.compact.json)')
     parser.add_argument('-o', '--output', default='outputs/op_segments.json',
-                        help='输出 op_segments.json 路径')
+                        help='output path for op_segments.json')
     parser.add_argument('--min-occurrences', type=int, default=4,
-                        help='marker 候选最少出现次数 (default: 4)')
+                        help='minimum occurrences for a marker candidate (default: 4)')
     parser.add_argument('--max-cv', type=float, default=0.4,
-                        help='marker 候选最大允许 CV (default: 0.4)')
+                        help='maximum CV allowed for a marker candidate (default: 0.4)')
     parser.add_argument('--min-confidence', type=float, default=0.5,
-                        help='最低 confidence 阈值；低于该值不输出 boundaries')
+                        help='minimum confidence threshold; boundaries are not emitted below it')
     args = parser.parse_args()
 
     if not os.path.exists(args.raw_ops):
-        sys.stderr.write(f'错误: 文件不存在: {args.raw_ops}\n')
+        sys.stderr.write(f'error: file not found: {args.raw_ops}\n')
         sys.exit(1)
 
     with open(args.raw_ops, 'r', encoding='utf-8') as f:
         raw = json.load(f)
     operators = raw.get('operators', [])
     if not operators:
-        sys.stderr.write('错误: raw_ops 无 operators\n')
+        sys.stderr.write('error: raw_ops has no operators\n')
         sys.exit(1)
 
     candidates = detect_periodic_markers(
@@ -148,7 +148,7 @@ def main():
             'boundaries': [],
             'ranges': [],
             'candidates': [],
-            'note': '未检测到周期性 marker，AI 须按 structure_analysis_guide §A.3.1 全手动定位 layer 边界',
+            'note': 'no periodic marker detected; the AI must locate layer boundaries fully manually per structure_analysis_guide section A.3.1',
         }
     else:
         best = candidates[0]
@@ -169,18 +169,18 @@ def main():
                 for c in candidates[:5]
             ],
             'note': (
-                f'最佳 marker={best["kernel"]}，{best["count"]} 次出现，'
-                f'平均间隔 {best["mean"]:.1f}, CV={best["cv"]:.3f}, confidence={confidence}. '
-                + ('boundaries 可作 layer 候选起点，最终边界以源码语义为准。'
+                f'best marker={best["kernel"]}, {best["count"]} occurrences, '
+                f'mean interval {best["mean"]:.1f}, CV={best["cv"]:.3f}, confidence={confidence}. '
+                + ('boundaries can serve as candidate layer starting points; final boundaries follow source semantics. '
                    if confidence >= args.min_confidence
-                   else f'confidence < {args.min_confidence}，仅供参考，AI 应回退到全手动定位。')
+                   else f'confidence < {args.min_confidence}; for reference only, the AI should fall back to fully manual localization.')
             ),
         }
 
     os.makedirs(os.path.dirname(args.output) or '.', exist_ok=True)
     with open(args.output, 'w', encoding='utf-8') as f:
         json.dump(result, f, indent=2, ensure_ascii=False)
-    print(f'op_segments 已保存到: {args.output}')
+    print(f'op_segments saved to: {args.output}')
     print(f'  best_marker: {result["best_marker"]}')
     print(f'  confidence:  {result["confidence"]}')
     print(f'  layer count: {len(result["boundaries"])}')

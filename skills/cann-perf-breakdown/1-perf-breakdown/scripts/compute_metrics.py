@@ -42,7 +42,7 @@ import breakdown_common as bc  # noqa: E402
 def validate_file_exists(filepath: str) -> Path:
     path = Path(filepath)
     if not path.exists():
-        raise FileNotFoundError(f"文件不存在: {filepath}")
+        raise FileNotFoundError(f"file not found: {filepath}")
     return path
 
 
@@ -51,7 +51,7 @@ def load_json(filepath: Path) -> dict:
         with open(filepath, 'r', encoding='utf-8') as f:
             return json.load(f)
     except json.JSONDecodeError as e:
-        raise ValueError(f"JSON 格式错误: {filepath}: {e}")
+        raise ValueError(f"invalid JSON: {filepath}: {e}")
 
 
 def merge_intervals(intervals: List[Tuple[float, float]]) -> float:
@@ -87,7 +87,7 @@ def compute_node_metrics(op_indices: List[int], operators: List[dict], multiplie
         'parallelism': '-',
         'bubble_ms': 0.0,
         'kernel_count': 0,
-        'diagnosis': '无算子'
+        'diagnosis': 'no operators'
     }
 
     if not op_indices:
@@ -190,13 +190,13 @@ def load_advice_table(path: str = ADVICE_REFERENCE) -> dict:
 
 def attach_advice(findings: List[dict], metric_scope: str,
                   advice_table: dict) -> List[dict]:
-    """给 findings 挂 L1 建议。aggregate 作用域加 [聚合口径] 前缀（见 reference §聚合作用域）。"""
+    """给 findings 挂 L1 建议。aggregate 作用域加 [aggregate scope] 前缀（见 reference §聚合作用域）。"""
     out = []
     for f in findings:
         entry = dict(f)
         info = advice_table.get(f.get('code'), {})
         if info.get('advice'):
-            prefix = '[聚合口径] ' if metric_scope == 'aggregate' else ''
+            prefix = '[aggregate scope] ' if metric_scope == 'aggregate' else ''
             entry['advice_l1'] = prefix + info['advice']
             if info.get('next_data'):
                 entry['next_data'] = info['next_data']
@@ -214,7 +214,7 @@ def generate_findings(wall: float, busy_union: float, kernel_sum: float,
     findings 是纯咨询信息，不进任何门禁、不影响 validation / score / 停止条件。
     """
     if wall == 0 and kernel_sum == 0:
-        return [{'code': 'NO_DATA', 'severity': 'info', 'metrics': {}, 'text': '无数据'}]
+        return [{'code': 'NO_DATA', 'severity': 'info', 'metrics': {}, 'text': 'no data'}]
 
     out = []
     eps = 0.001
@@ -223,18 +223,18 @@ def generate_findings(wall: float, busy_union: float, kernel_sum: float,
         ratio = kernel_sum / wall if wall > eps else 0
         out.append({'code': 'STREAM_PARALLEL_HIGH', 'severity': 'info',
                     'metrics': {'kernel_sum_over_wall': round(ratio, 3)},
-                    'text': f"高流并行度（kernel_sum/wall={ratio:.1f}×）"})
+                    'text': f"high stream parallelism (kernel_sum/wall={ratio:.1f}x)"})
     elif kernel_sum > wall * 1.2:
         ratio = kernel_sum / wall if wall > eps else 0
         out.append({'code': 'STREAM_PARALLEL_MID', 'severity': 'info',
                     'metrics': {'kernel_sum_over_wall': round(ratio, 3)},
-                    'text': f"中等流并行（kernel_sum/wall={ratio:.1f}×）"})
+                    'text': f"moderate stream parallelism (kernel_sum/wall={ratio:.1f}x)"})
 
     if wall > busy_union * 1.5:
         gap_ratio = (wall - busy_union) / wall * 100 if wall > eps else 0
         out.append({'code': 'GAP_BUBBLE', 'severity': 'high' if gap_ratio >= 80 else 'medium',
                     'metrics': {'gap_pct': round(gap_ratio, 1)},
-                    'text': f"存在间隙气泡（gap={gap_ratio:.0f}%）"})
+                    'text': f"gap bubbles (gap={gap_ratio:.0f}%)"})
 
     wait_time = total_cost - kernel_sum
     if wait_time > 0.1 and kernel_sum > eps and total_cost > kernel_sum * 1.3:
@@ -242,15 +242,15 @@ def generate_findings(wall: float, busy_union: float, kernel_sum: float,
         if wait_ratio < 1000:
             out.append({'code': 'WAIT_DOMINANT', 'severity': 'high',
                         'metrics': {'wait_pct': round(wait_ratio, 1)},
-                        'text': f"等待时间显著（wait占比{wait_ratio:.0f}%）"})
+                        'text': f"significant wait time (wait={wait_ratio:.0f}%)"})
         else:
             out.append({'code': 'WAIT_DOMINANT', 'severity': 'high',
                         'metrics': {'wait_pct': round(wait_ratio, 1), 'kernel_sum_ms': kernel_sum},
-                        'text': "等待时间显著（kernel极短但wait长）"})
+                        'text': "significant wait time (very short kernels but long waits)"})
     elif wait_time > kernel_sum * 2 and kernel_sum < 0.1:
         out.append({'code': 'WAIT_DOMINANT', 'severity': 'high',
                     'metrics': {'kernel_sum_ms': kernel_sum, 'wait_ms': round(wait_time, 3)},
-                    'text': "等待时间显著（kernel极短但wait长）"})
+                    'text': "significant wait time (very short kernels but long waits)"})
 
     if busy_union > 0 and wall > 0:
         utilization = busy_union / wall * 100
@@ -259,39 +259,39 @@ def generate_findings(wall: float, busy_union: float, kernel_sum: float,
         elif utilization > 80:
             out.append({'code': 'UTIL_GOOD', 'severity': 'info',
                         'metrics': {'utilization_pct': round(utilization, 1)},
-                        'text': f"利用率良好（{utilization:.0f}%）"})
+                        'text': f"good utilization ({utilization:.0f}%)"})
         else:
             out.append({'code': 'UTIL_LOW', 'severity': 'medium' if utilization >= 50 else 'high',
                         'metrics': {'utilization_pct': round(utilization, 1)},
-                        'text': f"利用率偏低（{utilization:.0f}%）"})
+                        'text': f"low utilization ({utilization:.0f}%)"})
 
     if not out:
         if abs(wall - busy_union) < wall * 0.1 and abs(kernel_sum - wall) < wall * 0.1:
             return [{'code': 'CLEAN_SEQUENTIAL', 'severity': 'info', 'metrics': {},
-                     'text': '干净顺序执行'}]
-        return [{'code': 'NORMAL', 'severity': 'info', 'metrics': {}, 'text': '正常执行'}]
+                     'text': 'clean sequential execution'}]
+        return [{'code': 'NORMAL', 'severity': 'info', 'metrics': {}, 'text': 'normal execution'}]
 
     return out
 
 
 def render_findings(findings: List[dict]) -> str:
-    """findings -> 表格用的单行中文串。"""
-    return "；".join(f.get('text', '') for f in findings)
+    """findings -> a single table cell line."""
+    return "; ".join(f.get('text', '') for f in findings)
 
 
 def generate_diagnosis(wall: float, busy_union: float, kernel_sum: float, total_cost: float) -> str:
     """
-    根据四指标生成诊断结论（中文）。保留为 render_findings(generate_findings(...)) 的薄封装。
+    根据四指标生成诊断结论。保留为 render_findings(generate_findings(...)) 的薄封装。
 
     诊断规则（与 SKILL.md 一致）：
-    - kernel_sum > wall × 1.5: 高流并行度
-    - kernel_sum > wall × 1.2: 中等流并行
-    - wall > busy_union × 1.5: 存在间隙气泡
-    - total_cost > kernel_sum × 1.3: 等待时间显著，检查 wait-anchor 热点
-    - busy_union/wall 在 80%~95%: 利用率良好
-    - busy_union/wall < 80%: 利用率偏低
-    - busy_union ≈ wall ≈ kernel_sum（偏差<10%）: 干净顺序执行
-    - 其他: 正常执行
+    - kernel_sum > wall × 1.5: high stream parallelism
+    - kernel_sum > wall × 1.2: moderate stream parallelism
+    - wall > busy_union × 1.5: gap bubbles
+    - total_cost > kernel_sum × 1.3: significant wait time
+    - busy_union/wall 在 80%~95%: good utilization
+    - busy_union/wall < 80%: low utilization
+    - busy_union ≈ wall ≈ kernel_sum（偏差<10%）: clean sequential execution
+    - 其他: normal execution
     """
     return render_findings(generate_findings(wall, busy_union, kernel_sum, total_cost))
 
@@ -480,8 +480,9 @@ def build_findings_document(model_name: str, step_id: Any, nodes: List[dict],
         'schema_version': 1,
         'advisory_only': True,
         'advisory_note': (
-            '诊断与建议为咨询信息，不参与 validation / breakdown_score / hard_gates / '
-            '停止条件；聚合作用域的比例不得外推到单实例。'),
+            'diagnosis and advice are advisory only: they take no part in validation, '
+            'breakdown_score, hard_gates or the stop conditions; ratios measured at '
+            'aggregate scope must not be extrapolated to a single instance.'),
         'model_name': model_name,
         'representative_step': step_id,
         'advice_source': os.path.relpath(ADVICE_REFERENCE, os.path.dirname(ADVICE_REFERENCE)),
@@ -501,20 +502,20 @@ def generate_advice_section(findings_doc: dict) -> str:
                 continue
             # 聚类段落跨 instance/aggregate 混合，作用域前缀只在 per-node JSON 里有意义，
             # 这里剥掉；作用域分布由段落标题的 instance/aggregate 计数表达。
-            advice = (f.get('advice_l1') or '').replace('[聚合口径] ', '', 1) or None
+            advice = (f.get('advice_l1') or '').replace('[aggregate scope] ', '', 1) or None
             slot = by_code.setdefault(code, {'nodes': [], 'advice': advice,
                                              'next_data': f.get('next_data'),
                                              'not_applicable': f.get('not_applicable'),
                                              'severity': f.get('severity')})
             slot['nodes'].append((node['path'], node['metric_scope']))
 
-    lines = ['## 诊断建议（咨询性质，不影响校验与评分）', '']
+    lines = ['## diagnostic advice (advisory only, does not affect validation or scoring)', '']
     if not by_code:
-        lines += ['本 step 未命中任何需要关注的诊断码。', '']
+        lines += ['no diagnosis code requiring attention was hit for this step.', '']
         return "\n".join(lines)
 
-    lines += ['> 建议只指出「下一步该看什么数据」，不断言根因；聚合口径的比例不能外推到单实例。',
-              '> 建议文本来源：`references/diagnosis_advice.md`。', '']
+    lines += ['> Advice only points out what data to look at next; it does not assert a root cause. Ratios measured at aggregate scope cannot be extrapolated to a single instance.',
+              '> Advice text source: `references/diagnosis_advice.md`.', '']
     order = ['WAIT_DOMINANT', 'GAP_BUBBLE', 'UTIL_LOW', 'NO_DATA']
     for code in order + [c for c in by_code if c not in order]:
         if code not in by_code:
@@ -522,18 +523,18 @@ def generate_advice_section(findings_doc: dict) -> str:
         slot = by_code[code]
         agg = sum(1 for _p, s in slot['nodes'] if s == 'aggregate')
         inst = len(slot['nodes']) - agg
-        lines.append(f"### {code}（severity={slot['severity']}，命中 {len(slot['nodes'])} 个节点"
-                     f"：instance {inst} / aggregate {agg}）")
+        lines.append(f"### {code} (severity={slot['severity']}, hit {len(slot['nodes'])} node(s); "
+                     f"instance {inst} / aggregate {agg})")
         lines.append("")
         if slot['advice']:
-            lines.append(f"- **建议**：{slot['advice']}")
+            lines.append(f"- **advice**: {slot['advice']}")
         if slot['next_data']:
-            lines.append(f"- **接下来看**：{slot['next_data']}")
+            lines.append(f"- **next data**: {slot['next_data']}")
         if slot['not_applicable']:
-            lines.append(f"- **不适用于**：{slot['not_applicable']}")
-        sample = "、".join(f"`{p}`" for p, _s in slot['nodes'][:5])
-        more = f" 等 {len(slot['nodes'])} 个" if len(slot['nodes']) > 5 else ""
-        lines.append(f"- **命中节点**：{sample}{more}")
+            lines.append(f"- **not applicable to**: {slot['not_applicable']}")
+        sample = ", ".join(f"`{p}`" for p, _s in slot['nodes'][:5])
+        more = f" and {len(slot['nodes']) - 5} more" if len(slot['nodes']) > 5 else ""
+        lines.append(f"- **matched nodes**: {sample}{more}")
         lines.append("")
     return "\n".join(lines)
 
@@ -612,14 +613,14 @@ def generate_metrics_report(raw_ops: dict, config: dict, operators: List[dict],
         "",
         "| 条件 | 阈值 | 诊断结论 |",
         "|------|------|----------|",
-        "| kernel_sum > wall | > 1.5× | 高流并行度（多流重叠执行） |",
-        "| kernel_sum > wall | > 1.2× | 中等流并行 |",
-        "| wall > busy_union | > 1.5× | 存在间隙气泡 |",
-        "| total_cost > kernel_sum | > 1.3× | 等待时间显著，检查 wait-anchor 热点 |",
-        "| busy_union / wall | 80%~95% | 利用率良好 |",
-        "| busy_union / wall | < 80% | 利用率偏低 |",
-        "| busy_union ≈ wall ≈ kernel_sum | 偏差 < 10% | 干净顺序执行 |",
-        "| 其他 | — | 正常执行 |",
+        "| kernel_sum > wall | > 1.5x | high stream parallelism (multi-stream overlap) |",
+        "| kernel_sum > wall | > 1.2x | moderate stream parallelism |",
+        "| wall > busy_union | > 1.5x | gap bubbles |",
+        "| total_cost > kernel_sum | > 1.3x | significant wait time; check wait-anchor hotspots |",
+        "| busy_union / wall | 80%~95% | good utilization |",
+        "| busy_union / wall | < 80% | low utilization |",
+        "| busy_union ≈ wall ≈ kernel_sum | deviation < 10% | clean sequential execution |",
+        "| other | - | normal execution |",
         "",
         "---",
         ""
@@ -646,25 +647,25 @@ def generate_metrics_report(raw_ops: dict, config: dict, operators: List[dict],
 
 def main():
     parser = argparse.ArgumentParser(
-        description='NPU 性能指标计算 - Step 4',
+        description='NPU performance metrics computation - Step 4',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''
-示例:
+examples:
   %(prog)s -r raw_ops_details.json -c analysis_config.json -o metrics_report.md
   %(prog)s -r raw_ops_details.json -c analysis_config.json -o metrics_report.md -d 4
         '''
     )
 
     parser.add_argument('-r', '--raw-ops', required=True, metavar='FILE',
-                        help='raw_ops_details.json 文件路径')
+                        help='path to raw_ops_details.json')
     parser.add_argument('-c', '--config', required=True, metavar='FILE',
-                        help='analysis_config.json 文件路径')
+                        help='path to analysis_config.json')
     parser.add_argument('-o', '--output', metavar='FILE',
-                        help='输出 Markdown 文件路径（默认打印到标准输出）')
+                        help='output path for the Markdown report (default: print to stdout)')
     parser.add_argument('-d', '--depth', type=int, default=3,
-                        help='指标计算深度（默认: 3）')
+                        help='metric computation depth (default: 3)')
     parser.add_argument('--findings-out', metavar='FILE',
-                        help='结构化诊断与 L1 建议输出路径（metrics_findings.json，咨询性质）')
+                        help='output path for structured diagnosis and L1 advice (metrics_findings.json, advisory only)')
 
     args = parser.parse_args()
 
@@ -684,7 +685,7 @@ def main():
         if args.output:
             with open(args.output, 'w', encoding='utf-8') as f:
                 f.write(report)
-            print(f"指标报告已生成: {args.output}")
+            print(f"metrics report generated: {args.output}")
         else:
             print(report)
 
@@ -693,17 +694,18 @@ def main():
                 json.dump(findings_doc, f, ensure_ascii=False, indent=2)
             n = len(findings_doc.get('nodes', []))
             loaded = findings_doc.get('advice_table_loaded')
-            print(f"诊断 findings 已生成: {args.findings_out} "
-                  f"（{n} 节点，建议表{'已' if loaded else '未'}加载；咨询性质，不影响门禁）")
+            print(f"diagnostic findings generated: {args.findings_out} "
+                  f"({n} nodes, advice table {'loaded' if loaded else 'not loaded'}; "
+                  f"advisory only, does not affect the gate)")
 
     except FileNotFoundError as e:
-        print(f"错误: {e}", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
     except ValueError as e:
-        print(f"错误: {e}", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
-        print(f"未知错误: {e}", file=sys.stderr)
+        print(f"unexpected error: {e}", file=sys.stderr)
         sys.exit(1)
 
 

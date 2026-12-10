@@ -51,7 +51,7 @@ def iter_layer_sections(config: dict):
 def validate_file_exists(filepath: str) -> Path:
     path = Path(filepath)
     if not path.exists():
-        raise FileNotFoundError(f"文件不存在: {filepath}")
+        raise FileNotFoundError(f"file not found: {filepath}")
     return path
 
 
@@ -60,20 +60,20 @@ def load_json(filepath: Path) -> dict:
         with open(filepath, 'r', encoding='utf-8') as f:
             return json.load(f)
     except json.JSONDecodeError as e:
-        raise ValueError(f"JSON 格式错误: {filepath}: {e}")
+        raise ValueError(f"invalid JSON: {filepath}: {e}")
 
 
 def validate_raw_ops(data: dict) -> None:
     required = ['step_id', 'total_duration_us', 'kernel_count', 'operators']
     missing = [k for k in required if k not in data]
     if missing:
-        raise ValueError(f"raw_ops.json 缺少必要字段: {missing}")
+        raise ValueError(f"raw_ops.json is missing required fields: {missing}")
 
     for i, op in enumerate(data.get('operators', [])):
         op_required = ['index', 'duration_us']
         op_missing = [k for k in op_required if k not in op]
         if op_missing:
-            raise ValueError(f"operators[{i}] 缺少必要字段: {op_missing}")
+            raise ValueError(f"operators[{i}] is missing required fields: {op_missing}")
 
 
 def validate_analysis_config(data: dict) -> None:
@@ -86,7 +86,7 @@ def validate_analysis_config(data: dict) -> None:
         required = ['model_name', 'layer_types', 'layer_structure']
     missing = [k for k in required if k not in data]
     if missing:
-        raise ValueError(f"analysis_config.json 缺少必要字段: {missing}")
+        raise ValueError(f"analysis_config.json is missing required fields: {missing}")
 
 
 def get_duration_by_indices(operators: list, indices: list) -> float:
@@ -3557,17 +3557,26 @@ def generate_html_report(raw_ops: dict, config: dict, operators: list, total_dur
 
 
 def _load_validation_gate(validation_report_path, allow_warnings):
-    """Return (ok, banner_lines). Report generation requires status=passed unless allow_warnings."""
+    """Return (ok, banner_lines, error). Report generation requires status=passed.
+
+    `error` is None whenever the gate decision could be made, and an English one-line
+    reason otherwise (the report is missing or unreadable). The caller puts it into the
+    exception so the user can tell a missing file from broken JSON without opening it.
+    """
     if not validation_report_path:
-        return True, ["> ⚠ 未提供 validation report（--validation-report）；建议先运行 run_validation.py。", ""]
+        return True, ["> warning: no validation report provided (--validation-report); run run_validation.py first.", ""], None
     try:
         with open(validation_report_path, 'r', encoding='utf-8') as f:
             vr = json.load(f)
     except (OSError, ValueError) as e:
-        return False, [f"> validation report 读取失败: {e}"]
+        return False, [f"> failed to read the validation report {validation_report_path}: {e}"], (
+            f"cannot read the validation report {validation_report_path}: {e}")
+    if not isinstance(vr, dict):
+        return False, [f"> the validation report {validation_report_path} must contain a JSON object"], (
+            f"the validation report {validation_report_path} must contain a JSON object")
     status = vr.get('status')
     banner = [
-        "## 校验状态（validation）",
+        "## validation status",
         "",
         f"- status: **{status}**  errors={vr.get('error_count')}  warnings={vr.get('warning_count')}",
     ]
@@ -3580,10 +3589,10 @@ def _load_validation_gate(validation_report_path, allow_warnings):
                           f"unmapped={d.get('unmapped')} duplicate={d.get('duplicate')} "
                           f"exact={d.get('exact_coverage_pct')}%")
     if vr.get('allow_warnings'):
-        banner.append("- ⚠ **--allow-warnings override 已启用**（探索性运行，warning 未阻断）")
+        banner.append("- ⚠ **the --allow-warnings override is enabled** (exploratory run; warnings did not block)")
     if status == 'exploratory':
-        banner.append("- 🚫 **EXPLORATORY / 未验证**：存在 unmapped 算子，映射不完整。"
-                      "本报告**不是正式结果**，禁止据此下性能结论。")
+        banner.append("- 🚫 **EXPLORATORY / UNVERIFIED**: unmapped operators remain, so the mapping is incomplete. "
+                      "This report is **not a formal result**; do not draw performance conclusions from it.")
     banner.append("")
     # A formal report requires status EXACTLY `passed`. `passed_with_warnings` means someone
     # chose not to act on open warnings, and `exploratory` means the mapping is incomplete;
@@ -3592,9 +3601,9 @@ def _load_validation_gate(validation_report_path, allow_warnings):
     # and the banner above still records that it was used.
     ok = status == 'passed'
     if not ok and status == 'passed_with_warnings':
-        banner.append("- 🚫 **passed_with_warnings 不是正式通过**：请先消除 warning，"
-                      "正式报告要求 validation status 精确为 `passed`。")
-    return ok, banner
+        banner.append("- 🚫 **passed_with_warnings is not a formal pass**: clear the warnings first; "
+                      "a formal report requires validation status to be exactly `passed`.")
+    return ok, banner, None
 
 
 def generate_report(raw_ops_path: str, config_path: str, output_path: str = None,
@@ -3611,11 +3620,19 @@ def generate_report(raw_ops_path: str, config_path: str, output_path: str = None
     validate_analysis_config(config)
 
     is_v2 = config.get('schema_version') == 2
-    gate_ok, gate_banner = _load_validation_gate(validation_report, allow_warnings)
+    gate_ok, gate_banner, gate_error = _load_validation_gate(validation_report, allow_warnings)
     if not gate_ok:
+        # The gate banner is report prose. Keep the exception English-only: `main()`
+        # prints it on stderr, and a mixed-language diagnostic breaks the runtime-log
+        # contract this tool must keep.
+        if gate_error:
+            raise ValueError(gate_error)
+        with open(validation_report, 'r', encoding='utf-8') as f:
+            vr_status = json.load(f).get('status')
         raise ValueError(
-            "validation 未通过（status != passed）。请修复后重试，或用 --allow-warnings 进行探索性生成。\n"
-            + '\n'.join(gate_banner))
+            f"validation did not pass (status={vr_status}). Fix it and retry, "
+            f"see the validation report for details: {validation_report}"
+        )
 
     def _prefix_sections():
         parts = ['\n'.join(gate_banner)]
@@ -3637,7 +3654,7 @@ def generate_report(raw_ops_path: str, config_path: str, output_path: str = None
         report = '\n'.join(report_parts)
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write(report)
-        print(f"Markdown报告已生成: {output_path}")
+        print(f"Markdown report generated: {output_path}")
 
     if html:
         html_content = generate_html_report(raw_ops, config, operators, total_duration, depth,
@@ -3652,7 +3669,7 @@ def generate_report(raw_ops_path: str, config_path: str, output_path: str = None
             html_path = 'report.html'
         with open(html_path, 'w', encoding='utf-8') as f:
             f.write(html_content)
-        print(f"HTML报告已生成: {html_path}")
+        print(f"HTML report generated: {html_path}")
 
     if not output_path and not html:
         report_parts = []
@@ -3667,10 +3684,10 @@ def generate_report(raw_ops_path: str, config_path: str, output_path: str = None
 
 def main():
     parser = argparse.ArgumentParser(
-        description='NPU 性能拆解报告生成脚本',
+        description='NPU performance breakdown report generator',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''
-示例:
+examples:
   %(prog)s raw_ops.json analysis_config.json
   %(prog)s raw_ops.json analysis_config.json -o report.md
   %(prog)s -r raw_ops.json -c analysis_config.json -o report.md
@@ -3680,30 +3697,30 @@ def main():
         '''
     )
 
-    parser.add_argument('raw_ops', nargs='?', help='算子序列JSON文件路径')
-    parser.add_argument('config', nargs='?', help='模型层次拆解JSON文件路径')
+    parser.add_argument('raw_ops', nargs='?', help='path to the operator sequence JSON')
+    parser.add_argument('config', nargs='?', help='path to the model hierarchy breakdown JSON')
 
     parser.add_argument('-r', '--raw-ops', dest='raw_ops_opt', metavar='FILE',
-                        help='算子序列JSON文件路径')
+                        help='path to the operator sequence JSON')
     parser.add_argument('-c', '--config', dest='config_opt', metavar='FILE',
-                        help='模型层次拆解JSON文件路径')
+                        help='path to the model hierarchy breakdown JSON')
     parser.add_argument('-o', '--output', metavar='FILE',
-                        help='Markdown输出报告文件路径 (默认打印到标准输出)')
+                        help='output path for the Markdown report (default: print to stdout)')
     parser.add_argument('-d', '--depth', type=int, default=3,
-                        help='树状结构展示深度 (默认: 3)')
+                        help='tree display depth (default: 3)')
     parser.add_argument('--html', action='store_true',
-                        help='生成HTML格式报告')
+                        help='generate an HTML report')
     parser.add_argument('--html-output', metavar='FILE',
-                        help='HTML输出文件路径 (默认: 与-o同名但后缀为.html)')
+                        help='HTML output path (default: same name as -o with an .html suffix)')
     parser.add_argument('--theme', choices=['dracula', 'vscode-dark', 'one-dark', 'github-light', 'solarized-light'],
                         default='dracula',
-                        help='HTML报告主题风格 (默认: dracula)')
+                        help='HTML report theme (default: dracula)')
     parser.add_argument('--kernel-fields', metavar='FIELDS',
-                        help='kernel默认显示字段(逗号分隔), 如: input_shapes,output_shapes,type,stream_id,start_time_us,duration_us')
+                        help='default kernel fields to display (comma-separated), e.g. input_shapes,output_shapes,type,stream_id,start_time_us,duration_us')
     parser.add_argument('--validation-report', metavar='FILE',
-                        help='run_validation.py 输出的 validation report JSON；生成报告要求 status=passed')
+                        help='validation report JSON produced by run_validation.py; report generation requires status=passed')
     parser.add_argument('--allow-warnings', action='store_true',
-                        help='探索性生成：允许 status=passed_with_warnings 时继续（会在报告中显著标注 override）')
+                        help='exploratory generation: continue when status=passed_with_warnings (the override is prominently marked in the report)')
 
     args = parser.parse_args()
 
@@ -3727,13 +3744,13 @@ def main():
         if not args.output and not args.html:
             print(report)
     except FileNotFoundError as e:
-        print(f"错误: {e}", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
     except ValueError as e:
-        print(f"错误: {e}", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
-        print(f"未知错误: {e}", file=sys.stderr)
+        print(f"unexpected error: {e}", file=sys.stderr)
         sys.exit(1)
 
 

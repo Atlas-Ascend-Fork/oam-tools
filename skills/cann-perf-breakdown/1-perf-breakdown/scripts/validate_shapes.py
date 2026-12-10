@@ -179,14 +179,14 @@ def validate_kernel(kernel: dict, op_data: dict, symbol_table: dict, strict: boo
         expected = symbol_table.get(sym)
         if expected is not None and expected != val:
             issues.append(('ERROR',
-                f'[{idx}] {name}: shape_semantic 写 {sym}={val}，但 config 中 {sym}={expected}'))
+                f'[{idx}] {name}: shape_semantic says {sym}={val}, but the config has {sym}={expected}'))
         # Named value should appear somewhere in actual dims
         if shapes_absent:
             issues.append(('INFO',
-                f'[{idx}] {name}: profiler 无 shape 信息，无法核对 {sym}={val}（absent，非矛盾）'))
+                f'[{idx}] {name}: the profiler has no shape info, so {sym}={val} cannot be checked (absent, not a contradiction)'))
         elif val not in all_dims:
             issues.append(('WARNING',
-                f'[{idx}] {name}: shape_semantic 中 {sym}={val} 不出现在实际 tensor dims {sorted(all_dims)} '
+                f'[{idx}] {name}: shape_semantic {sym}={val} does not appear in the actual tensor dims {sorted(all_dims)} '
                 f'(in={op_data.get("input_shapes","")[:50]}, out={op_data.get("output_shapes","")[:50]})'))
 
     # 2. Resolve symbolic tokens, check literal dims inside [...]
@@ -195,7 +195,7 @@ def validate_kernel(kernel: dict, op_data: dict, symbol_table: dict, strict: boo
         for num in set(literal_dims):
             if num not in all_dims:
                 issues.append(('WARNING',
-                    f'[{idx}] {name}: shape_semantic 中出现字面量 {num}，但不存在于实际 dims {sorted(all_dims)} '
+                    f'[{idx}] {name}: shape_semantic contains literal {num}, which is absent from the actual dims {sorted(all_dims)} '
                     f'(in={op_data.get("input_shapes","")[:50]}, out={op_data.get("output_shapes","")[:50]})'))
 
     # 3. Arrow-split consistency: left of → should relate to inputs, right to outputs
@@ -210,15 +210,15 @@ def validate_kernel(kernel: dict, op_data: dict, symbol_table: dict, strict: boo
         for num in left_lits:
             if in_dims and num not in in_dims and num not in all_dims:
                 issues.append(('WARNING',
-                    f'[{idx}] {name}: shape_semantic 输入侧 (→左) 包含 {num}，'
-                    f'但实际输入 dims={sorted(in_dims)}'))
+                    f'[{idx}] {name}: the shape_semantic input side (left of ->) contains {num}, '
+                    f'but the actual input dims are {sorted(in_dims)}'))
 
         # Right-side literals should appear in actual output dims
         for num in right_lits:
             if out_dims and num not in out_dims and num not in all_dims:
                 issues.append(('WARNING',
-                    f'[{idx}] {name}: shape_semantic 输出侧 (→右) 包含 {num}，'
-                    f'但实际输出 dims={sorted(out_dims)}'))
+                    f'[{idx}] {name}: the shape_semantic output side (right of ->) contains {num}, '
+                    f'but the actual output dims are {sorted(out_dims)}'))
 
     return issues
 
@@ -268,13 +268,13 @@ def run_validation(config_path: str, strict: bool = False,
     symbol_table = build_symbol_table(config)
 
     if not json_out:
-        print(f'模型: {config.get("model_name", "?")}')
-        print(f'符号表: {symbol_table}')
+        print(f'Model: {config.get("model_name", "?")}')
+        print(f'Symbol table: {symbol_table}')
         print()
 
     pairs = collect_kernels_with_op_data(config)
     if not pairs:
-        msg = '未找到带 shape_semantic 的 kernel（是否已运行 --enrich？）'
+        msg = 'no kernel with shape_semantic found (did you run --enrich?)'
         if json_out:
             print(json.dumps({
                 'script': 'validate_shapes.py',
@@ -330,7 +330,7 @@ def run_validation(config_path: str, strict: bool = False,
         return exit_code()
 
     if not all_issues:
-        print(f'✓ 全部 {len(pairs)} 个 shape_semantic 校验通过，无问题。')
+        print(f'OK: all {len(pairs)} shape_semantic checks passed, no issues.')
         return 0
 
     if errors:
@@ -352,19 +352,19 @@ def run_validation(config_path: str, strict: bool = False,
             print(f'  [INFO]  {m}')
         print()
 
-    print(f'共检查 {len(pairs)} 个 kernel，{len(errors)} 个 ERROR，{len(warnings)} 个 WARNING，{len(infos)} 个 INFO。'
+    print(f'checked {len(pairs)} kernel(s): {len(errors)} ERROR, {len(warnings)} WARNING, {len(infos)} INFO.'
           + (' (strict)' if strict else '') + (' (fail-fast)' if fail_fast else ''))
     return exit_code()
 
 
 def main():
-    parser = argparse.ArgumentParser(description='校验 analysis_config.json 中 shape_semantic 的一致性')
-    parser.add_argument('-c', '--config', required=True, help='analysis_config.json 路径')
-    parser.add_argument('--strict', action='store_true', help='把 WARNING 也视为失败')
+    parser = argparse.ArgumentParser(description='validate shape_semantic consistency in analysis_config.json')
+    parser.add_argument('-c', '--config', required=True, help='path to analysis_config.json')
+    parser.add_argument('--strict', action='store_true', help='treat WARNING as failure')
     parser.add_argument('--fail-fast', action='store_true', dest='fail_fast',
-                        help='遇到首个 ERROR 即退出')
+                        help='exit on the first ERROR')
     parser.add_argument('--json', action='store_true', dest='json_out',
-                        help='以 JSON 输出结果（与 check_structure / check_op_coverage 一致）')
+                        help='emit the result as JSON (same as check_structure / check_op_coverage)')
     args = parser.parse_args()
     sys.exit(run_validation(args.config, strict=args.strict,
                             fail_fast=args.fail_fast, json_out=args.json_out))

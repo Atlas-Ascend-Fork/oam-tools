@@ -34,6 +34,8 @@ SCRIPT = (
     ROOT
     / "skills/cann-perf-breakdown/1-perf-breakdown/scripts/extract_model_manifest.py"
 )
+sys.path.insert(0, str(SCRIPT.parent))
+import breakdown_common  # noqa: E402
 
 # The source default is 61 and the checkpoint says 14, so a report of 61 proves the
 # checkpoint was never found -- exactly what a trailing comment used to cause.
@@ -176,6 +178,14 @@ def test_missing_checkpoint_reports_the_clean_path_not_the_comment(bundle, tmp_p
     assert declared == weights.as_posix()
     assert "#" not in declared and '"' not in declared
     assert any(weights.as_posix() in gap for gap in report["evidence_gaps"])
+    # The gap text is what `manifest_fact_confidence` keys on, so an unreachable
+    # checkpoint must read as the low-confidence fallback the docs promise, however
+    # the sentence is worded.
+    assert any(
+        breakdown_common.UNREACHABLE_CHECKPOINT_MARKER in gap
+        for gap in report["evidence_gaps"]
+    )
+    assert breakdown_common.manifest_fact_confidence(report) == "low"
 
 
 def test_value_that_is_only_a_comment_is_skipped_not_treated_as_a_path(
@@ -187,7 +197,8 @@ def test_value_that_is_only_a_comment_is_skipped_not_treated_as_a_path(
     assert proc.returncode == 0, proc.stderr
     assert report["declared_model_path"] is None
     assert report["num_main_layers"] == 61
-    assert any("未在 YAML 中声明" in gap for gap in report["evidence_gaps"])
+    assert any("not declared in YAML" in gap for gap in report["evidence_gaps"])
+    assert breakdown_common.manifest_fact_confidence(report) == "low"
 
 
 def test_explicit_checkpoint_config_still_wins_over_a_commented_yaml(bundle, tmp_path):

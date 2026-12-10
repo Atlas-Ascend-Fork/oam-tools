@@ -14,7 +14,7 @@
 
 - `wall_ms` 是各实例 wall 之和乘以 multiplier，可能**超过** step 总 wall（已实测到 `占比%` 达 400.0%）。
 - 该作用域的 `gap_pct` / `utilization_pct` 只描述「该组总体」，**不能**推出任何单实例结论。
-- 因此聚合节点的建议**必须**先降到 `instance` 作用域复核，再谈动作。所有 `advice_l1` 文本在 aggregate 作用域下自动追加前缀 `[聚合口径]`。
+- 因此聚合节点的建议**必须**先降到 `instance` 作用域复核，再谈动作。所有 `advice_l1` 文本在 aggregate 作用域下自动追加前缀 `[aggregate scope]`。
 
 这条与 Skill 3 `app.js` 的 tooltip 免责声明（「表示总量，不代表单层热点或异常等级」）是同一条线，不得只在一处生效。
 

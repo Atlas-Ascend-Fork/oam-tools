@@ -115,8 +115,8 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             stale.append(name)
             issues.append(_issue(
                 'CQ_DIGEST_MISMATCH',
-                f'{name} SHA256 与当前文件不一致：批判针对的已不是当前候选，'
-                f'必须重新进行完整批判',
+                f'{name} SHA256 does not match the current file: the critique is no longer about the current candidate, '
+                f'a full critique must be redone',
                 f'artifacts.{name}'))
 
     for name, path in (('dataflow_source', dataflow_path),
@@ -129,15 +129,15 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             detail[f'{name}_binding'] = 'unbound'
             issues.append(_issue(
                 'CQ_ARTIFACT_UNBOUND',
-                f'{name} 已提供给批判器，但报告未记录其 SHA256：'
-                f'批判必须绑定其所依据的全部证据，否则证据变化后旧结论会被静默复用',
+                f'{name} was provided to the critic but the report does not record its SHA256: '
+                f'the critique must bind all evidence it relies on, otherwise stale conclusions are silently reused after the evidence changes',
                 f'artifacts.{name}'))
         elif recorded != bc.sha256_file(path):
             detail[f'{name}_binding'] = 'stale'
             stale.append(name)
             issues.append(_issue(
                 'CQ_DIGEST_MISMATCH',
-                f'{name} SHA256 与当前文件不一致；证据变化后必须重新批判',
+                f'{name} SHA256 does not match the current file; the critique must be redone after evidence changes',
                 f'artifacts.{name}'))
         else:
             detail[f'{name}_binding'] = 'bound'
@@ -148,14 +148,14 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             detail['source_index_binding'] = 'unbound'
             issues.append(_issue(
                 'CQ_ARTIFACT_UNBOUND',
-                'source_index 已提供给最终批判器，但报告未绑定其 SHA256',
+                'source_index was provided to the final critic but the report does not bind its SHA256',
                 'artifacts.source_index'))
         elif recorded != bc.sha256_file(source_index_path):
             detail['source_index_binding'] = 'stale'
             stale.append('source_index')
             issues.append(_issue(
                 'CQ_SOURCE_CHANGED',
-                'source_index SHA256 已变化；receipt 和旧完整批判均失效，必须重新扫描并重新批判',
+                'source_index SHA256 has changed; the receipt and the old full critique are both invalid, so rescan and critique again',
                 'artifacts.source_index'))
         else:
             detail['source_index_binding'] = 'bound'
@@ -173,14 +173,14 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             detail[f'{name}_binding'] = 'unbound'
             issues.append(_issue(
                 'CQ_ARTIFACT_UNBOUND',
-                f'{name} 已提供给最终批判器，但报告未绑定其 SHA256',
+                f'{name} was provided to the final critic but the report does not bind its SHA256',
                 f'artifacts.{name}'))
         elif recorded != bc.sha256_file(path):
             detail[f'{name}_binding'] = 'stale'
             stale.append(name)
             issues.append(_issue(
                 'CQ_DIGEST_MISMATCH',
-                f'{name} SHA256 与当前最终批判输入不一致；必须重新进行完整批判',
+                f'{name} SHA256 does not match the current final critique inputs; a full critique must be redone',
                 f'artifacts.{name}'))
         else:
             detail[f'{name}_binding'] = 'bound'
@@ -199,7 +199,7 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
         except (OSError, ValueError, TypeError) as error:
             issues.append(_issue(
                 'CQ_SOURCE_CONTEXT_INVALID',
-                f'source_snippets 无法解析: {error}', 'artifacts.source_snippets'))
+                f'source_snippets cannot be parsed: {error}', 'artifacts.source_snippets'))
 
     def source_ref_in_context(ref):
         if allowed_source_ranges is None:
@@ -217,22 +217,22 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
         count = ids.count(identifier)
         if count == 0:
             issues.append(_issue('CQ_CHECK_MISSING',
-                                 f'缺少强制批判项 {identifier}', 'checks'))
+                                 f'missing mandatory critique check {identifier}', 'checks'))
         elif count > 1:
             issues.append(_issue('CQ_CHECK_DUPLICATE',
-                                 f'批判项 {identifier} 重复 {count} 次', 'checks'))
+                                 f'critique check {identifier} is duplicated {count} times', 'checks'))
 
     def validate_evidence(items, node_path):
         for index, evidence in enumerate(items or []):
             where = f'{node_path}.evidence.{index}'
             if not evidence.get('explanation', '').strip():
                 issues.append(_issue('CQ_EVIDENCE_EXPLANATION',
-                                     '证据 explanation 不能为空', where))
+                                     'evidence explanation must not be empty', where))
             if not [key for key in ('source_ref', 'config_path', 'op_indices')
                     if evidence.get(key)]:
                 issues.append(_issue(
                     'CQ_EVIDENCE_LOCATOR',
-                    '证据至少需要 source_ref/config_path/op_indices 之一', where))
+                    'evidence needs at least one of source_ref/config_path/op_indices', where))
             if evidence.get('source_ref'):
                 ok, reason = bc.validate_source_ref(evidence['source_ref'], source_dirs)
                 if not ok:
@@ -240,31 +240,31 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
                 elif not source_ref_in_context(evidence['source_ref']):
                     issues.append(_issue(
                         'CQ_SOURCE_OUTSIDE_CONTEXT',
-                        'source_ref 不在绑定的 source_snippets 白名单内', where))
+                        'source_ref is not in the bound source_snippets allowlist', where))
             if evidence.get('config_path') and not bc.resolve_config_path(
                     config, evidence['config_path']):
                 issues.append(_issue(
                     'CQ_CONFIG_PATH',
-                    f'配置路径不存在: {evidence["config_path"]}', where))
+                    f'config path does not exist: {evidence["config_path"]}', where))
             invalid = sorted(set(evidence.get('op_indices') or []) - raw_indices)
             if invalid:
                 issues.append(_issue(
                     'CQ_OP_INDEX',
-                    f'op_indices 不在当前 raw_ops 中: {invalid[:8]}', where))
+                    f'op_indices are not in the current raw_ops: {invalid[:8]}', where))
 
     for index, check in enumerate(report['checks']):
         where = f'checks.{index}'
         if check['status'] == 'passed' and not check.get('evidence'):
             issues.append(_issue('CQ_EVIDENCE_MISSING',
-                                 f'{check["id"]} 声明 passed 但没有证据', where))
+                                 f'{check["id"]} claims passed but has no evidence', where))
         # A failed check must name the issue it failed on. Otherwise the report says
         # "something is wrong here" with nothing the next round can act on, and the revision
         # request would carry an empty repair direction.
         if check['status'] == 'failed' and not check.get('issue_ids'):
             issues.append(_issue(
                 'CQ_FAILED_CHECK_WITHOUT_ISSUE',
-                f'{check["id"]} 状态为 failed 但没有关联任何 issue：'
-                f'批判必须给出可据以修正的具体问题', where))
+                f'{check["id"]} has status failed but references no issue: '
+                f'the critique must give a concrete problem to act on', where))
         validate_evidence(check.get('evidence'), where)
 
     # ---- issue well-formedness ------------------------------------------------------------
@@ -272,7 +272,7 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
     duplicated = sorted({i for i in issue_ids if issue_ids.count(i) > 1})
     if duplicated:
         issues.append(_issue('CQ_ISSUE_DUPLICATE_ID',
-                             f'issue id 重复: {duplicated}', 'issues'))
+                             f'duplicate issue id: {duplicated}', 'issues'))
 
     links_by_issue = {}
     for check_index, check in enumerate(report['checks']):
@@ -281,7 +281,7 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             if issue_id not in issue_ids:
                 issues.append(_issue(
                     'CQ_CHECK_ISSUE_LINK',
-                    f'批判项 {check["id"]} 引用了不存在的 issue_id: {issue_id}',
+                    f'critique check {check["id"]} references a nonexistent issue_id: {issue_id}',
                     f'checks.{check_index}.issue_ids'))
 
     # Every blocking semantic defect must lower exactly one of the eleven scored checks.
@@ -296,8 +296,8 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
         if len(linked) != 1 or (declared and linked and linked[0]['id'] != declared):
             issues.append(_issue(
                 'CQ_ISSUE_CHECK_LINK',
-                f'error issue {item["id"]} 必须被恰好一个 failed check 的 issue_ids 引用'
-                + (f'，且与 check_id={declared} 一致' if declared else ''),
+                f'error issue {item["id"]} must be referenced by exactly one failed check via issue_ids'
+                + (f', consistent with check_id={declared}' if declared else ''),
                 f'issues.{issue_index}'))
 
     for index, item in enumerate(report['issues']):
@@ -306,35 +306,35 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             if not str(item.get(field) or '').strip():
                 issues.append(_issue(
                     'CQ_ISSUE_INCOMPLETE',
-                    f'issue {item["id"]} 的 {field} 为空：'
-                    f'必须同时写清候选声称什么、应当是什么、实际发现什么和修正方向', where))
+                    f'the {field} of issue {item["id"]} is empty: '
+                    f'it must state what the candidate claims, what it should be, what was actually found, and how to fix it', where))
         for ref in item.get('source_evidence') or []:
             ok, reason = bc.validate_source_ref(ref, source_dirs)
             if not ok:
                 issues.append(_issue(
                     'CQ_ISSUE_SOURCE_REF',
-                    f'issue {item["id"]} 引用的源码位置无效: {reason}', where))
+                    f'issue {item["id"]} references an invalid source location: {reason}', where))
             elif not source_ref_in_context(ref):
                 issues.append(_issue(
                     'CQ_SOURCE_OUTSIDE_CONTEXT',
-                    f'issue {item["id"]} 的 source_ref 不在绑定的 source_snippets 白名单内',
+                    f'the source_ref of issue {item["id"]} is not in the bound source_snippets allowlist',
                     where))
         for path in item.get('config_paths') or []:
             if not bc.resolve_config_path(config, path):
                 issues.append(_issue(
                     'CQ_ISSUE_CONFIG_PATH',
-                    f'issue {item["id"]} 引用的配置路径不存在: {path}', where))
+                    f'issue {item["id"]} references a nonexistent config path: {path}', where))
         invalid = sorted(set(item.get('trace_evidence') or []) - raw_indices)
         if invalid:
             issues.append(_issue(
                 'CQ_ISSUE_OP_INDEX',
-                f'issue {item["id"]} 引用的 op 索引不在当前 raw_ops 中: {invalid[:8]}',
+                f'issue {item["id"]} references op indices not in the current raw_ops: {invalid[:8]}',
                 where))
         if item['category'] in TOPOLOGY_EVIDENCE_CATEGORIES and not (
                 item.get('source_evidence') and item.get('config_paths')):
             issues.append(_issue(
                 'CQ_ISSUE_TOPOLOGY_EVIDENCE',
-                f'issue {item["id"]} 是拓扑/边界问题，必须同时引用源码位置和候选配置路径',
+                f'issue {item["id"]} is a topology/boundary problem and must cite both a source location and a candidate config path',
                 where))
         for reference in item.get('config_evidence') or []:
             key_path = reference.rsplit(':', 1)[-1].strip()
@@ -349,19 +349,19 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
             if not resolved:
                 issues.append(_issue(
                     'CQ_ISSUE_CONFIG_EVIDENCE',
-                    f'issue {item["id"]} 引用的 checkpoint config 键不可解析: '
+                    f'issue {item["id"]} references an unresolvable checkpoint config key: '
                     f'{reference}', where))
         if (item['category'] in LOCATOR_REQUIRED_CATEGORIES
                 and not (item.get('source_evidence') or item.get('config_paths')
                          or item.get('trace_evidence') or item.get('config_evidence'))):
             issues.append(_issue(
                 'CQ_ISSUE_UNLOCATED',
-                f'issue {item["id"]}（category={item["category"]}）没有任何定位符：'
-                f'拓扑与参数类问题必须给出源码/配置/trace 证据，自由文本不予采纳', where))
+                f'issue {item["id"]} (category={item["category"]}) has no locator at all: '
+                f'topology and parameter issues must cite source/config/trace evidence; free text is not accepted', where))
         if item.get('check_id') and item['check_id'] not in ids:
             issues.append(_issue(
                 'CQ_ISSUE_CHECK',
-                f'issue {item["id"]} 引用了不存在的 check_id: {item["check_id"]}', where))
+                f'issue {item["id"]} references a nonexistent check_id: {item["check_id"]}', where))
 
     # ---- status self-consistency ----------------------------------------------------------
     error_issues = [item['id'] for item in report['issues']
@@ -395,13 +395,13 @@ def validate_critique(report, config_path, raw_ops_path, manifest_path, source_d
     if report['status'] == 'passed' and (error_issues or failed_checks):
         issues.append(_issue(
             'CQ_STATUS_INCONSISTENT',
-            f'总状态为 passed，但存在 error issue {error_issues[:4]} '
-            f'或 failed 检查 {failed_checks[:4]}', 'status'))
+            f'overall status is passed, but error issues exist {error_issues[:4]} '
+            f'or failed checks {failed_checks[:4]}', 'status'))
     if report['status'] == 'failed' and not (error_issues or failed_checks):
         issues.append(_issue(
             'CQ_STATUS_INCONSISTENT',
-            '总状态为 failed，但没有任何 error issue 或 failed 检查：'
-            '批判结论必须由具体问题支撑', 'status'))
+            'overall status is failed, but there is no error issue or failed check: '
+            'the critique conclusion must be backed by concrete issues', 'status'))
 
     return issues, detail
 
@@ -449,7 +449,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as stream:
             stream.write(text + '\n')
-        print(f'critique validation 已写入: {args.output}')
+        print(f'critique validation written: {args.output}')
     else:
         print(text)
     return 1 if errors else 0

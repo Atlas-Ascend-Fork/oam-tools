@@ -80,9 +80,9 @@ def test_cli_diagnostic_identifies_file_row_and_duration_column(value, tmp_path)
     )
     assert result.returncode == 1
     diagnostic = result.stderr[-500:]
-    assert "错误:" in diagnostic
+    assert "error:" in diagnostic
     assert str(csv) in diagnostic
-    assert "第 3 行" in diagnostic and "Duration(us)" in diagnostic
+    assert "row 3" in diagnostic and "Duration(us)" in diagnostic
     assert repr(value) in diagnostic
     assert "Traceback" not in result.stderr
     assert not output.exists()

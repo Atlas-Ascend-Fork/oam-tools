@@ -53,17 +53,17 @@ def validate(config: dict, manifest: dict, base_dirs):
     # A9 topology sanity
     if num_main == 'unknown' or num_main is None:
         issues.append(Issue('A9', 'error', 'architecture.num_main_layers',
-                            'num_main_layers 未知/缺失，拓扑无法验证（阻断）'))
+                            'num_main_layers is unknown or missing, so topology cannot be verified (blocking)'))
     if not arch.get('layer_groups'):
         issues.append(Issue('A9', 'error', 'architecture.layer_groups',
-                            'layer_groups 为空，无法验证层分类（阻断）'))
+                            'layer_groups is empty, so layer classification cannot be verified (blocking)'))
 
     main_indices, dup, groups_by_idx = bc.collect_main_layer_indices(arch)
 
     # A2 disjoint
     for idx in sorted(set(dup)):
         issues.append(Issue('A2', 'error', f'architecture.layer_groups[idx={idx}]',
-                            f'model layer {idx} 出现在多个 layer_group（不互斥）'))
+                            f'model layer {idx} appears in more than one layer_group (not mutually exclusive)'))
 
     # A2 completeness + range bounds
     if isinstance(num_main, int) and num_main > 0:
@@ -73,18 +73,18 @@ def validate(config: dict, manifest: dict, base_dirs):
         extra = sorted(got - expected)
         if missing:
             issues.append(Issue('A2', 'error', 'architecture.layer_groups',
-                                f'layer_groups 未覆盖主模型层: 缺失 {missing[:20]}'
+                                f'layer_groups do not cover the main model layers: missing {missing[:20]}'
                                 f'{"..." if len(missing) > 20 else ""}'))
         if extra:
             issues.append(Issue('A2', 'error', 'architecture.layer_groups',
-                                f'layer_groups 含越界层号 {extra[:20]} (合法范围 0-{num_main-1})'))
+                                f'layer_groups contain out-of-range layer indices {extra[:20]} (valid range 0-{num_main-1})'))
 
     # A6 source-backed types
     for i, g in enumerate(arch.get('layer_groups', [])):
         ref = g.get('source_ref')
         if not ref or ref == 'unknown':
             issues.append(Issue('A6', 'warning', f'architecture.layer_groups[{i}]',
-                                f'layer_group {g.get("type")} 缺少 source_ref（类型无源码证据）'))
+                                f'layer_group {g.get("type")} is missing source_ref (no source evidence for the type)'))
         elif base_dirs:
             ok, reason = bc.validate_source_ref(ref, base_dirs)
             if not ok:
@@ -109,9 +109,9 @@ def validate(config: dict, manifest: dict, base_dirs):
         # (score_breakdown.py, §5.7.1 guardrail), so it still cannot reach full marks.
         severity = 'error' if m_conf != 'low' else 'info'
         hint = ('' if severity == 'error' else
-                '（manifest 为低置信度回退值，不足以否决 config；'
-                '该层数尚未被 checkpoint config.json 证实，trace 仅为辅助证据；'
-                '本条仅为 info，层数未确认改由评分扣分体现）')
+                ' (the manifest is a low-confidence fallback and cannot overrule the config; '
+                'the layer count is not confirmed by checkpoint config.json and the trace is corroborating evidence only; '
+                'this finding is info only, and the unconfirmed count is handled as a score deduction)')
         # A1
         if isinstance(num_main, int) and isinstance(m_num, int) and num_main != m_num:
             issues.append(Issue('A1', severity, 'architecture.num_main_layers',
@@ -127,7 +127,7 @@ def validate(config: dict, manifest: dict, base_dirs):
                 gc = g.get('classification')
                 if mc and gc and mc != gc:
                     issues.append(Issue('A3', 'error', f'architecture.layer_groups (layer {idx})',
-                                        f'layer {idx} 分类 {gc} 与 manifest {mc} 不符'))
+                                        f'layer {idx} classification {gc} does not match the manifest {mc}'))
         # A4 prediction count
         m_pred = sum(_as_int(p.get('learned_module_count')) for p in manifest.get('prediction_modules', []))
         c_pred = sum(_as_int(p.get('learned_module_count')) for p in arch.get('prediction_modules', []))
@@ -140,10 +140,10 @@ def validate(config: dict, manifest: dict, base_dirs):
                                             ('num_nextn_predict_layers',))
             pred_sev = 'warning' if (unresolved or pred_conf == 'low') else 'error'
             pred_hint = ('' if pred_sev == 'error' else
-                         '（manifest 的 prediction module 缺少已解析的 source_ref 或为低置信度，'
-                         '请确认该模块在 modeling 源码中真实存在）')
+                         ' (the manifest prediction module lacks a resolved source_ref or has low confidence; '
+                         'confirm that the module really exists in the modeling source)')
             issues.append(Issue('A4', pred_sev, 'architecture.prediction_modules',
-                                f'learned prediction module 数 {c_pred} != manifest {m_pred}'
+                                f'learned prediction module count {c_pred} != manifest {m_pred}'
                                 f'{pred_hint}'))
 
     # A4b prediction module indices must be >= num_main (appended, not renumbered into main range)
@@ -152,8 +152,8 @@ def validate(config: dict, manifest: dict, base_dirs):
             for idx in p.get('model_layer_indices', []):
                 if idx < num_main:
                     issues.append(Issue('A4', 'error', f'architecture.prediction_modules[{i}]',
-                                        f'prediction module 层号 {idx} 落入主模型层范围 [0,{num_main-1}]，'
-                                        f'MTP 层必须追加在主层之后'))
+                                        f'prediction module layer index {idx} falls inside the main model layer range [0,{num_main-1}]; '
+                                        f'MTP layers must be appended after the main layers'))
 
     # A5 trace instances refer only to declared model layers (MTP invocations reuse layer id)
     owner_by_index = dict(groups_by_idx)
@@ -172,12 +172,12 @@ def validate(config: dict, manifest: dict, base_dirs):
         if runtime_pattern and not owner_type:
             issues.append(Issue(
                 'A10', 'error', f'structures.{key}.architecture_group_type',
-                f'runtime pattern {runtime_pattern!r} 未声明 learned architecture owner'))
+                f'runtime pattern {runtime_pattern!r} declares no learned architecture owner'))
         elif owner_type and owner_type not in declared_types:
             issues.append(Issue(
                 'A10', 'error', f'structures.{key}.architecture_group_type',
-                f'runtime template {key!r} 的 learned owner {owner_type!r} '
-                f'未在 architecture 中声明（已声明: {sorted(declared_types)}）'))
+                f'the learned owner {owner_type!r} of runtime template {key!r} '
+                f'is not declared in architecture (declared: {sorted(declared_types)})'))
     for inst in config.get('trace_instances', []):
         mli = inst.get('model_layer_index')
         if mli == 'unknown':
@@ -186,8 +186,8 @@ def validate(config: dict, manifest: dict, base_dirs):
             continue
         if mli not in declared:
             issues.append(Issue('A5', 'error', f'trace_instances/{inst.get("instance_id")}',
-                                f'trace instance model_layer_index={mli} 不在已声明的模型层集合中'
-                                f'（禁止把运行时 invocation 当作新学习层）'))
+                                f'trace instance model_layer_index={mli} is not in the declared model layer set'
+                                f' (a run-time invocation must not be treated as a new learned layer)'))
             continue
         # Membership in the UNION is not attribution. An MTP invocation parked on a layer id
         # that belongs to a MoE group passes the check above while being filed under the wrong
@@ -199,10 +199,10 @@ def validate(config: dict, manifest: dict, base_dirs):
         owner = owner_by_index.get(mli)
         if declared_type and owner and declared_type != owner:
             issues.append(Issue('A5', 'error', f'trace_instances/{inst.get("instance_id")}',
-                                f'trace instance 声明 layer_group_type={declared_type}，'
-                                f'但 model_layer_index={mli} 在 architecture 中归属 {owner}；'
-                                f'MTP/预测模块必须使用其架构层号（追加在主层之后），'
-                                f'不得借用主层层号'))
+                                f'trace instance declares layer_group_type={declared_type}, '
+                                f'but model_layer_index={mli} belongs to {owner} in architecture; '
+                                f'MTP/prediction modules must use their architecture layer index (appended after the main layers) '
+                                f'and must not borrow a main-layer index'))
 
     # A7/A8 trace scope vs coverage
     scope = config.get('trace_scope') or {}
@@ -211,7 +211,7 @@ def validate(config: dict, manifest: dict, base_dirs):
         ev = scope.get('evidence') or []
         if not ev:
             issues.append(Issue('A8', 'error', 'trace_scope',
-                                'trace_scope.kind=full_model 但无 evidence，无法证明完整模型所有权（阻断）'))
+                                'trace_scope.kind=full_model but there is no evidence, so full-model ownership cannot be proven (blocking)'))
         # if partial layer coverage observed but claims full_model
         if isinstance(num_main, int):
             observed_layers = {inst.get('model_layer_index') for inst in config.get('trace_instances', [])
@@ -219,8 +219,8 @@ def validate(config: dict, manifest: dict, base_dirs):
                                and inst.get('model_layer_index') < num_main}
             if observed_layers and len(observed_layers) < num_main:
                 issues.append(Issue('A7', 'error', 'trace_scope',
-                                    f'trace_scope.kind=full_model，但仅观测到 {len(observed_layers)}/{num_main} '
-                                    f'个主模型层的 invocation，不能声明为完整模型'))
+                                    f'trace_scope.kind=full_model, but only {len(observed_layers)}/{num_main} '
+                                    f'main model layer invocations, so it cannot be declared a full model'))
 
     return issues
 
@@ -248,8 +248,8 @@ def run(config_path, manifest_path, base_dirs):
 
     if version != 2:
         issues = [Issue('A0', 'error', '<global>',
-                        f'architecture validation 需要 schema v2；检测到 v{version}。'
-                        f'请先用 migrate_config.py 迁移（会标记 legacy_unverified）。')]
+                        f'architecture validation requires schema v2; detected v{version}. '
+                        f'Run migrate_config.py first (it will mark the result legacy_unverified).')]
         return issues, version
     return validate(config, manifest, base_dirs), version
 
@@ -257,14 +257,14 @@ def run(config_path, manifest_path, base_dirs):
 def main():
     parser = argparse.ArgumentParser(description='Architecture validator (schema v2)')
     parser.add_argument('-c', '--config', required=True)
-    parser.add_argument('-m', '--manifest', help='model_manifest.json（可选，用于交叉验证）')
+    parser.add_argument('-m', '--manifest', help='model_manifest.json (optional, used for cross-validation)')
     parser.add_argument('--source-dir', action='append', default=[],
-                        help='源码根目录，用于校验 source_ref 存在性（可多次）')
+                        help='source root directory used to check that source_ref exists (repeatable)')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
 
     if not os.path.exists(args.config):
-        sys.stderr.write(f'错误: 文件不存在: {args.config}\n')
+        sys.stderr.write(f'error: file not found: {args.config}\n')
         sys.exit(2)
 
     base_dirs = args.source_dir or [os.getcwd()]
@@ -285,7 +285,7 @@ def main():
     else:
         for it in issues:
             print(f'[{it["severity"].upper()}] {it["id"]} @ {it["node_path"]}: {it["message"]}')
-        print(f'\n汇总: errors={len(errors)}, warnings={len(warnings)}')
+        print(f'\nsummary: errors={len(errors)}, warnings={len(warnings)}')
 
     sys.exit(1 if errors else 0)
 

@@ -542,13 +542,13 @@ python scripts/compute_metrics.py \
 
 | 条件 | 阈值 | 诊断结论 |
 |------|------|----------|
-| kernel_sum > wall | > 1.5× | 高流并行度（多流重叠执行） |
-| kernel_sum > wall | > 1.2× | 中等流并行 |
-| wall > busy_union | > 1.5× | 存在间隙气泡 |
-| total_cost > kernel_sum | > 1.3× | 等待时间显著，检查 wait-anchor 热点 |
-| busy_union / wall | 80%~95% | 利用率良好 |
-| busy_union / wall | < 80% | 利用率偏低 |
-| busy_union ≈ wall ≈ kernel_sum | 偏差 < 10% | 干净顺序执行 |
+| kernel_sum > wall | > 1.5× | high stream parallelism (multi-stream overlap) |
+| kernel_sum > wall | > 1.2× | moderate stream parallelism |
+| wall > busy_union | > 1.5× | gap bubbles |
+| total_cost > kernel_sum | > 1.3× | significant wait time; check wait-anchor hotspots |
+| busy_union / wall | 80%~95% | good utilization |
+| busy_union / wall | < 80% | low utilization |
+| busy_union ≈ wall ≈ kernel_sum | deviation < 10% | clean sequential execution |
 
 **适用范围**：decoder layer 及子节点、stages、runtime_auxiliary 及子节点。
 
@@ -559,7 +559,7 @@ python scripts/compute_metrics.py \
 - `code` 取有限枚举：`STREAM_PARALLEL_HIGH` / `STREAM_PARALLEL_MID` / `GAP_BUBBLE` / `WAIT_DOMINANT` / `UTIL_GOOD` / `UTIL_LOW` / `CLEAN_SEQUENTIAL` / `NORMAL` / `NO_DATA`。
 - **建议不进任何门禁**：不参与 `validation_report`、`breakdown_score`、`hard_gates`，不影响上文的两个停止条件，不参与迭代循环。文档中 `advisory_only: true` 是契约的一部分，下游读到该文件必须视其为咨询信息。
 - 建议只回答「下一步看什么数据」，**不断言根因**；指标本身不足以证明根因。
-- `metric_scope == "aggregate"` 的节点（多 invocation 合并）其 gap/利用率/占比只描述该组总体，**不得外推到单实例**；此类建议自动带 `[聚合口径]` 前缀。
+- `metric_scope == "aggregate"` 的节点（多 invocation 合并）其 gap/利用率/占比只描述该组总体，**不得外推到单实例**；此类建议自动带 `[aggregate scope]` 前缀。
 - 建议正文的唯一来源是 `references/diagnosis_advice.md`，改建议只改该文档、不改代码；该文档缺失时静默降级为「无建议」，不影响指标产出。
 
 ---

@@ -104,12 +104,12 @@ def check_structure(config):
     # S1: 树节点 schema 完整
     def check_node_schema(node, path):
         if 'name' not in node:
-            issues.append(Issue('S1', 'error', path, '节点缺少 name 字段'))
+            issues.append(Issue('S1', 'error', path, 'node is missing the name field'))
         is_leaf = ('children' not in node or not node['children'])
         has_indices = 'op_indices' in node
         has_branches = 'branches' in node  # Mode B
         if is_leaf and not has_indices and not has_branches:
-            issues.append(Issue('S1', 'error', path, '叶节点缺少 op_indices'))
+            issues.append(Issue('S1', 'error', path, 'leaf node is missing op_indices'))
 
     for sname, sinfo in (config.get('stages') or {}).items():
         walk_tree(sinfo, f'stages/{sname}', check_node_schema)
@@ -123,16 +123,16 @@ def check_structure(config):
     ls_keys = set((config.get('layer_structure') or {}).keys())
     for k in lt_keys - ls_keys:
         issues.append(Issue('S2', 'error', f'layer_types/{k}',
-                            'layer_types 中存在但 layer_structure 中缺失'))
+                            'present in layer_types but missing from layer_structure'))
     for k in ls_keys - lt_keys:
         issues.append(Issue('S2', 'error', f'layer_structure/{k}',
-                            'layer_structure 中存在但 layer_types 中缺失'))
+                            'present in layer_structure but missing from layer_types'))
 
     # S3: semantic 必填（除 Cast/Reshape kernel）
     def check_semantic(node, path):
         if not node.get('semantic'):
             # 节点（非 kernel）默认必填
-            issues.append(Issue('S3', 'error', path, '节点缺少 semantic'))
+            issues.append(Issue('S3', 'error', path, 'node is missing semantic'))
         for ks in node.get('kernels', []) or []:
             kn = ks.get('name', '') or ''
             kn_norm = kn.split('/')[-1] if '/' in kn else kn
@@ -141,7 +141,7 @@ def check_structure(config):
             if not ks.get('semantic'):
                 issues.append(Issue('S3', 'error',
                                     f'{path}/kernels[index={ks.get("index")}]',
-                                    f'kernel {kn_norm} 缺少 semantic'))
+                                    f'kernel {kn_norm} is missing semantic'))
 
     for sname, sinfo in (config.get('stages') or {}).items():
         walk_tree(sinfo, f'stages/{sname}', check_semantic)
@@ -153,7 +153,7 @@ def check_structure(config):
     # S4: code_ref 必填
     def check_code_ref(node, path):
         if not node.get('code_ref') and 'branches' not in node:
-            issues.append(Issue('S4', 'warning', path, '节点缺少 code_ref'))
+            issues.append(Issue('S4', 'warning', path, 'node is missing code_ref'))
 
     for sname, sinfo in (config.get('stages') or {}).items():
         walk_tree(sinfo, f'stages/{sname}', check_code_ref)
@@ -174,7 +174,7 @@ def check_structure(config):
                     sev = 'error' if is_shape_always_required(kn_norm) else 'warning'
                     issues.append(Issue('S5', sev,
                                         f'{path}/kernels[index={ks.get("index")}]',
-                                        f'{kn_norm} 已登记 kernels[] 但缺 shape_semantic'))
+                                        f'{kn_norm} is registered in kernels[] but lacks shape_semantic'))
 
     for sname, sinfo in (config.get('stages') or {}).items():
         walk_tree(sinfo, f'stages/{sname}', check_shape_semantic)
@@ -188,14 +188,14 @@ def check_structure(config):
         idx = info.get('layer_indices', [])
         if len(idx) != len(set(idx)):
             issues.append(Issue('S6', 'error', f'layer_types/{ltype}',
-                                'layer_indices 含重复值'))
+                                'layer_indices contains duplicate values'))
 
     def check_indices_unique(node, path):
         for fld in ('stage_indices', 'instance_indices'):
             v = node.get(fld)
             if v and len(v) != len(set(v)):
                 issues.append(Issue('S6', 'error', path,
-                                    f'{fld} 含重复值'))
+                                    f'{fld} contains duplicate values'))
 
     for sname, sinfo in (config.get('stages') or {}).items():
         walk_tree(sinfo, f'stages/{sname}', check_indices_unique)
@@ -206,7 +206,7 @@ def check_structure(config):
     for ltype, info in (config.get('layer_types') or {}).items():
         if not info.get('layer_indices'):
             issues.append(Issue('S7', 'error', f'layer_types/{ltype}',
-                                f'layer_type {ltype} 没有 layer_indices'))
+                                f'layer_type {ltype} has no layer_indices'))
 
     # S8: runtime_auxiliary 节点不应出现在 layer_structure 子树中（按名字 + op_indices 重叠粗判）
     aux_names = set()
@@ -217,7 +217,7 @@ def check_structure(config):
     def check_no_dup_aux(node, path):
         if node.get('name') in aux_names:
             issues.append(Issue('S8', 'warning', path,
-                                f'节点名 {node["name"]} 同时出现在 runtime_auxiliary'))
+                                f'node name {node["name"]} also appears in runtime_auxiliary'))
 
     for ltype, lstruct in (config.get('layer_structure') or {}).items():
         walk_tree(lstruct, f'layer_structure/{ltype}', check_no_dup_aux)
@@ -229,7 +229,7 @@ def check_structure(config):
     for op_idx, paths in op_to_paths.items():
         if len(paths) > 1:
             issues.append(Issue('S9', 'warning', f'op_index={op_idx}',
-                                f'op_index {op_idx} 在多个叶节点出现: {paths}'))
+                                f'op_index {op_idx} appears in multiple leaf nodes: {paths}'))
 
     return issues
 
@@ -244,13 +244,13 @@ def check_structure_v2(config, base_dirs):
         for err in bc.validate_json_schema(config, schema):
             issues.append(Issue('V-schema', 'error', '<schema>', err))
     except (FileNotFoundError, bc.SchemaError) as e:
-        issues.append(Issue('V-schema', 'warning', '<schema>', f'schema 校验跳过: {e}'))
+        issues.append(Issue('V-schema', 'warning', '<schema>', f'schema validation skipped: {e}'))
 
     arch = config.get('architecture') or {}
 
     # V1: architecture present
     if not arch:
-        issues.append(Issue('V1', 'error', 'architecture', 'schema v2 缺少 architecture 块'))
+        issues.append(Issue('V1', 'error', 'architecture', 'schema v2 is missing the architecture block'))
 
     # V2: trace_instances identity — no reused (model_layer_index, invocation_index)
     seen = {}
@@ -262,7 +262,7 @@ def check_structure_v2(config, base_dirs):
         if key[0] not in (None, 'unknown'):
             if key in seen:
                 issue = Issue('V2', 'error', f'trace_instances/{inst.get("instance_id")}',
-                              f'重复的 (model_layer_index, invocation_index)={key}')
+                              f'duplicate (model_layer_index, invocation_index)={key}')
                 issue['config_paths'] = [f'$.trace_instances[{index}]']
                 issue['trace_evidence'] = list(bc.instance_op_indices(inst))
                 issue['repair_policy'] = {
@@ -278,13 +278,13 @@ def check_structure_v2(config, base_dirs):
         # each instance must carry an op mapping
         if not inst.get('op_indices') and not inst.get('op_range'):
             issues.append(Issue('V2', 'error', f'trace_instances/{inst.get("instance_id")}',
-                                'trace instance 缺少 op_indices/op_range'))
+                                'trace instance is missing op_indices/op_range'))
 
     # V3: instance_id uniqueness
     ids = [i.get('instance_id') for i in config.get('trace_instances', []) or []]
     dup_ids = {x for x in ids if ids.count(x) > 1}
     for d in dup_ids:
-        issues.append(Issue('V3', 'error', f'trace_instances/{d}', f'instance_id 重复: {d}'))
+        issues.append(Issue('V3', 'error', f'trace_instances/{d}', f'duplicate instance_id: {d}'))
 
     # V4: source_ref validity for architecture.source_of_truth
     for ref in arch.get('source_of_truth', []) or []:
@@ -295,7 +295,7 @@ def check_structure_v2(config, base_dirs):
     # V5: node semantic/code_ref in structures/stages/runtime_auxiliary
     def check_node(node, path):
         if not node.get('semantic') and node.get('name'):
-            issues.append(Issue('V5', 'warning', path, f'节点 {node.get("name")} 缺少 semantic'))
+            issues.append(Issue('V5', 'warning', path, f'node {node.get("name")} is missing semantic'))
         for child in node.get('children', []) or []:
             check_node(child, f'{path}/{child.get("name", "?")}')
 
@@ -310,12 +310,12 @@ def check_structure_v2(config, base_dirs):
     for legacy in ('layer_types', 'layer_structure'):
         if legacy in config:
             issues.append(Issue('V6', 'error', legacy,
-                                f'schema v2 不允许遗留字段 {legacy!r}（layer_indices 语义歧义）。'
-                                f'请改用 architecture.layer_groups + trace_instances'))
+                                f'schema v2 does not allow legacy field {legacy!r} (layer_indices is ambiguous). '
+                                f'Use architecture.layer_groups + trace_instances instead'))
 
     # V7: trace_scope present
     if 'trace_scope' not in config:
-        issues.append(Issue('V7', 'error', 'trace_scope', 'schema v2 缺少 trace_scope'))
+        issues.append(Issue('V7', 'error', 'trace_scope', 'schema v2 is missing trace_scope'))
 
     return issues
 
@@ -324,31 +324,31 @@ def schema_doc():
     return {
         'script': 'check_structure.py',
         'rules': {
-            'S1': '树节点 schema 完整：name 必有；叶节点必有 op_indices；中间节点必有 children',
-            'S2': 'layer_types 与 layer_structure 中存在的 key 集合一致',
-            'S3': '节点 semantic 必填（kernel 中 Cast/Reshape 除外）',
-            'S4': '节点 code_ref 推荐填写（warning）',
-            'S5': '11 类算子必有 shape_semantic 字段',
-            'S6': 'layer_indices/stage_indices/instance_indices 无重复值',
-            'S7': '每个 layer_type 至少有 1 个 layer_indices 实例',
-            'S8': 'runtime_auxiliary 节点不在 layer_structure 子树中重名（warning）',
-            'S9': '同 op_index 不在多个叶节点同时出现（warning）',
+            'S1': 'tree node schema is complete: name is required; leaf nodes require op_indices; intermediate nodes require children',
+            'S2': 'layer_types and layer_structure have identical key sets',
+            'S3': 'node semantic is required (except Cast/Reshape kernels)',
+            'S4': 'node code_ref is recommended (warning)',
+            'S5': 'the 11 operator classes require the shape_semantic field',
+            'S6': 'layer_indices/stage_indices/instance_indices contain no duplicate values',
+            'S7': 'each layer_type has at least 1 layer_indices instance',
+            'S8': 'runtime_auxiliary node names do not collide with the layer_structure subtree (warning)',
+            'S9': 'the same op_index does not appear in multiple leaf nodes (warning)',
         }
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description='Step 3 Review: structure well-formedness')
-    parser.add_argument('-c', '--config', required=True, help='analysis_config.json 路径')
-    parser.add_argument('--json', action='store_true', help='以 JSON 输出（追加到 stdout）')
+    parser.add_argument('-c', '--config', required=True, help='path to analysis_config.json')
+    parser.add_argument('--json', action='store_true', help='emit JSON (appended to stdout)')
     parser.add_argument('--mode', default='A', choices=['A', 'B'],
-                        help='Mode A 严格校验，Mode B 跳过 op_indices/kernels 必填检查')
+                        help='Mode A validates strictly; Mode B skips required op_indices/kernels checks')
     parser.add_argument('--source-dir', action='append', default=[],
-                        help='源码根目录，用于 v2 source_ref 校验（可多次）')
+                        help='source root directory used for v2 source_ref validation (repeatable)')
     args = parser.parse_args()
 
     if not os.path.exists(args.config):
-        sys.stderr.write(f'错误: 文件不存在: {args.config}\n')
+        sys.stderr.write(f'error: file not found: {args.config}\n')
         sys.exit(1)
     with open(args.config, 'r', encoding='utf-8') as f:
         config = json.load(f)
@@ -373,7 +373,7 @@ def main():
             for sev_label, items in [('ERROR', errors), ('WARNING', warnings)]:
                 for it in items:
                     print(f'[{sev_label}] {it["id"]} @ {it["node_path"]}: {it["message"]}')
-            print(f'\n汇总(v2): errors={len(errors)}, warnings={len(warnings)}')
+            print(f'\nsummary (v2): errors={len(errors)}, warnings={len(warnings)}')
         sys.exit(1 if errors else 0)
 
     issues = check_structure(config)
@@ -399,7 +399,7 @@ def main():
         for sev_label, items in [('ERROR', errors), ('WARNING', warnings)]:
             for it in items:
                 print(f'[{sev_label}] {it["id"]} @ {it["node_path"]}: {it["message"]}')
-        print(f'\n汇总: errors={len(errors)}, warnings={len(warnings)}')
+        print(f'\nsummary: errors={len(errors)}, warnings={len(warnings)}')
 
     sys.exit(1 if errors else 0)
 

@@ -16,7 +16,7 @@ Every `metrics_findings.json` item has `metric_scope`. When `metric_scope == "ag
 
 - `wall_ms` is the sum of instance walls multiplied by the multiplier and may exceed the total step wall. Ratios of 400% have been observed.
 - `gap_pct` and `utilization_pct` describe only the aggregate group and imply nothing about any individual instance.
-- Therefore, advice for an aggregate node must first require verification at `instance` scope. Every aggregate `advice_l1` string automatically receives the runtime prefix `[聚合口径]` (aggregate scope).
+- Therefore, advice for an aggregate node must first require verification at `instance` scope. Every aggregate `advice_l1` string automatically receives the runtime prefix `[aggregate scope]`.
 
 This is the same rule as the Skill 3 `app.js` tooltip disclaimer: aggregate totals do not identify a single-layer hotspot or severity. Keep both locations consistent.
 

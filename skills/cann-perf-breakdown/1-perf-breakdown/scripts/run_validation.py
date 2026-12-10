@@ -81,7 +81,7 @@ def _run(check_name, fn):
             'warning_count': 0,
             'detail': f'{type(e).__name__}: {e}\n{traceback.format_exc()}',
         }, [{'id': 'RUNNER', 'severity': 'error', 'check': check_name,
-             'node_path': '<runner>', 'message': f'{check_name} 异常: {e}'}]
+             'node_path': '<runner>', 'message': f'{check_name} raised: {e}'}]
 
 
 #: manifest_trace findings that keep their severity through `_demote_to_info`.
@@ -124,9 +124,9 @@ def _demote_to_info(check, issues):
     check['info_count'] = len(issues) - len(kept)
     detail = check.get('detail')
     if isinstance(detail, dict):
-        detail['severity_policy'] = ('trace 为辅助证据：标量类发现仅作 info，不阻断正式流程'
-                                     '（--fail-on-trace-mismatch 可恢复阻断）；'
-                                     f'定性矛盾 {sorted(_TRACE_MISMATCH_NON_DEMOTABLE)} 不降级')
+        detail['severity_policy'] = ('the trace is corroborating evidence: scalar findings are info only and do not block the formal flow'
+                                     ' (--fail-on-trace-mismatch restores blocking); '
+                                     f'qualitative contradictions {sorted(_TRACE_MISMATCH_NON_DEMOTABLE)} are not demoted')
     return check, issues
 
 
@@ -158,7 +158,7 @@ def run_all(config_path, raw_ops_path, manifest_path, source_dirs, mode='A',
                 manifest = json.load(f)
         if version != 2:
             return ([{'id': 'A0', 'severity': 'warning', 'node_path': '<global>',
-                      'message': 'legacy v1: architecture 校验跳过（legacy_unverified）'}],
+                      'message': 'legacy v1: architecture validation skipped (legacy_unverified)'}],
                     {'schema_version': version})
         return validate_architecture.validate(config, manifest, base_dirs), {'manifest': manifest_path}
     c, i = _run('architecture', _arch)
@@ -317,31 +317,31 @@ def main():
     parser.add_argument('--source-dir', action='append', default=[])
     parser.add_argument('--mode', default='A', choices=['A', 'B'])
     parser.add_argument('--allow-warnings', action='store_true',
-                        help='把 warning 降级为非阻断（会在报告中记录 override）')
+                        help='downgrade warnings to non-blocking (the override is recorded in the report)')
     parser.add_argument('--allow-unmapped', action='store_true',
-                        help='探索模式：允许 unmapped 存在（unmapped 降级为 warning）；'
-                             '结果状态为 exploratory，绝不为 passed')
-    parser.add_argument('--baseline', help='baseline analysis_config.json，做结构回归')
+                        help='exploratory mode: allow unmapped ops (downgraded to a warning); '
+                             'the result is exploratory and never passed')
+    parser.add_argument('--baseline', help='baseline analysis_config.json for structural regression')
     parser.add_argument('--graph',
-                        help='下游 model_architecture_graph.json；提供时与 config 交叉核对'
-                             '（repeatCount / 层号覆盖 / 节点对应）')
+                        help='downstream model_architecture_graph.json; cross-checked against the config when provided'
+                             ' (repeatCount / layer-index coverage / node correspondence)')
     parser.add_argument('--with-shapes', action='store_true',
-                        help='额外运行 shape 校验（调试用，不属于正式契约；'
-                             'shape_semantic 缺失不代表拆解错误）')
+                        help='also run shape validation (debugging only, not part of the formal contract; '
+                             'a missing shape_semantic does not mean the decomposition is wrong)')
     parser.add_argument('--dataflow',
-                        help='extract_dataflow.py 产出的 dataflow_source.json；'
-                             '与 config 声明的残差/分支拓扑逐条比对')
+                        help='dataflow_source.json produced by extract_dataflow.py; '
+                             'compared item by item with the residual/branch topology declared in the config')
     parser.add_argument('--model-source', action='append', default=[],
-                        help='模型源码文件；未提供 --dataflow 时就地推导数据流（可重复）')
-    parser.add_argument('--profile', help='本次校验对应的 execution profile id')
+                        help='model source file; derives the dataflow inline when --dataflow is not supplied (repeatable)')
+    parser.add_argument('--profile', help='execution profile id for this validation run')
     parser.add_argument('--fail-on-trace-mismatch', action='store_true',
-                        help='让 manifest/trace 层数差异恢复为阻断 warning；'
-                             '默认只作 info，因为一次采集可能只覆盖单个 step')
+                        help='restore blocking warnings for manifest/trace layer-count mismatches; '
+                             'default is info only, because one capture may cover a single step')
     parser.add_argument('-o', '--output')
     args = parser.parse_args()
 
     if not os.path.exists(args.config):
-        sys.stderr.write(f'错误: 文件不存在: {args.config}\n')
+        sys.stderr.write(f'error: file not found: {args.config}\n')
         sys.exit(2)
 
     checks, issues, error_count, warning_count, version, has_unmapped = run_all(
@@ -378,7 +378,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
-        print(f'validation report 已写入: {args.output}  status={status} '
+        print(f'validation report written: {args.output}  status={status} '
               f'errors={error_count} warnings={warning_count}')
     else:
         print(text)

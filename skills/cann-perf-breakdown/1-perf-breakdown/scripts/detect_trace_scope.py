@@ -164,7 +164,7 @@ def detect(yaml_path, rank, config, manifest, pipeline_stage=None):
             # keeps the run alive while making the missing evidence visible.
             ydata = None
             evidence.append(
-                f"runtime YAML {yaml_path} 无法解析（{exc}）：并行度全部按 unknown 处理"
+                f"runtime YAML {yaml_path} cannot be parsed ({exc}); all parallelism values are treated as unknown"
             )
         if ydata is not None:
             parallelism, ev, flat, by_name = extract_parallelism(ydata)
@@ -345,7 +345,7 @@ def main():
     parser.add_argument("-c", "--config", help="schema-v2 analysis_config.json")
     parser.add_argument("-m", "--manifest", help="model_manifest.json")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("-o", "--output", help="写入 trace_scope JSON")
+    parser.add_argument("-o", "--output", help="write the trace_scope JSON")
     args = parser.parse_args()
 
     config = None
@@ -363,7 +363,7 @@ def main():
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(text + "\n")
         print(
-            f"trace_scope 已写入: {args.output}  kind={scope['kind']} confidence={scope['confidence']}"
+            f"trace_scope written: {args.output}  kind={scope['kind']} confidence={scope['confidence']}"
         )
     else:
         print(text)

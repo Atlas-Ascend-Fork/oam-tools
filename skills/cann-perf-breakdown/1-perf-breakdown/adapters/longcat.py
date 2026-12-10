@@ -51,16 +51,17 @@ class LongcatAdapter(BaseAdapter):
          'kind': 'min_call_occurrences',
          'match_any': ['attention', 'attn'],
          'min_occurrences': 2,
-         'reason': 'LongCat 单层内有两个 attention 块；只声明一个会让 attention 耗时腰斩'},
+         'reason': 'LongCat has two attention blocks in a single layer; declaring only one would '
+                   'halve the reported attention time'},
     )
 
     known_deviations = (
         {'id': 'zero_expert_routing_data_dependent',
-         'reason': 'zero-expert 是否被选中取决于运行期 router 输出，'
-                   '静态分析只能确认该支路存在，不能确认它在某次采集中被走过'},
+         'reason': 'whether the zero expert is selected depends on run-time router output; static '
+                   'analysis can only confirm the branch exists, not that a given capture exercised it'},
         {'id': 'multiple_config_classes',
-         'reason': 'config 模块同时定义 LongcatFlashConfig 与 LongcatFlashNgramConfig，'
-                   '两者层数/专家数不同；以 modeling 源码实际 import 的那个为准'},
+         'reason': 'the config module defines both LongcatFlashConfig and LongcatFlashNgramConfig, '
+                   'which differ in layer/expert counts; the one actually imported by the modeling source wins'},
     )
 
     def matches(self, evidence):
@@ -69,11 +70,11 @@ class LongcatAdapter(BaseAdapter):
         reasons = []
         named = sorted(c for c in classes if 'Longcat' in c or 'LongCat' in c)
         if named:
-            reasons.append(f'class 名含 LongCat: {named[:3]}')
+            reasons.append(f'class name contains LongCat: {named[:3]}')
         # Signature: num_layers + experts, and no dense boundary (LongCat is all-MoE).
         if ('num_layers' in keys and 'n_routed_experts' in keys
                 and 'first_k_dense_replace' not in keys):
-            reasons.append('config 含 num_layers + n_routed_experts 且无 first_k_dense_replace')
+            reasons.append('config has num_layers + n_routed_experts and no first_k_dense_replace')
         if not reasons:
             return False
         return ('high' if named else 'medium'), reasons

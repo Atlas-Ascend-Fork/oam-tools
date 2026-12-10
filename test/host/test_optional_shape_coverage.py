@@ -13,6 +13,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -102,7 +103,7 @@ def test_registered_kernel_without_optional_shape_is_nonblocking(
     assert [(item["id"], item["severity"]) for item in data["issues"]] == [
         ("C5", "info")
     ]
-    assert "可选" in data["issues"][0]["message"]
+    assert "no optional shape_semantic annotation" in data["issues"][0]["message"]
 
 
 def test_empty_optional_annotation_is_also_nonblocking(tmp_path, inputs):
@@ -178,6 +179,33 @@ def test_explicit_strict_shape_validation_keeps_real_dimension_checks(
     assert result.returncode == returncode
     if returncode:
         assert data["warning_count"] > 0 or data["error_count"] > 0
+
+
+CJK = re.compile(r"[\u4e00-\u9fff]")
+
+
+def test_shape_warnings_are_english_only(tmp_path, inputs):
+    """Input-side and output-side arrow warnings must not mix Chinese into the message."""
+    config, raw = inputs
+    node = _register_norm(config, "[4, 256] → [4, 512]")
+    op = deepcopy(next(item for item in raw["operators"] if item["index"] == 4))
+    op["name"] = op["normalized_name"]
+    node["op_data"] = [op]
+    result, data = _run(tmp_path, config, raw, "validate_shapes.py")
+    assert result.returncode == 0
+    assert not CJK.search(result.stdout)
+    assert not CJK.search(result.stderr)
+    messages = [item["message"] for item in data["issues"]]
+    assert any(
+        "the shape_semantic input side (left of ->) contains" in message
+        and "but the actual input dims are" in message
+        for message in messages
+    )
+    assert any(
+        "the shape_semantic output side (right of ->) contains" in message
+        and "but the actual output dims are" in message
+        for message in messages
+    )
 
 
 def test_unchanged_fixture_keeps_exact_coverage(tmp_path, inputs):

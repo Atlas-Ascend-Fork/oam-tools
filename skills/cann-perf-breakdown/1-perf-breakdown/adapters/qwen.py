@@ -44,4 +44,4 @@ class QwenAdapter(BaseAdapter):
         named = sorted(c for c in classes if c.startswith('QWen') or c.startswith('Qwen'))
         if not named:
             return False
-        return 'high', [f'class 名以 QWen/Qwen 开头: {named[:3]}']
+        return 'high', [f'class name starts with QWen/Qwen: {named[:3]}']

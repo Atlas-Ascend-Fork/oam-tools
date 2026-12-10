@@ -40,10 +40,10 @@ class AmbiguousAdapterError(Exception):
         self.candidates = candidates
         names = ', '.join(f"{c['adapter']}({c['confidence']})" for c in candidates)
         super().__init__(
-            f'适配器选择歧义：{names} 同时以最高置信度匹配同一份源码。'
-            f'不按注册顺序裁决——请补充区分性证据（config key / class 名）'
-            f'或显式指定适配器。理由：'
-            + ' | '.join(f"{c['adapter']}: {'; '.join(c['reasons']) or '未给出理由'}"
+            f'ambiguous adapter selection: {names} all match the same source at the top confidence tier. '
+            f'This is not resolved by registration order -- add distinguishing evidence (config key / class name) '
+            f'or name an adapter explicitly. Reasons: '
+            + ' | '.join(f"{c['adapter']}: {'; '.join(c['reasons']) or 'no reason given'}"
                          for c in candidates))
 
 
@@ -86,7 +86,7 @@ def resolve_adapter(evidence: dict):
 
     if not candidates:
         return {'adapter': GENERIC, 'name': GENERIC.name, 'confidence': 'unknown',
-                'reasons': ['没有任何族签名匹配；使用不含族知识的 generic 基类'],
+                'reasons': ['no family signature matched; using the generic base class (no family knowledge)'],
                 'candidates': [], 'ambiguous': False}
 
     top = max(CONFIDENCE_RANK[c['confidence']] for c in candidates)

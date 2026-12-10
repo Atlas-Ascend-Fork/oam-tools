@@ -736,12 +736,12 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
     issues.extend(_check_declared_dataflow(config, structures, detail))
 
     if not modules:
-        detail['note'] = ('dataflow_source.json 没有可用模块（源码未提供或全部不可解析）：'
-                          '跳过源码对比，不据此判定配置正确')
+        detail['note'] = ('dataflow_source.json has no usable modules (source not provided or nothing parsable): '
+                          'skipping source comparison; this check does not count as passed')
         issues.append(_issue(
             'D0', 'warning', '<source>',
-            'dataflow_source.json 没有可解析的源码模块；数据流与分支正确性不可验证，'
-            '不得将该检查计为通过'))
+            'dataflow_source.json has no parsable source modules; dataflow and branch correctness cannot be verified, '
+            'this check must not be counted as passed'))
         return issues, detail
 
     # Whole-model edges have no representation in `children` or structure-local branches.
@@ -753,8 +753,8 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
     if proven_top_level_edges and not (config.get('dataflow') or {}).get('edges'):
         issue = _issue(
             'D10', 'error', 'dataflow.edges',
-            '源码证明存在跨顶层模块的数据依赖，但候选未声明顶层 dataflow edges；'
-            'children 只表示包含关系，下游不得据此猜测模型主干连线',
+            'source proves a cross-top-level-module data dependency, but the candidate declares no top-level dataflow edges; '
+            'children expresses containment only, so downstream must not infer model trunk wiring from it',
             evidence=[item['source_ref'] for item in proven_top_level_edges[:8]])
         issue['config_paths'] = ['$.stages', '$.structures']
         issue['repair_policy'] = {
@@ -785,9 +785,9 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
                 continue
             issue = _issue(
                 'D5', 'error', f"{module.get('class_name')}.{module.get('method')}",
-                f"{ref} 的控制流依赖运行期数据（{unsupported.get('severity')}："
-                f"{unsupported.get('condition') or unsupported.get('construct')}），"
-                f"AST 无法确定实际数据流；必须在 config.deviations 中显式声明所走分支及理由",
+                f"{ref} control flow depends on run-time data ({unsupported.get('severity')}: "
+                f"{unsupported.get('condition') or unsupported.get('construct')}), "
+                f"AST cannot determine the actual dataflow; declare the taken branch and its rationale explicitly in config.deviations",
                 evidence=[ref, unsupported.get('reason', '')])
             issue['repair_policy'] = {
                 'owner_artifact': 'analysis_config',
@@ -810,8 +810,8 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
             if strict_source_match and any(module.get('calls') for module in modules):
                 issues.append(_issue(
                     'D9', 'error', f'structures.{key}',
-                    f'structure {key!r} 无法与任何源码 forward 调用图匹配；'
-                    f'正式源码校验不能把未解释的候选结构视为通过',
+                    f'structure {key!r} does not match any source forward call graph; '
+                    f'a formal source check must not treat an unexplained candidate structure as passed',
                     evidence=[m.get('class_name', '<unknown>') for m in modules[:8]]))
             continue
         module = profile_modules[id(source_module)]
@@ -869,12 +869,12 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
             issue = _issue(
                 'D1', 'error', branches_path[2:] if branches_path.startswith('$.')
                 else branches_path,
-                f'源码 {module.get("class_name")}.{module.get("method")} 有 '
-                f'{len(source_merges)} 处残差汇合，但配置只覆盖了 '
-                f'{len(source_merges) - len(missing_merges)} 处；未覆盖行 '
-                f'{[m["lineno"] for m in missing_merges]}：'
-                f'残差是变量传递、不体现在 children 顺序里，下游不允许推导，'
-                f'因此架构图会缺失全部残差边',
+                f'source {module.get("class_name")}.{module.get("method")} has '
+                f'{len(source_merges)} residual merge(s), but the config covers only '
+                f'{len(source_merges) - len(missing_merges)}; uncovered lines '
+                f'{[m["lineno"] for m in missing_merges]}: '
+                f'residuals are passed as variables and do not appear in children order, so downstream must not infer them; '
+                f'the architecture graph would otherwise lose every residual edge',
                 evidence=[f'{os.path.basename(module.get("source_path",""))}:{m["lineno"]}'
                           for m in missing_merges])
             issue['config_paths'] = [structure_path]
@@ -902,8 +902,8 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
                 if not span:
                     issues.append(_issue(
                         'D2', 'error', f'structures.{key}.branches',
-                        f'残差分支 {branch.get("name")} 声明 {source_name}->{output}，'
-                        f'两者之间没有被绕过的节点：起点取在主路径上（方向反了）'))
+                        f'residual branch {branch.get("name")} declares {source_name}->{output}, '
+                        f'no node is bypassed between them: the start is on the main path (direction reversed)'))
                     continue
                 # D3 the bypassed span should contain at least one node the source actually
                 # computes between the two ends. A span made only of nodes the source never
@@ -914,9 +914,9 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
                         for name in span for symbol in called_symbols):
                     issues.append(_issue(
                         'D3', 'warning', f'structures.{key}.branches',
-                        f'残差分支 {branch.get("name")} 声明绕过 {span}，'
-                        f'但源码 {module.get("method")} 未调用其中任何一个子模块：'
-                        f'该分支可能不是从源码读出的',
+                        f'residual branch {branch.get("name")} declares a bypass of {span}, '
+                        f'but source method {module.get("method")} calls none of those submodules: '
+                        f'the branch may not have been derived from the source',
                         evidence=sorted({_source_call_name(symbol)
                                          for symbol in called_symbols})[:8]))
 
@@ -1005,9 +1005,9 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
                 issue = _issue(
                     'D4', 'warning', structure_path[2:] if structure_path.startswith('$.')
                     else structure_path,
-                    f'源码中 {producer_name} 被 {sorted(set(present))} 并行读取'
-                    f'（行 {where}），但配置没有为该 fork 单独声明 kind: parallel '
-                    f'的 branch；相邻链 {chained} 会被下游渲染为串行',
+                    f'source reads {producer_name} in parallel from {sorted(set(present))}'
+                    f' (line {where}), but the config declares no kind: parallel branch for this fork; '
+                    f'the adjacent chain {chained} will be rendered as serial downstream',
                     evidence=[f'fork from {"input" if from_input else f"call {producer}"}'
                               f' ({fork.get("variable")}): {consumers}',
                               f'{os.path.basename(module_source_path)}:{where}'])
@@ -1060,7 +1060,7 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
         if missing_submodules:
             issues.append(_issue(
                 'D6', 'error', f'structures.{key}',
-                f'源码调用了已声明子模块 {missing_submodules}，但该 structure 中没有对应节点',
+                f'source calls the declared submodule {missing_submodules}, but the structure has no matching node',
                 evidence=[f'{module.get("class_name")}.{module.get("method")}']))
 
     # ---- D7 capability-asserted joins ----------------------------------------------------
@@ -1199,8 +1199,8 @@ def check_dataflow(config, dataflow, manifest=None, profile=None,
             invariant_name = capability_id or invariant.get('id', 'ungated')
             issues.append(_issue(
                 'D7', 'error', f'dataflow_invariants.{invariant_name}',
-                f'manifest 声明数据流约束 `{invariant_name}`（{requirement}），'
-                f'但同一源码模块与 structure 中没有对应声明',
+                f'manifest declares dataflow invariant `{invariant_name}` ({requirement}), '
+                f'but no matching declaration exists in the same source module and structure',
                 evidence=[(capabilities.get(capability_id) or {}).get(
                     'source_ref', invariant.get('id', 'unknown'))]))
 
@@ -1230,8 +1230,8 @@ def _check_declared_dataflow(config, structures, detail):
             if endpoint and endpoint not in node_ids:
                 issues.append(_issue(
                     'D8', 'error', f'dataflow.edges[{position}].{side}',
-                    f'边的 {side} 端点 `{endpoint}` 不在 dataflow.nodes 中；'
-                    f'JSON Schema 无法校验交叉引用，这条边会通过校验然后在图里消失',
+                    f'the {side} endpoint `{endpoint}` of an edge is not in dataflow.nodes; '
+                    f'JSON Schema cannot validate cross-references, so this edge passes validation and then disappears from the graph',
                     evidence=[edge.get('source_ref', 'unknown')]))
     # A node standing for a structure must name one that exists, for the same reason.
     for position, node in enumerate(declared.get('nodes') or []):
@@ -1239,7 +1239,7 @@ def _check_declared_dataflow(config, structures, detail):
         if key and key not in structures and key not in (config.get('stages') or {}):
             issues.append(_issue(
                 'D8', 'error', f'dataflow.nodes[{position}].structure',
-                f'节点声明代表结构 `{key}`，但 structures/stages 中没有该键',
+                f'node declares representative structure `{key}`, but no such key exists in structures/stages',
                 evidence=[node.get('source_ref', 'unknown')]))
     return issues
 
@@ -1260,7 +1260,7 @@ def main():
     args = parser.parse_args()
 
     if not args.dataflow and not args.source:
-        sys.stderr.write('错误: 需要 --dataflow 或 --source 之一\n')
+        sys.stderr.write('error: one of --dataflow or --source is required\n')
         sys.exit(2)
 
     with open(args.config, encoding='utf-8') as stream:
@@ -1273,7 +1273,7 @@ def main():
         modules = []
         for path in args.source:
             if not os.path.exists(path):
-                sys.stderr.write(f'错误: 文件不存在: {path}\n')
+                sys.stderr.write(f'error: file not found: {path}\n')
                 sys.exit(2)
             modules.extend(extract_dataflow.extract_file(path))
         dataflow = {'schema_version': 2, 'modules': modules}
@@ -1299,7 +1299,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as stream:
             stream.write(text + '\n')
-        print(f'dataflow 校验已写入: {args.output}  status={report["status"]} '
+        print(f'dataflow check written: {args.output}  status={report["status"]} '
               f'errors={len(errors)} warnings={len(warnings)}')
     elif args.json:
         print(text)

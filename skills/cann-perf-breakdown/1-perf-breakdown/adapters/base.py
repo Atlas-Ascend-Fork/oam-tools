@@ -456,7 +456,7 @@ class BaseAdapter:
                          'source_ref': component['source_ref']}
                 if best:
                     roles.append(dict(entry, role=best[0], confidence='low',
-                                      basis=f'attr 名含 `{best[1]}` → role_hints[{best[0]}]'))
+                                      basis=f'attr name contains `{best[1]}` -> role_hints[{best[0]}]'))
                 else:
                     unresolved.append(entry)
         return {'roles': roles, 'unresolved': unresolved}
@@ -488,7 +488,7 @@ class BaseAdapter:
                     facts.append(Fact(key, val, ref(lineno), 'ast_default_arg', 'high'))
                     break
         if num_main == UNKNOWN:
-            gaps.append('num_main_layers: 无法从 config 默认参数静态解析')
+            gaps.append('num_main_layers: cannot be resolved statically from config default arguments')
 
         # --- prediction / MTP count ---
         pred_count = 0
@@ -531,9 +531,9 @@ class BaseAdapter:
                     moe_key_unbound = True
                     facts.append(Fact(key, val, ref(lineno), 'ast_default_arg', 'low'))
                     gaps.append(
-                        f'{key}: MoE 配置键存在但默认值为 {val}，无法静态判定是否启用 MoE。'
-                        f'该层组分类降为 low confidence；需由 checkpoint config.json 或 '
-                        f'trace 算子（MoeGatingTopK* / GroupedMatmul）判定')
+                        f'{key}: the MoE config key exists but its default value is {val}, so MoE enablement '
+                        f'cannot be determined statically. The layer-group classification is downgraded '
+                        f'to low confidence; confirm it from checkpoint config.json or trace operators (MoeGatingTopK* / GroupedMatmul)')
                     break
 
         # --- shared experts and routing width ---
@@ -567,7 +567,7 @@ class BaseAdapter:
             facts.append(Fact('main_layer_construction', f"range({range_calls[0]['attr']})",
                               construct_ref, 'ast_range_expr', 'high'))
         else:
-            gaps.append('main decoder ModuleList range(...) 构造未静态定位')
+            gaps.append('main decoder ModuleList range(...) construction was not located statically')
 
         # --- build layer groups ---
         # `construct_ref` is the AST-located `range(config.num_hidden_layers)` that builds
@@ -652,7 +652,7 @@ class BaseAdapter:
         if not pred_count:
             return []
         if num_main == UNKNOWN:
-            gaps.append('prediction module 层号无法确定（num_main_layers unknown）')
+            gaps.append('prediction module layer index cannot be determined (num_main_layers unknown)')
             return [{
                 'type': f'{base_class_name}_mtp',
                 'learned_module_count': pred_count,

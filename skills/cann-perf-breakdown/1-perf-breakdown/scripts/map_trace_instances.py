@@ -122,7 +122,7 @@ def from_segments(segments):
 def main():
     parser = argparse.ArgumentParser(description='Map observed invocations to explicit trace_instances')
     parser.add_argument('--boundaries', help='JSON list of boundary records')
-    parser.add_argument('--from-segments', dest='from_segments', help='op_segments.json 候选')
+    parser.add_argument('--from-segments', dest='from_segments', help='op_segments.json candidates')
     parser.add_argument('-o', '--output')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
@@ -136,7 +136,7 @@ def main():
             segments = json.load(f)
         boundaries = from_segments(segments)
     else:
-        sys.stderr.write('错误: 需要 --boundaries 或 --from-segments\n')
+        sys.stderr.write('error: one of --boundaries or --from-segments is required\n')
         sys.exit(2)
 
     instances = normalize_boundaries(boundaries)
@@ -148,7 +148,7 @@ def main():
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
-        print(f'trace_instances 已写入: {args.output}（{len(instances)} 条）')
+        print(f'trace_instances written: {args.output} ({len(instances)} entries)')
     else:
         print(text)
 

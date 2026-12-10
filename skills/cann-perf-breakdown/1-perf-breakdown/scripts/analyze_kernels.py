@@ -258,20 +258,20 @@ def mark_duplicate_collective_records(kernels: list) -> int:
 
 def validate_file(file_path):
     if not os.path.exists(file_path):
-        raise ValidationError(f'错误: 文件不存在: {file_path}')
+        raise ValidationError(f'error: file not found: {file_path}')
     if not os.path.isfile(file_path):
-        raise ValidationError(f'错误: 路径不是文件: {file_path}')
+        raise ValidationError(f'error: path is not a file: {file_path}')
     if not os.access(file_path, os.R_OK):
-        raise ValidationError(f'错误: 文件不可读: {file_path}')
+        raise ValidationError(f'error: file is not readable: {file_path}')
 
 
 def validate_csv_structure(fieldnames):
     missing = [col for col in REQUIRED_COLUMNS if col not in fieldnames]
     if missing:
         raise ValidationError(
-            f'错误: CSV 文件缺少必需列\n'
-            f'缺少的列: {", ".join(missing)}\n'
-            f'当前的列: {", ".join(fieldnames)}'
+            f'error: CSV file is missing required columns\n'
+            f'missing columns: {", ".join(missing)}\n'
+            f'present columns: {", ".join(fieldnames)}'
         )
 
 
@@ -327,62 +327,62 @@ def extract_kernel_type(name):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description='分析 kernel_details.csv，输出结构化 JSON 统计信息',
+        description='Analyze kernel_details.csv and emit structured JSON statistics',
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
         '-f', '--file',
         default='kernel_details.csv',
-        help='指定 CSV 文件路径 (默认: kernel_details.csv)'
+        help='path to the CSV file (default: kernel_details.csv)'
     )
     parser.add_argument(
         '-s', '--step',
         type=int,
         default=None,
-        help='指定要输出详情的 step ID (默认: 自动选择非 warmup 代表 step)'
+        help='step ID to emit in detail (default: a representative non-warmup step is chosen automatically)'
     )
     parser.add_argument(
         '-o', '--output',
         default='kernels.json',
-        help='输出 operators JSON 文件路径 (默认: kernels.json)'
+        help='output path for the operators JSON (default: kernels.json)'
     )
     parser.add_argument(
         '-d', '--details',
         default=None,
-        help='输出详细 operators JSON 文件路径 (包含 CSV 全部字段)'
+        help='output path for the detailed operators JSON (all CSV fields)'
     )
     parser.add_argument(
         '-m', '--markdown',
         default=None,
-        help='输出统计摘要 Markdown 文件路径 (不指定则不生成)'
+        help='output path for the summary Markdown (not generated unless set)'
     )
     parser.add_argument(
         '--compact-out',
         default=None,
         dest='compact_out',
-        help='输出 Step 2 投喂用的精简 JSON 路径 (删除 start_time_us/duration_us，连续相同算子折叠)'
+        help='output path for the compact JSON fed to Step 2 (drops start_time_us/duration_us and folds consecutive identical operators)'
     )
     parser.add_argument(
         '--allow-step-variation',
         action='store_true',
-        help='允许 Step 间 Kernel 签名不同，并从最大稳定签名组自动选择代表 Step'
+        help='allow kernel signatures to vary across steps and pick the representative step from the largest stable signature group'
     )
     parser.add_argument(
         '--enrich',
         action='store_true',
         default=False,
-        help='enrich 模式：将 raw_ops.json 数据内嵌到 analysis_config.json'
+        help='enrich mode: embed raw_ops.json data into analysis_config.json'
     )
     parser.add_argument(
         '-c', '--config',
         default=None,
-        help='[enrich 模式] analysis_config.json 路径'
+        help='[enrich mode] path to analysis_config.json'
     )
     parser.add_argument(
         '-r', '--raw-ops',
         default=None,
         dest='raw_ops',
-        help='[enrich 模式] raw_ops.json 路径'
+        help='[enrich mode] path to raw_ops.json'
     )
     return parser.parse_args()
 
@@ -408,9 +408,9 @@ def check_consistency(steps_summary):
                     diff_kernels.append(f'  {k}: Step {first_step}={v1}, Step {s["step_id"]}={v2}')
 
             raise ConsistencyError(
-                f'错误: 各 Step 的 Kernel 分布不一致\n'
-                f'差异:\n' + '\n'.join(diff_kernels[:10]) +
-                (f'\n  ... 还有 {len(diff_kernels) - 10} 个差异' if len(diff_kernels) > 10 else '')
+                f'error: kernel distribution differs across steps\n'
+                f'differences:\n' + '\n'.join(diff_kernels[:10]) +
+                (f'\n  ... {len(diff_kernels) - 10} more difference(s)' if len(diff_kernels) > 10 else '')
             )
 
 
@@ -430,7 +430,7 @@ def analyze_kernels(csv_file, detail_step_id=None, allow_step_variation=False):
             reader = csv.DictReader(f)
 
             if reader.fieldnames is None:
-                raise ValidationError('错误: CSV 文件为空或格式不正确')
+                raise ValidationError('error: CSV file is empty or malformed')
             validate_csv_structure(reader.fieldnames)
 
             all_columns = [col for col in reader.fieldnames if col not in IGNORED_COLUMNS]
@@ -448,7 +448,7 @@ def analyze_kernels(csv_file, detail_step_id=None, allow_step_variation=False):
                         duration = parse_float(get_safe_value(row, 'Duration(us)'), required=True)
                     except ValidationError as error:
                         raise ValidationError(
-                            f'错误: {csv_file} 第 {row_num} 行 Duration(us): {error}'
+                            f'error: {csv_file} row {row_num} Duration(us): {error}'
                         ) from error
                     accelerator_core = (get_safe_value(row, 'Accelerator Core')
                                         if 'Accelerator Core' in row else '')
@@ -495,15 +495,15 @@ def analyze_kernels(csv_file, detail_step_id=None, allow_step_variation=False):
                 except ValidationError:
                     raise
                 except Exception as e:
-                    sys.stderr.write(f'警告: 第 {row_num} 行数据解析失败: {e}\n')
+                    sys.stderr.write(f'warning: failed to parse row {row_num}: {e}\n')
 
             if row_count == 0:
-                raise ValidationError('错误: CSV 文件没有有效数据行')
+                raise ValidationError('error: CSV file has no valid data rows')
 
     except ValidationError:
         raise
     except Exception as e:
-        raise ValidationError(f'错误: 解析 CSV 文件失败: {e}')
+        raise ValidationError(f'error: failed to parse CSV file: {e}')
 
     # A collective reported twice must not be counted twice. Do this per step, after every row
     # is parsed, so pairing sees the whole step and `total_duration` reflects real device work.
@@ -578,8 +578,8 @@ def analyze_kernels(csv_file, detail_step_id=None, allow_step_variation=False):
         else:
             available = list(sorted_steps)
             raise ValidationError(
-                f'错误: Step {detail_step_id} 不存在\n'
-                f'可用的 Step: {", ".join(available)}'
+                f'error: step {detail_step_id} does not exist\n'
+                f'available steps: {", ".join(available)}'
             )
 
     return result, sorted_steps
@@ -803,10 +803,10 @@ def enrich_main(args):
     output_path = args.output if args.output != 'kernels.json' else config_path
 
     if not os.path.exists(config_path):
-        sys.stderr.write(f'错误: 配置文件不存在: {config_path}\n')
+        sys.stderr.write(f'error: config file not found: {config_path}\n')
         sys.exit(1)
     if not os.path.exists(raw_ops_path):
-        sys.stderr.write(f'错误: raw_ops 文件不存在: {raw_ops_path}\n')
+        sys.stderr.write(f'error: raw_ops file not found: {raw_ops_path}\n')
         sys.exit(1)
 
     with open(config_path, 'r', encoding='utf-8') as f:
@@ -819,7 +819,7 @@ def enrich_main(args):
 
     with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(enriched, f, indent=2, ensure_ascii=False)
-    print(f'Enriched config 已保存到: {output_path}')
+    print(f'Enriched config saved to: {output_path}')
 
 
 def main():
@@ -837,13 +837,13 @@ def main():
             operators_json = result['selected_step_operators']
             with open(args.output, 'w', encoding='utf-8') as f:
                 json.dump(operators_json, f, indent=2, ensure_ascii=False)
-            print(f'Operators JSON 已保存到: {args.output}')
+            print(f'Operators JSON saved to: {args.output}')
 
         if args.details and 'selected_step_operators_details' in result:
             details_json = result['selected_step_operators_details']
             with open(args.details, 'w', encoding='utf-8') as f:
                 json.dump(details_json, f, indent=2, ensure_ascii=False)
-            print(f'Details JSON 已保存到: {args.details}')
+            print(f'Details JSON saved to: {args.details}')
 
         if args.compact_out and 'selected_step_operators' in result:
             compact_json = build_compact_view(result['selected_step_operators'])
@@ -852,14 +852,14 @@ def main():
             src_n = compact_json['kernel_count']
             cmp_n = compact_json['compact_operator_count']
             saved = (1 - cmp_n / src_n) * 100 if src_n else 0
-            print(f'Compact JSON 已保存到: {args.compact_out} '
-                  f'(原 {src_n} 算子 → {cmp_n} 条目，折叠率 {saved:.1f}%)')
+            print(f'Compact JSON saved to: {args.compact_out} '
+                  f'({src_n} operators -> {cmp_n} entries, {saved:.1f}% folded)')
 
         if args.markdown:
             markdown_content = generate_markdown(result, args.file)
             with open(args.markdown, 'w', encoding='utf-8') as f:
                 f.write(markdown_content)
-            print(f'Summary Markdown 已保存到: {args.markdown}')
+            print(f'Summary Markdown saved to: {args.markdown}')
 
     except ValidationError as e:
         sys.stderr.write(str(e) + '\n')
@@ -868,7 +868,7 @@ def main():
         sys.stderr.write(str(e) + '\n')
         sys.exit(1)
     except Exception as e:
-        sys.stderr.write(f'错误: 未知错误: {e}\n')
+        sys.stderr.write(f'error: unknown error: {e}\n')
         sys.exit(1)
 
 

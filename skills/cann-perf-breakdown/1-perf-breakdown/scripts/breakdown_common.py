@@ -40,7 +40,7 @@ from pathlib import Path
 #: Marker recorded by extract_model_manifest.py when the deployed checkpoint's config.json
 #: could not be read. Everything it could not confirm falls back to Python default args,
 #: which describe a model *family* rather than this deployment.
-UNREACHABLE_CHECKPOINT_MARKER = "checkpoint config.json 不可达"
+UNREACHABLE_CHECKPOINT_MARKER = "checkpoint config.json is unreachable"
 
 #: Manifest facts whose confidence backs `num_main_layers`.
 LAYER_COUNT_FACT_KEYS = ("num_layers", "num_hidden_layers", "n_layer")

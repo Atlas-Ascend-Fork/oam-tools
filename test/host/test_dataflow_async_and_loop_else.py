@@ -31,6 +31,7 @@ import ast
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import textwrap
@@ -323,9 +324,36 @@ def test_async_with_is_reported_like_with(tmp_path, spelling, construct):
     assert entry["call_symbols"] == ["self.proc"]
     assert module["calls"] == []
     assert entry["reason"] == (
-        f"{construct} 包含 submodule 调用，此 reducer 无法确定其执行语义；"
-        f"需要显式 deviation 声明"
+        f"{construct} contains a submodule call, but this reducer cannot"
+        f" determine its execution semantics; declare an explicit deviation"
     )
+
+
+def test_unhandled_control_flow_reason_is_english_only(tmp_path, monkeypatch):
+    """A CONTROL_FLOW_NODES member with no handler must report in English.
+
+    The reason is written into dataflow_source.json, so mixed-language text
+    here leaks into every downstream tool that reads the report.
+    """
+    module = load_script_module()
+    original = module.CONTROL_FLOW_NODES
+    # No real construct reaches `_unhandled_control_flow` today; adding a
+    # handler-less member to the dispatch tuple is what a future statement type
+    # would do, and is the only way to exercise this report path.
+    monkeypatch.setattr(module, "CONTROL_FLOW_NODES", original + (ast.Assert,))
+    graph = module.ForwardGraph(
+        "Model",
+        ast.parse("def forward(self, x):\n    assert x\n    return x\n").body[0],
+    )
+    graph.build()
+    (entry,) = graph.unsupported
+    assert entry["construct"] == "Assert"
+    assert entry["reason"] == (
+        "Assert is a control-flow node, but this reducer has no corresponding "
+        "reduction branch, so its execution semantics cannot be determined; "
+        "declare it explicitly in config.deviations"
+    )
+    assert not re.search(r"[\u4e00-\u9fff]", entry["reason"])
 
 
 def test_async_constructs_are_in_the_control_flow_node_set():
