@@ -510,6 +510,7 @@ TEST_F(PLATFORM_UTEST, MiniV3_FeatureIsSupport)
     EXPECT_TRUE(platform->FeatureIsSupport(PLATFORM_TASK_AICPU));
     EXPECT_TRUE(platform->FeatureIsSupport(PLATFORM_TASK_AU_PMU));
     EXPECT_TRUE(platform->FeatureIsSupport(PLATFORM_SYS_DEVICE_NIC));
+    EXPECT_FALSE(platform->FeatureIsSupport(PLATFORM_TASK_BLOCK));
     EXPECT_FALSE(platform->FeatureIsSupport(PLATFORM_TASK_PUEXCT_PMU));
     EXPECT_FALSE(platform->FeatureIsSupport(PLATFORM_MC2));
 }

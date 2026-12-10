@@ -84,7 +84,6 @@ struct ProfileParams : public BaseInfo {
     std::string ts_timeline;
     std::string ts_keypoint;
     std::string ts_memcpy;
-    std::string taskTsfw;
     std::string ai_vector_status;
     std::string ts_fw_training; // unused
     std::string hwts_log;
@@ -132,7 +131,6 @@ struct ProfileParams : public BaseInfo {
     std::string qosProfiling;
     std::string qosEvents;
     std::vector<uint8_t> qosEventId;
-    std::string memServiceflow;
 
     std::string l2CacheTaskProfiling;
     std::string l2CacheTaskProfilingEvents;
@@ -250,7 +248,6 @@ struct ProfileParams : public BaseInfo {
           npuEvents(""),
           ntsMetrics(""),
           ntsPmuEvents(""),
-          taskTsfw("off"),
           sysLp("on"),
           sysLpFreq(DEFAULT_PROFILING_INTERVAL_10000US),
           aicScale("all"),
@@ -451,7 +448,6 @@ struct ProfileParams : public BaseInfo {
         SET_VALUE(object, pid_sampling_interval);
         SET_VALUE(object, hardware_mem);
         SET_VALUE(object, hardware_mem_sampling_interval);
-        SET_VALUE(object, memServiceflow);
         SET_VALUE(object, io_profiling);
         SET_VALUE(object, io_sampling_interval);
         SET_VALUE(object, interconnection_profiling);
@@ -505,7 +501,6 @@ struct ProfileParams : public BaseInfo {
         SET_VALUE(object, ts_memcpy);
         SET_VALUE(object, ts_keypoint);
         SET_VALUE(object, ai_vector_status);
-        SET_VALUE(object, taskTsfw);
         SET_VALUE(object, ts_fw_training);
         SET_VALUE(object, hwts_log);
         SET_VALUE(object, hwts_log1);
@@ -640,7 +635,6 @@ struct ProfileParams : public BaseInfo {
         FROM_INT_VALUE(object, pid_sampling_interval, DEFAULT_PROFILING_INTERVAL_10MS);
         FROM_STRING_VALUE(object, hardware_mem);
         FROM_INT_VALUE(object, hardware_mem_sampling_interval, DEFAULT_PROFILING_INTERVAL_20000US);
-        FROM_STRING_VALUE(object, memServiceflow);
         FROM_STRING_VALUE(object, io_profiling);
         FROM_INT_VALUE(object, io_sampling_interval, DEFAULT_PROFILING_INTERVAL_10MS);
         FROM_STRING_VALUE(object, interconnection_profiling);
@@ -695,7 +689,6 @@ struct ProfileParams : public BaseInfo {
         FROM_STRING_VALUE(object, ts_memcpy);
         FROM_STRING_VALUE(object, ts_keypoint);
         FROM_STRING_VALUE(object, ai_vector_status);
-        FROM_STRING_VALUE(object, taskTsfw);
         FROM_STRING_VALUE(object, ts_fw_training);
         FROM_STRING_VALUE(object, hwts_log);
         FROM_STRING_VALUE(object, hwts_log1);

@@ -390,7 +390,6 @@ TEST_F(DRIVER_AI_DRV_API_TEST, DrvTsFwStart)
     profileParams->ts_cpu_usage = "on";
     profileParams->ai_core_status = "on";
     profileParams->ai_vector_status = "on";
-    profileParams->taskTsfw = "on";
     MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
 
     EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvTsFwStart(peripheralCfg, profileParams));

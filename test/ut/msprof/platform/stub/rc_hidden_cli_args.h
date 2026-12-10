@@ -55,7 +55,7 @@ inline const std::vector<std::string>& RcCollectCliArgs()
                                          "instr-profiling",
                                          "instr-profiling-freq"};
         AppendRcCliArgs(list, RcDynProfCliArgs());
-        AppendRcCliArgs(list, {"sys-lp", "sys-lp-freq", "sys-mem-serviceflow"});
+        AppendRcCliArgs(list, {"sys-lp", "sys-lp-freq"});
         return list;
     }();
     return args;

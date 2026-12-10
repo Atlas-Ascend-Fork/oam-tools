@@ -21,7 +21,7 @@ msprof [options] <app>
 
 - app参数说明请参见[app参数说明](general_collect_commands.md#app参数说明)，options参数说明请参见[参数说明](#参数说明)。
 - Ascend EP场景下，使用msprof命令行方式采集整网推理Profiling数据时，如果通过配置`--llc-profiling`、`--sys-cpu-profiling`、`--sys-profiling`和`--sys-pid-profiling`采集项采集相应数据，采集完成后，除`--sys-cpu-profiling`采集项仅生成TS CPU数据外，其余采集项均不会生成数据；但在不传入用户程序时，配置上述几个采集项均会有数据生成。
-- 系统级采集（如`--sys-lp`）在同一个Device上不支持多进程同时开启；如需在该Device上启动新的系统级采集任务，请等待已有采集任务结束后再执行。
+- 系统级采集在同一个Device上不支持多进程同时开启；如需在该Device上启动新的系统级采集任务，请等待已有采集任务结束后再执行。
 <!-- end id1 -->
 
 <!-- npu="950,A3" id2 -->
@@ -306,7 +306,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 <!-- npu="950,A3,910b" id46 -->
 ### instr-profiling
 
---instr-profiling=<instr-profiling-value\>：可选，AI Core（包括AIC和AIV核）的带宽和时延采集开关，可选on或off，默认值为off。
+--instr-profiling=<instr-profiling-value\>：可选，AI Core（包括AIC和AIV核）的带宽和时延采集开关，可选on或off，默认值为off。此开关后续版本会废弃。
 
 仅以下型号支持该参数：
 
@@ -331,7 +331,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 <!-- npu="A3,910b" id53 -->
 ### instr-profiling-freq
 
---instr-profiling-freq=<instr-profiling-freq-value\>：可选，AI Core（包括AIC和AIV核）的带宽和时延采样间隔，范围\[300,30000\]，默认值为1000，单位cycle。系统对AI Core带宽和延时的真实采集频率=处理器的运行频率/该参数取值，假设AI Core运行频率为5000Hz，该参数取值为1000，则最终采集频率为5Hz，即每秒钟采集5次。
+--instr-profiling-freq=<instr-profiling-freq-value\>：可选，AI Core（包括AIC和AIV核）的带宽和时延采样间隔，范围\[300,30000\]，默认值为1000，单位cycle。系统对AI Core带宽和延时的真实采集频率=处理器的运行频率/该参数取值，假设AI Core运行频率为5000Hz，该参数取值为1000，则最终采集频率为5Hz，即每秒钟采集5次。此开关后续版本会废弃。
 
 该参数使用前需要`--instr-profiling`设置为on。
 

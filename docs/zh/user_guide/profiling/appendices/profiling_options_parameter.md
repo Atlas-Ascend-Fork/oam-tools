@@ -158,6 +158,9 @@
   - Atlas A3系列产品：不支持该开关，通过instr\_profiling\_freq控制该功能。<!-- end id26 -->
   <!-- npu="950" id27 -->
   - Ascend 950PR&950DT系列产品：支持，但可能会因最后一段指令的统计时间超长导致统计不准确，建议使用msprof op方式采集。
+
+      > [!NOTE]说明
+      >此开关后续版本会废弃。
   <!-- end id27 -->
 
 - instr\_profiling\_freq：AI Core和AI Vector的带宽和延时采集开关，配置了采集频率即开启相关采集能力。仅单算子场景支持。范围\[300,30000\]，单位Hz。
@@ -166,9 +169,13 @@
   <!-- end id28 -->
   <!-- npu="910b" id29 -->
   - Atlas A2系列产品：支持。
+      > [!NOTE]说明
+      >此开关后续版本会废弃。
   <!-- end id29 -->
   <!-- npu="A3" id30 -->
   - Atlas A3系列产品：支持。
+      > [!NOTE]说明
+      >此开关后续版本会废弃。
   <!-- end id30 -->
   <!-- npu="950" id31 -->
   - Ascend 950PR&950DT系列产品：不支持该开关，通过instr\_profiling控制该功能。
