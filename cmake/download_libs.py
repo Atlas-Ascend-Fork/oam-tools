@@ -333,8 +333,9 @@ if __name__ == "__main__":
     if not fetched_bundle_tars:
         logging.error(
             "no bundle tarball downloaded for branch %s; "
-            "offline build cannot use prestaged bundle",
+            "offline build cannot use prestaged bundle, expected bundle tarballs: %s",
             bundle_branch,
+            bundle_tars,
         )
         sys.exit(1)
     write_bundle_branch_metadata(bundle_branch, fetched_bundle_tars)
