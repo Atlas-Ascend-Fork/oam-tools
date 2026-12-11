@@ -102,19 +102,19 @@
          export HCCL_TEST_USE_DEVS="4,5,6,7"
          ```
 
-       - Collect performance data when executing HCCL Test.
+        - Collect performance data when executing HCCL Test.
 
-         ```bash
-         # "1" enables profiling, and "0" disables profiling. The default value is "0". When profiling is enabled, profile data is collected during HCCL Test execution.
-         export HCCL_TEST_PROFILING=1
-         # Specify the path for storing profiling data. The default value is "/var/log/npu/profiling".
-         export HCCL_TEST_PROFILING_PATH=/home/profiling
-         ```
+          ```bash
+          # Value: 0|1|off|all|L0|L1. Default: "0" (disabled); 1/all/L0/L1 enable profiling at the corresponding collection level.
+          export HCCL_TEST_PROFILING=L1
+          # Specify the path for storing profiling data. The default value is "/var/log/npu/profiling".
+          export HCCL_TEST_PROFILING_PATH=/home/profiling
+          ```
 
-         If HCCL_TEST_PROFILING is enabled, profiling data is generated in the directory specified by HCCL_TEST_PROFILING_PATH after HCCL Test execution is complete. For details about how to parse the performance data, see the "msProf Performance Data Parsing" section in *[Performance Tuning Tool](https://gitcode.com/cann/docs/blob/master/docs/en/profiling/profiling_menu.md)*.
+          If HCCL_TEST_PROFILING is enabled, profiling data is generated in the directory specified by HCCL_TEST_PROFILING_PATH after HCCL Test execution is complete. For details about how to parse the performance data, see the "msProf Performance Data Parsing" section in *[Performance Tuning Tool](https://gitcode.com/cann/docs/blob/master/docs/en/profiling/profiling_menu.md)*.
 
-         > [!CAUTION] Caution
-         > Enabling profiling affects the performance of collective communication operators.
+          > [!CAUTION] Caution
+          > Enabling profiling affects the performance of collective communication operators.
 
 3. Configure the Hostfile.
 

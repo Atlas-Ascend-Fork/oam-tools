@@ -100,19 +100,19 @@
          export HCCL_TEST_USE_DEVS="4,5,6,7"
          ```
 
-       - 执行HCCL Test时采集性能数据。
+        - 执行HCCL Test时采集性能数据。
 
-         ```bash
-         # “1”代表开启profiling，“0”代表关闭profiling，默认值为“0”，开启时，执行HCCL Test时采集性能数据
-         export HCCL_TEST_PROFILING=1
-         # 指定profiling数据存放路径，默认为“/var/log/npu/profiling”
-         export HCCL_TEST_PROFILING_PATH=/home/profiling
-         ```
+          ```bash
+          # 取值：0|1|off|all|L0|L1，默认值为“0”（关闭）；1/all/L0/L1表示开启profiling及对应采集级别。
+          export HCCL_TEST_PROFILING=L1
+          # 指定profiling数据存放路径，默认为“/var/log/npu/profiling”
+          export HCCL_TEST_PROFILING_PATH=/home/profiling
+          ```
 
-         若开启HCCL_TEST_PROFILING，HCCL Test工具执行完成后会在HCCL_TEST_PROFILING_PATH指定目录下生成profiling数据，性能数据的解析可参见《[性能调优工具](https://gitcode.com/cann/docs/blob/master/docs/zh/profiling/profiling_menu.md)》的“msProf性能数据解析”章节。
+          若开启HCCL_TEST_PROFILING，HCCL Test工具执行完成后会在HCCL_TEST_PROFILING_PATH指定目录下生成profiling数据，性能数据的解析可参见《[性能调优工具](https://gitcode.com/cann/docs/blob/master/docs/zh/profiling/profiling_menu.md)》的“msProf性能数据解析”章节。
 
-         > [!CAUTION]注意
-         > 开启Profiling后，会对集合通信算子性能产生影响。
+          > [!CAUTION]注意
+          > 开启Profiling后，会对集合通信算子性能产生影响。
 
 3. 配置Hostfile文件。
 

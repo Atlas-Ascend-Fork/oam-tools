@@ -94,9 +94,15 @@ int main(int argc, char* argv[])
     }
 
     begin = system_clock::now();
+    if (hccl_test->enable_timestamp) {
+        printf("Start time: %s\n", FormatTimePoint(begin).c_str());
+    }
     ret = hccl_test->start_test();
     diff = duration_cast<microseconds>(system_clock::now() - begin).count();
     HCCL_TEST_LOG("start_test success, take time[%lld us].\n", diff);
+    if (hccl_test->enable_timestamp) {
+        printf("End time: %s\n", FormatTimePoint(system_clock::now()).c_str());
+    }
 
 hccltesterr1:
     // 销毁环境变量申请的资源

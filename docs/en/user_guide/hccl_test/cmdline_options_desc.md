@@ -224,3 +224,7 @@ This section describes only the common parameters of the Open MPI tool. For more
 
     > [!NOTE] Note
     > In large-scale cluster scenarios, enabling result verification increases the execution time of the HCCL Test tool.
+
+- **-T or --timestamp**: optional. Prints the start time and end time of the test.
+
+  Disabled by default. When enabled, `Start time: <YYYY-MM-DD HH:MM:SS.mmm>` is printed when the test starts and `End time: <YYYY-MM-DD HH:MM:SS.mmm>` is printed when the test ends (millisecond precision), facilitating alignment with log timestamps for troubleshooting.

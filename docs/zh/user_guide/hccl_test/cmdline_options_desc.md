@@ -222,3 +222,7 @@
 
     > [!NOTE]说明
     > 大规模集群场景下，开启结果校验会使HCCL Test工具的执行耗时增加。
+
+- **-T 或 --timestamp**：可选，输出测试的开始时间与结束时间。
+
+  默认关闭。开启时，测试开始时打印 `Start time: <YYYY-MM-DD HH:MM:SS.mmm>`，测试结束时打印 `End time: <YYYY-MM-DD HH:MM:SS.mmm>`（毫秒精度），便于与日志时间戳对齐定位。

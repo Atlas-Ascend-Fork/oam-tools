@@ -22,6 +22,7 @@
 #include <getopt.h>
 #include <unistd.h>
 #include <vector>
+#include <string>
 #include <stdarg.h>
 #include "hccl/hccl.h"
 #include <hccl/hccl_types.h>
@@ -114,6 +115,17 @@ const size_t SYMMETRIC_MEMORY_STRIDE = 16ULL;
 
 #endif
 
+inline std::string FormatTimePoint(const std::chrono::system_clock::time_point& tp)
+{
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(tp.time_since_epoch()) % 1000;
+    std::time_t t = std::chrono::system_clock::to_time_t(tp);
+    char buf[32] = {0};
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&t));
+    std::string result(buf);
+    result += "." + std::to_string(ms.count());
+    return result;
+}
+
 namespace hccl {
 class HcclTest {
 public:
@@ -145,6 +157,7 @@ public:
     virtual int destroy_hcclComm();
 
     int get_env_resource();
+    int parse_profiling_env(const char* profiling_env);
     int set_env_resource();
     int release_env_resource();
 
@@ -216,6 +229,7 @@ public:
     int rank_size = 0;
     int accelerator_config = 0;
     int only_device_exec_time = 0;
+    bool enable_timestamp{false};
 
     aclrtStream sync_stream;
     aclrtStream stream;
@@ -240,6 +254,7 @@ private:
     int local_rank = 0;
     int npus = -1;
     int profiling_flag = 0;
+    std::string profiling_level;
     aclprofConfig* profiling_config = NULL;
     int npus_flag = 0;
     int nslb_flag = 0;
