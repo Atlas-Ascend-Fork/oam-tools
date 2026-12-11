@@ -30,6 +30,7 @@ discarded and counted in the JSON summary.
 """
 import argparse
 import json
+import math
 
 
 def event_start(event):
@@ -55,6 +56,8 @@ def main():
                     help="context kept on each side, so a counter sampled just outside the "
                          "step still renders at the window edge")
     args = ap.parse_args()
+    if not math.isfinite(args.pad_us) or args.pad_us < 0:
+        ap.error("--pad-us must be finite and non-negative")
 
     with open(args.raw_ops, encoding="utf-8") as fh:
         ops = json.load(fh)["operators"]
