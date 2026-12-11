@@ -307,6 +307,7 @@ std::vector<struct option> build_longopts(bool isNewGenSoc)
     opts.push_back({"help", no_argument, 0, 'h'});
     opts.push_back({"onlydevicetime", required_argument, 0, 't'});
     opts.push_back({"symmetric_memory", required_argument, 0, 'm'});
+    opts.push_back({"timestamp", no_argument, 0, 'T'});
     if (isNewGenSoc) {
         opts.push_back({"accelerator", required_argument, 0, 'a'});
     } else {
@@ -346,6 +347,7 @@ void HcclTest::print_help()
     }
     printf("[-t, --onlydevicetime 0:disabled 1:enabled. When -t is 1,-n and -w must be less than or equal to 100, not "
            "support aicpu_ts.] \n\t");
+    printf("[-T, --timestamp Print Start time and End time after test output] \n\t");
     printf("[-h,--help]\n");
     return;
 }
@@ -530,23 +532,34 @@ int HcclTest::check_cmd_line()
     return 0;
 }
 
+int HcclTest::parse_profiling_env(const char* profiling_env)
+{
+    std::string profStr(profiling_env);
+    std::string profLower = profStr;
+    for (auto& c : profLower) {
+        c = (char)tolower((unsigned char)c);
+    }
+    if (profLower.empty() || profLower == "0" || profLower == "off") {
+        profiling_flag = 0;
+        profiling_level.clear();
+    } else if (profLower == "1" || profLower == "all" || profLower == "l0" || profLower == "l1") {
+        profiling_flag = 1;
+        profiling_level = profLower;
+    } else {
+        printf("Check whether HCCL_TEST_PROFILING is 0, 1, off, all, L0 or L1.\n"
+               "Note: L0 only collects operator dispatch/execution time and does NOT collect HCCL "
+               "operator data; use L1 for HCCL analysis.\n");
+        return -1;
+    }
+    return 0;
+}
+
 int HcclTest::get_env_resource()
 {
     // 支持profiling
     const char* profiling_env = getenv("HCCL_TEST_PROFILING");
     if (profiling_env != NULL) {
-        profiling_flag = atoi(profiling_env);
-        u32 nLength = sal_str_len(profiling_env);
-        // 校验：入参为字符
-        for (u32 index = 0; index < nLength; index++) {
-            if (!isdigit(profiling_env[index])) {
-                printf("Check whether HCCL_TEST_PROFILING is 0 or 1.\n");
-                return -1;
-            }
-        }
-        // 校验：入参非0非1
-        if (profiling_flag != 0 && profiling_flag != 1) {
-            printf("Check whether HCCL_TEST_PROFILING is 0 or 1.\n");
+        if (parse_profiling_env(profiling_env) != 0) {
             return -1;
         }
     }
@@ -586,8 +599,15 @@ int HcclTest::get_env_resource()
             prof_path = profiling_env_path;
         }
         aclprofInit(prof_path.c_str(), prof_path.size());
-        uint32_t profSwitch = ACL_PROF_ACL_API | ACL_PROF_TASK_TIME | ACL_PROF_AICORE_METRICS | ACL_PROF_AICPU
-                              | ACL_PROF_HCCL_TRACE | ACL_PROF_MSPROFTX | ACL_PROF_RUNTIME_API;
+        uint64_t profSwitch;
+        if (profiling_level == "1" || profiling_level == "all") {
+            profSwitch = ACL_PROF_ACL_API | ACL_PROF_TASK_TIME | ACL_PROF_AICORE_METRICS | ACL_PROF_AICPU
+                         | ACL_PROF_HCCL_TRACE | ACL_PROF_MSPROFTX | ACL_PROF_RUNTIME_API;
+        } else if (profiling_level == "l0") {
+            profSwitch = ACL_PROF_TASK_TIME_L0 | ACL_PROF_ACL_API;
+        } else {
+            profSwitch = ACL_PROF_TASK_TIME | ACL_PROF_ACL_API | ACL_PROF_HCCL_TRACE | ACL_PROF_AICORE_METRICS;
+        }
         uint32_t deviceIdList = dev_id;
         int devNum = 1;
         profiling_config = aclprofCreateConfig(&deviceIdList, devNum, ACL_AICORE_PIPE_UTILIZATION, nullptr, profSwitch);
@@ -682,6 +702,9 @@ int HcclTest::parse_opt(int opt)
         case 't':
             only_device_exec_time = strtol_alldigit(optarg);
             break;
+        case 'T':
+            enable_timestamp = true;
+            break;
         case 'h':
             print_help();
             return 1;
@@ -700,7 +723,7 @@ int HcclTest::parse_cmd_line(int argc, char* argv[])
     int ret = 0;
     long parsed;
     bool isNewGenSoc = IsNewGenSoc();
-    std::string shortopts = isNewGenSoc ? "o:d:b:e:i:f:r:n:w:c:p:a:t:m:R:h" : "o:d:b:e:i:f:r:n:w:c:p:z:s:t:m:R:h";
+    std::string shortopts = isNewGenSoc ? "o:d:b:e:i:f:r:n:w:c:p:a:t:m:R:hT" : "o:d:b:e:i:f:r:n:w:c:p:z:s:t:m:R:hT";
     std::vector<struct option> longopts = build_longopts(isNewGenSoc);
 
     const char* opModeEnv = getenv("HCCL_OP_EXPANSION_MODE");
