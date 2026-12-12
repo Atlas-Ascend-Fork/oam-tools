@@ -59,7 +59,7 @@ class AsysAnalyze:
 
     def write_res_file(self, file_name, file_content):
         try:
-            flags = os.O_WRONLY | os.O_CREAT
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
             modes = stat.S_IWUSR | stat.S_IRUSR
             with os.fdopen(
                 os.open(f"{self.output}/{file_name}", flags, modes), "w"

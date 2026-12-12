@@ -698,6 +698,13 @@ class TestAsysAnalyze(AssertTest):
         parse.write_res_file("result.txt", None)
         self.assertTrue("invalid content" in caplog.text)
 
+    def test_asys_analyze_write_res_file_truncates_previous_content(self, tmp_path):
+        parse = object.__new__(AsysAnalyze)
+        parse.output = str(tmp_path)
+        parse.write_res_file("result.txt", "A" * 100)
+        parse.write_res_file("result.txt", "short")
+        self.assertTrue((tmp_path / "result.txt").read_text() == "short")
+
     def test_asys_analyze_get_line_with_addr2line(self, mocker):
         self.assertTrue(True)
 
