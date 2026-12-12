@@ -95,7 +95,10 @@ class TestCollectStackAtrace(AssertTest):
         )
         obj = AscendTraceDll()
         obj.send_signal_to_pid(True, 12345)
-        expected_msg = "Send signal failed, error msg: 'AsysTraceNoSigqueue' object has no attribute 'sigqueue'."
+        expected_msg = (
+            "Failed to send signal 35 to process 12345, "
+            "error msg: 'AsysTraceNoSigqueue' object has no attribute 'sigqueue'."
+        )
         self.assertTrue(expected_msg in caplog.text)
 
     def test_get_target_work_path_decode_error(self, mocker):
@@ -142,7 +145,10 @@ class TestCollectStackAtrace(AssertTest):
         )
         obj = AscendTraceDll()
         obj.parse_stackcore_bin_to_txt("./test.bin")
-        self.assertTrue("Parse stackcore bin file failed, error msg:" in caplog.text)
+        self.assertTrue(
+            "Failed to parse the stackcore bin file ./test.bin, error msg:"
+            in caplog.text
+        )
 
     def test_collect_stacktrace_parse_bin_error(self, mocker):
         mocker.patch(
@@ -298,6 +304,44 @@ class TestCollectStackAtrace(AssertTest):
         AsysStackTrace().run()
         self.assertTrue("No such process, id: 9999999999999999." in caplog.text)
 
+    def test_collect_stacktrace_warning_uses_the_signal_actually_sent(
+        self, mocker, caplog
+    ):
+        # The warning names the signal that is about to be sent: the number must
+        # come from the same source as the sigqueue call (common.const.SIGRTMIN).
+        mocker.patch(
+            "collect.stacktrace.interface.LoadSoType.get_ascend_trace",
+            return_value=AsysTrace(),
+        )
+        mocker.patch("collect.stacktrace.stacktrace_collect.f.remove_dir")
+        mocker.patch(
+            "collect.stacktrace.stacktrace_collect.popen_run_cmd",
+            return_value="PID TTY TIME CMD\n12345 pts/2 00:00:00 python3 asys.py",
+        )
+        mocker.patch("os.kill", return_value=True)
+        mocker.patch(
+            "collect.stacktrace.stacktrace_collect.AsysStackTrace._check_remote_id_alive",
+            return_value="12345",
+        )
+        mocker.patch("collect.stacktrace.stacktrace_collect.input", return_value="y")
+        mocker.patch("collect.stacktrace.stacktrace_collect.SIGRTMIN", 40)
+        args = Namespace(
+            subparser_name="collect",
+            task_dir=None,
+            output=None,
+            tar=None,
+            r="stacktrace",
+            remote=12345,
+            all=True,
+            quiet=None,
+            timeout=None,
+        )
+        ParamDict().set_args(args)
+
+        AsysStackTrace().run()
+
+        assert "This command sends signal 41 to process 12345." in caplog.text
+
     def test_collect_stacktrace_parallel_pid_error(self, mocker, caplog):
         mocker.patch(
             "collect.stacktrace.interface.LoadSoType.get_ascend_trace",
@@ -328,7 +372,7 @@ class TestCollectStackAtrace(AssertTest):
         ParamDict().set_args(args)
         ret = AsysStackTrace().run()
         self.assertTrue(not ret)
-        self.assertTrue("Get pid failed by remote: 12345." in caplog.text)
+        self.assertTrue("Failed to get the TID list of process 12345," in caplog.text)
 
     def test_collect_stacktrace_parallel_remote_error(self, mocker, caplog):
         mocker.patch(
@@ -364,7 +408,9 @@ class TestCollectStackAtrace(AssertTest):
         ParamDict().set_args(args)
         ret = AsysStackTrace().run()
         self.assertTrue(not ret)
-        self.assertTrue("Collect stacktrace not support Parallelism." in caplog.text)
+        self.assertTrue(
+            "Collect stacktrace does not support parallelism." in caplog.text
+        )
 
     def test_collect_stacktrace_parallel_all_tid_error(self, mocker, caplog):
         mocker.patch(
@@ -404,7 +450,9 @@ class TestCollectStackAtrace(AssertTest):
         ParamDict().set_args(args)
         ret = AsysStackTrace().run()
         self.assertTrue(not ret)
-        self.assertTrue("Collect stacktrace not support Parallelism." in caplog.text)
+        self.assertTrue(
+            "Collect stacktrace does not support parallelism." in caplog.text
+        )
 
     def test_collect_stacktrace_parallel_tid_error(self, mocker, caplog):
         mocker.patch(
@@ -444,7 +492,9 @@ class TestCollectStackAtrace(AssertTest):
         ParamDict().set_args(args)
         ret = AsysStackTrace().run()
         self.assertTrue(not ret)
-        self.assertTrue("Collect stacktrace not support Parallelism." in caplog.text)
+        self.assertTrue(
+            "Collect stacktrace does not support parallelism." in caplog.text
+        )
 
     def test_collect_stacktrace_parallel_other_all_remote_id(self, mocker):
         """

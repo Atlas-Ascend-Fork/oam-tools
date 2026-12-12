@@ -287,7 +287,7 @@ class TestLaunch(AssertTest):
         caplog.set_level(logging.ERROR)
         self.assertTrue(not asys.main())
         expected_message = (
-            f'Argument "{arg_name.lstrip("-")}" no executable script, '
+            f'Argument "{arg_name.lstrip("-")}" has no executable script, '
             f'argument value: "{arg_val}"'
         )
         assert any(

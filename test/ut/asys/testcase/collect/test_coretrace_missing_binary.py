@@ -65,7 +65,7 @@ class TestCoretraceMissingBinary:
         warnings = [
             record
             for record in caplog.records
-            if "is not exists" in record.getMessage()
+            if "does not exist" in record.getMessage()
         ]
         assert len(warnings) == 1
 
@@ -83,6 +83,6 @@ class TestCoretraceMissingBinary:
         warnings = [
             record
             for record in caplog.records
-            if "is not exists" in record.getMessage()
+            if "does not exist" in record.getMessage()
         ]
         assert len(warnings) == 2

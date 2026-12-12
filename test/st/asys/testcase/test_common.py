@@ -60,8 +60,8 @@ class TestCommon(AssertTest):
             ("append_write_file", "failed in write file"),
             ("delete_dirs", "Delete intermediate"),
             ("copy_dir", "The output directory cannot be in the data directory"),
-            ("collect_file_to_dir", "Unknown mode in collect file"),
-            ("collect_dir", "Unknown mode in collect directory"),
+            ("collect_file_to_dir", "Unknown mode"),
+            ("collect_dir", "Unknown mode"),
         ],
     )
     def test_file_operator_error(self, mocker, test_fun, check_res, caplog):

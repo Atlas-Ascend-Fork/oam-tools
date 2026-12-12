@@ -466,7 +466,7 @@ class TestAsysDiagnose(AssertTest):
             self.assertTrue(AsysDiagnose().run() is res)
         else:
             AsysDiagnose().run()
-            self.assertTrue("Run stress_detect failed" in caplog.text)
+            self.assertTrue("Failed to run stress_detect" in caplog.text)
 
     @pytest.mark.parametrize(
         ["run_mode"], [("stress_detect",), ("hbm_detect",), ("cpu_detect",)]
@@ -557,7 +557,8 @@ class TestAsysDiagnose(AssertTest):
         ParamDict().set_args(Args())
         self.assertTrue(AsysDiagnose().run() is False)
         self.assertTrue(
-            "The value of timeout must be in the range of [0, 604800]." in caplog.text
+            "The value of timeout must be in the range of [0, 604800] seconds, input: -1."
+            in caplog.text
         )
 
     def test_diagnose_run_cpu_timeout_le_one(self, mocker, caplog):
@@ -582,7 +583,8 @@ class TestAsysDiagnose(AssertTest):
         ParamDict().set_args(Args())
         self.assertTrue(AsysDiagnose().run() is False)
         self.assertTrue(
-            "The value of timeout must be in the range of [1, 604800]." in caplog.text
+            "The value of timeout must be in the range of [1, 604800] seconds, input: 0."
+            in caplog.text
         )
 
     def test_diagnose_run_hbm_timeout_not_int(self, mocker):
@@ -666,7 +668,8 @@ class TestAsysDiagnose(AssertTest):
         ParamDict().set_args(Args())
         self.assertTrue(AsysDiagnose().run())
         self.assertTrue(
-            "Run hbm detect failed, error_msg: 'AsysDiagnose2' object has no attribute 'AmlHbmDetectWithType'"
+            "Failed to run hbm detect, device_id: " in caplog.text
+            and "error_msg: 'AsysDiagnose2' object has no attribute 'AmlHbmDetectWithType'"
             in caplog.text
         )
 
@@ -692,7 +695,8 @@ class TestAsysDiagnose(AssertTest):
         ParamDict().set_args(Args())
         self.assertTrue(AsysDiagnose().run())
         self.assertTrue(
-            "Run cpu detect failed, error_msg: 'AsysDiagnose2' object has no attribute 'AmlCpuDetect'"
+            "Failed to run cpu detect, device_id: " in caplog.text
+            and "error_msg: 'AsysDiagnose2' object has no attribute 'AmlCpuDetect'"
             in caplog.text
         )
 
@@ -711,8 +715,8 @@ class TestAsysDiagnose(AssertTest):
         run_hbm(device_id, device_obj, ret)
         self.assertTrue(ret == [1, ["Warn", "0"]])
         self.assertTrue(
-            "Run hbm detect failed, error_msg: 'HbmMocker' object has no attribute 'ascend_ml'"
-            in caplog.text
+            "Failed to run hbm detect, device_id: 1, "
+            "error_msg: 'HbmMocker' object has no attribute 'ascend_ml'" in caplog.text
         )
 
     def test_diagnose_run_cpu_master_id_error(self):
@@ -763,19 +767,23 @@ class TestAsysDiagnose(AssertTest):
 
         if device_id is False:
             self.assertTrue(not AsysDiagnose().run())
+            # 芯片信息查询失败（Unknown）不能报成"芯片不支持"
             self.assertTrue(
-                "The diagnose command does not support on device_0: Unknown."
-                in caplog.text
+                "Failed to get chip info of device 0, "
+                "please check the device status and the driver." in caplog.text
             )
             self.assertTrue(
-                "The diagnose command does not support on device_3: Unknown."
-                in caplog.text
+                "Failed to get chip info of device 3, "
+                "please check the device status and the driver." in caplog.text
             )
+            self.assertTrue("does not support" not in caplog.text)
         elif device_id in [0, 1]:
             self.assertTrue(not AsysDiagnose().run())
             self.assertTrue(
-                "The diagnose command does not support Unknown." in caplog.text
+                f"Failed to get chip info of device {device_id}, "
+                "please check the device status and the driver." in caplog.text
             )
+            self.assertTrue("does not support Unknown" not in caplog.text)
         else:
             self.assertTrue(AsysDiagnose().run())
             except_msg = "| Stress Detect      | Pass                   |"
@@ -1288,7 +1296,7 @@ class TestAsysDiagnose(AssertTest):
         ret = {}
         run_aicore_stl(0, StlMocker(), ret)
         self.assertTrue(ret == {0: "Warn"})
-        self.assertTrue("Run aicore_stl_detect failed" in caplog.text)
+        self.assertTrue("Failed to run aicore_stl_detect" in caplog.text)
 
     def test_diagnose_env_detect_device_zero(self, mocker, caplog, capsys):
         fake_ret = subprocess.Popen(
@@ -1405,9 +1413,34 @@ class TestAsysDiagnose(AssertTest):
         diagnose = AsysDiagnose()
         self.assertTrue(not diagnose.env_detect("component"))
         self.assertTrue(
-            "The current directory or debug_info.txt is immutable, Please check"
+            f"The current directory {os.getcwd()} is not writable. Please check."
             in caplog.text
         )
+        # 目录不可写时不再把可能不存在的 debug_info.txt 也写成不可写
+        self.assertTrue("debug_info.txt" not in caplog.text)
+        open_log.assert_not_called()
+        close_log.assert_not_called()
+
+    def test_diagnose_env_detect_debug_info_not_writable(self, mocker, caplog, capsys):
+        # The directory is writable but debug_info.txt is not: only the file is
+        # reported, with its path.
+        mocker.patch.object(DeviceInfo, "get_device_count", return_value=4)
+        mocker.patch.object(ParamDict, "get_arg", return_value=False)
+        mocker.patch("os.path.exists", return_value=True)
+        mocker.patch(
+            "common.FileOperate.check_access",
+            side_effect=lambda path, _mode: not str(path).endswith("debug_info.txt"),
+        )
+        mocker.patch.object(Path, "exists", return_value=True)
+        open_log = mocker.patch.object(asys_diagnose, "open_log", create=True)
+        close_log = mocker.patch.object(asys_diagnose, "close_log", create=True)
+        diagnose = AsysDiagnose()
+        self.assertTrue(not diagnose.env_detect("component"))
+        self.assertTrue(
+            f"The file {Path(os.getcwd(), 'debug_info.txt')} is not writable. "
+            "Please check." in caplog.text
+        )
+        self.assertTrue("The current directory" not in caplog.text)
         open_log.assert_not_called()
         close_log.assert_not_called()
 

@@ -82,7 +82,9 @@ def get_log_conf_path(name):
         search_re = r"^[ \t]*MNTN_PATH[ \t]*=[ \t]*([^\r\n]+)"
         log_path = "/var/log/npu/hisi_logs/"
     else:
-        log_error("The input parameter is incorrect.")
+        log_error(
+            f"The input parameter is incorrect, name: {name}, expected: slog or bbox."
+        )
         return log_path
 
     for conf_path in log_conf_paths:

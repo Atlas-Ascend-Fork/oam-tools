@@ -153,7 +153,7 @@ class TestCollectRC(AssertTest):
         self.assertTrue(asys.main() != RetCode.SUCCESS)
         if arg_val.strip() != "":
             self.assertTrue(
-                "Argument output is invalid, only characters in [a-zA-Z0-9_-.]"
+                "Argument output is invalid, only characters in [a-zA-Z0-9_./-]"
                 in caplog.text
             )
 

@@ -61,7 +61,7 @@ def ill_char_check(arg_name, arg_val):
     rex = bool(re.fullmatch(pattern, arg_val))
     if not rex:
         log_error(
-            f"Argument {arg_name} is invalid, only characters in [a-zA-Z0-9_-.], input {arg_val}"
+            f"Argument {arg_name} is invalid, only characters in [a-zA-Z0-9_./-], input {arg_val}"
         )
         return RetCode.ARG_ILLEGAL_STRING
     return RetCode.SUCCESS
@@ -92,7 +92,7 @@ def check_arg_exist_dir(arg_name, arg_val):
         return ret
     if not os.path.isdir(arg_val):
         log_error(
-            'Argument "{0}" is not an exist directory, argument value: "{1}"'.format(
+            'Argument "{0}" is not an existing directory, argument value: "{1}"'.format(
                 arg_name, arg_val
             )
         )
@@ -119,7 +119,7 @@ def check_arg_executable(arg_name, arg_val):
         and check_exe.match(arg_val.strip()).group() == arg_val.strip()
     ):
         log_error(
-            f'Argument "{arg_name}" no executable script, argument value: "{arg_val}"'
+            f'Argument "{arg_name}" has no executable script, argument value: "{arg_val}"'
         )
         return RetCode.ARG_NO_EXECUTABLE
 
@@ -136,7 +136,7 @@ def check_arg_executable(arg_name, arg_val):
     )
     if not check_script.match(arg_val.strip()):
         log_error(
-            f'Argument "{arg_name}" no executable script, argument value: "{arg_val}"'
+            f'Argument "{arg_name}" has no executable script, argument value: "{arg_val}"'
         )
         return RetCode.ARG_NO_EXECUTABLE
     return RetCode.SUCCESS
@@ -178,7 +178,7 @@ def check_arg_create_dir(arg_name, arg_val):
     if os.path.exists(arg_val):
         if not os.path.isdir(arg_val):
             log_error(
-                'Argument "{0}" is existed but not a directory, argument value: "{1}"'.format(
+                'Argument "{0}" exists but is not a directory, argument value: "{1}"'.format(
                     arg_name, arg_val
                 )
             )
@@ -217,7 +217,7 @@ def check_arg_tar(arg_name, arg_val):
 def check_arg_device_id(arg_name, arg_val):
     if arg_val < DEVICE_ID_MIN or arg_val > DEVICE_ID_MAX:
         log_error(
-            'Argument "{}" value is range of [{}, {}], input: "{}"'.format(
+            'Argument "{}" value should be in range [{}, {}], input: "{}"'.format(
                 arg_name, DEVICE_ID_MIN, DEVICE_ID_MAX, arg_val
             )
         )
@@ -263,7 +263,7 @@ def check_arg_exist_or_read_permissibale(arg_name, arg_val):
     if f.check_exists(arg_val):
         if not f.check_access(arg_val, os.R_OK):
             log_error(
-                'Argument "{0}" is not permissibale to read, argument value: "{1}"'.format(
+                'Argument "{0}" is not permissible to read, argument value: "{1}"'.format(
                     arg_name, arg_val
                 )
             )
@@ -293,7 +293,8 @@ def check_symbol_path(arg_name, arg_val):
         if f.check_valid_dir(dir_path):
             return RetCode.SUCCESS
     log_error(
-        f"Check whether the {arg_name} parameter is a directory and whether the user has the read permission."
+        f"Argument {arg_name} is invalid, no readable directory found in {arg_val}, "
+        "please check whether it is a directory and readable."
     )
     return RetCode.FAILED
 

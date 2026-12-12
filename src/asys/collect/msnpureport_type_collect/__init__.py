@@ -23,7 +23,7 @@ import shlex
 from common import FileOperate as f
 from common import DeviceInfo
 from common import run_cmd_output
-from common import log_debug, log_error, log_info, log_warning
+from common import log_debug, log_error, log_info, log_lines, log_warning
 from params import ParamDict
 from collect.msnpureport_type_collect.ub_parse import parse_ub_in_place
 
@@ -333,11 +333,16 @@ def collect_msnpureport_type_info(output_root_path):
     if failed_list:
         failed_args = "/".join("-t %s" % type_id for type_id in sorted(failed_list))
         log_error(
-            "msnpureport report %s execute failed, which may be caused by a low driver package version."
+            "msnpureport report %s execution failed, which may be caused by a low driver package version."
             % failed_args
         )
         for type_id, detail in failed_details:
-            log_debug("msnpureport report -t %s stderr: %s" % (type_id, detail.strip()))
+            if not detail.strip():
+                continue
+            # The stderr is the actual reason of the failure: it must be visible
+            # at the default log level, one bounded record per line.
+            log_warning("msnpureport report -t %s stderr:" % type_id)
+            log_lines(log_warning, detail)
     if warned_list:
         warned_args = "/".join("-t %s" % type_id for type_id in sorted(warned_list))
         log_warning(

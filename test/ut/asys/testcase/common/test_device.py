@@ -486,10 +486,10 @@ class TestDevice(AssertTest):
     @pytest.mark.parametrize(
         "func, log_data",
         [
-            ("get_device_cpu_info", "Get device cpu info failed"),
-            ("get_device_aic_info", "Get device aic info failed"),
-            ("get_device_bus_info", "Get device bus info failed"),
-            ("get_device_hbm_volt_freq", "Get device hbm volt & freq failed"),
+            ("get_device_cpu_info", "Failed to get device CPU info"),
+            ("get_device_aic_info", "Failed to get device AIC info"),
+            ("get_device_bus_info", "Failed to get device bus info"),
+            ("get_device_hbm_volt_freq", "Failed to get device HBM volt & freq"),
         ],
     )
     def test_get_device_info_failed(self, func, log_data, mocker, caplog):

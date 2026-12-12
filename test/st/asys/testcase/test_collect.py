@@ -361,7 +361,7 @@ class TestCollect(AssertTest):
         self.assertTrue(asys.main() != RetCode.SUCCESS)
         if arg_val.strip() != "":
             self.assertTrue(
-                "Argument output is invalid, only characters in [a-zA-Z0-9_-.]"
+                "Argument output is invalid, only characters in [a-zA-Z0-9_./-]"
                 in caplog.text
             )
 
@@ -550,7 +550,7 @@ class TestCollect(AssertTest):
         self.assertTrue(not asys.main())
         self.assertTrue("--tar" in caplog.text)
         self.assertTrue("--output" in caplog.text)
-        self.assertTrue("args can be specified" in caplog.text)
+        self.assertTrue("are specified more than once" in caplog.text)
 
     def test_collect_with_remote_0_error(self, caplog):
         os.environ["ASCEND_OPP_PATH"] = st_root_path + "/data/"
@@ -771,7 +771,7 @@ class TestCollect(AssertTest):
         ]
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        self.assertTrue("Get pid failed by remote: 12345." in caplog.text)
+        self.assertTrue("Failed to get the TID list of process 12345," in caplog.text)
 
     def test_collect_stacktrace_parallel_remote_error(self, mocker, caplog):
         mocker.patch(
@@ -802,7 +802,9 @@ class TestCollect(AssertTest):
         ]
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        self.assertTrue("Collect stacktrace not support Parallelism." in caplog.text)
+        self.assertTrue(
+            "Collect stacktrace does not support parallelism." in caplog.text
+        )
 
     def test_collect_stacktrace_parallel_tid_error(self, mocker, caplog):
         mocker.patch(
@@ -837,7 +839,9 @@ class TestCollect(AssertTest):
         ]
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        self.assertTrue("Collect stacktrace not support Parallelism." in caplog.text)
+        self.assertTrue(
+            "Collect stacktrace does not support parallelism." in caplog.text
+        )
 
     def test_collect_stacktrace_parallel_other_all_remote_id(self, mocker):
         """
@@ -902,7 +906,7 @@ class TestCollect(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
         self.assertTrue(
-            "Send signal failed, error msg: 'AsysTraceError' object has no attribute 'sigqueue'."
+            ", error msg: 'AsysTraceError' object has no attribute 'sigqueue'."
             in caplog.text
         )
 
@@ -938,7 +942,7 @@ class TestCollect(AssertTest):
         ]
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        self.assertTrue("Send signal failed." in caplog.text)
+        self.assertTrue("to process" in caplog.text and "ret_code:" in caplog.text)
 
     def test_collect_stacktrace_bin_file_timeout(self, mocker, caplog):
         # The timeout scenario is "signal sent but no new bin file appears":
@@ -1110,7 +1114,7 @@ class TestCollect(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
         self.assertTrue(
-            "Parse stackcore bin file failed, error msg: 'AsysTraceError' object has no attribute 'AtraceStackcoreParse'."
+            ", error msg: 'AsysTraceError' object has no attribute 'AtraceStackcoreParse'."
             in caplog.text
         )
 
@@ -1155,8 +1159,8 @@ class TestCollect(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
         self.assertTrue(
-            "Parse stackcore bin file failed, check trace logs in the plog."
-            in caplog.text
+            "ret_code:" in caplog.text
+            and "check trace logs in the plog." in caplog.text
         )
 
     def test_collect_stacktrace_wait_bin_file_generate(self, mocker, caplog):

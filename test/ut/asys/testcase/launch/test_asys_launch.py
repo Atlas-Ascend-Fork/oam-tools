@@ -20,6 +20,9 @@
 
 # pylint: disable=protected-access,redefined-outer-name,attribute-defined-outside-init,unused-argument,broad-exception-caught,unused-import,unused-variable,redefined-builtin,reimported,no-member,function-redefined,possibly-used-before-assignment,no-self-argument,too-many-function-args,unexpected-keyword-arg,no-value-for-parameter  # pytest fixture/mock/cleanup patterns
 
+import logging
+
+import pytest
 import os
 import sys
 import subprocess
@@ -34,6 +37,7 @@ from launch import AsysLaunch
 from ..conftest import AssertTest
 from common import FileOperate as f
 from common.const import RetCode
+from common.log import MAX_LOG_LINES
 
 
 def setup_module():
@@ -179,6 +183,35 @@ class TestAsysLaunch(AssertTest):
         asys_launch = AsysLaunch()
         self.assertTrue(asys_launch.launch())
 
+    @pytest.mark.parametrize("returncode", [0, 1])
+    def test_execute_task_bounds_output_log_records(self, mocker, caplog, returncode):
+        # the task output is logged line by line and must be bounded: the
+        # full output is kept in screen.txt instead of being copied to the log
+        caplog.set_level(logging.INFO)
+        mocker.patch("params.ParamDict.get_arg", return_value="bash ./test.bash")
+        lines = [f"line{i}" for i in range(200)]
+        fake_pro = mocker.MagicMock()
+        fake_pro.pid = os.getpid()
+        fake_pro.returncode = returncode
+        fake_pro.poll.return_value = returncode
+        fake_pro.communicate.return_value = ("\n".join(lines) + "\n", "")
+        mocker.patch("subprocess.Popen", return_value=fake_pro)
+
+        AsysLaunch().execute_task()
+
+        messages = [record.getMessage() for record in caplog.records]
+        assert len(messages) == 3 + MAX_LOG_LINES
+        assert messages[1] == (
+            "Task execution finished, output:"
+            if returncode == 0
+            else f"Task failed with return code {returncode}, output:"
+        )
+        assert messages[2 : 2 + MAX_LOG_LINES] == lines[:MAX_LOG_LINES]
+        assert messages[-1] == (
+            f"... {200 - MAX_LOG_LINES} more lines are omitted. "
+            "Full output is in screen.txt."
+        )
+
     def test_launch_task_failed(self, mocker):
         mocker.patch("common.FileOperate.create_dir", return_value=True)
         mocker.patch("params.ParamDict.get_arg", return_value="bash ./test.bash")
@@ -269,13 +302,14 @@ class TestAsysLaunch(AssertTest):
         # (if user_cmd_ret and screen_print_ret) was never executed: a wrongly
         # inverted condition would pass the existing case unnoticed.
         mocker.patch("os.path.join")
-        # Only one of the two writes fails: the collection must still report
-        # the overall failure and must not claim success.
+        # Only one of the two writes fails: the failing file must be reported
+        # and the collection must not claim success.
         mocker.patch.object(f, "write_file", side_effect=[True, False])
         mocker.patch.object(AsysCollect, "collect", return_value=False)
         launch = AsysLaunch()
         launch.task_out_collect(test_case_tmp)
-        self.assertTrue("Collect user cmd and task print failed." in caplog.text)
+        self.assertTrue("Failed to save the task output to" in caplog.text)
+        self.assertTrue("Failed to save the user command to" not in caplog.text)
         self.assertTrue(
             "Collect user cmd and task print successfully." not in caplog.text
         )
@@ -288,4 +322,5 @@ class TestAsysLaunch(AssertTest):
         launch.task_out_collect(test_case_tmp)
         # The success text is logged at debug level, not through log_debug's
         # captured error/warning path: assert no failure text appears instead.
-        self.assertTrue("Collect user cmd and task print failed." not in caplog.text)
+        self.assertTrue("Failed to save the task output to" not in caplog.text)
+        self.assertTrue("Failed to save the user command to" not in caplog.text)

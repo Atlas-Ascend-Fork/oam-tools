@@ -153,7 +153,12 @@ class AsysDiagnose:
                     file.write(ret_str)
                 log_info(f"output file: {os.path.abspath(output_file)}", force=True)
             except (OSError, TypeError) as e:
-                log_error(f"Failed to save result: {e}.")
+                # output_file may be unbound when os.path.join raised, so the
+                # path is rebuilt from the raw argument for the error log.
+                log_error(
+                    f"Failed to save result to "
+                    f"{output_path}/diagnose_result_{dir_name}.txt: {e}."
+                )
 
     def _check_support(self, run_mode):
         # check VMs and docker
@@ -199,14 +204,16 @@ class AsysDiagnose:
         if run_mode == HBM_MODE and timeout is not False:
             if timeout < HBM_MIN_TIMEOUT or timeout > DETECT_MAX_TIMEOUT:
                 log_error(
-                    f"The value of timeout must be in the range of [{HBM_MIN_TIMEOUT}, {DETECT_MAX_TIMEOUT}]."
+                    f"The value of timeout must be in the range of "
+                    f"[{HBM_MIN_TIMEOUT}, {DETECT_MAX_TIMEOUT}] seconds, input: {timeout}."
                 )
                 return False
 
         if run_mode == CPU_MODE and timeout is not False:
             if timeout < CPU_MIN_TIMEOUT or timeout > DETECT_MAX_TIMEOUT:
                 log_error(
-                    f"The value of timeout must be in the range of [{CPU_MIN_TIMEOUT}, {DETECT_MAX_TIMEOUT}]."
+                    f"The value of timeout must be in the range of "
+                    f"[{CPU_MIN_TIMEOUT}, {DETECT_MAX_TIMEOUT}] seconds, input: {timeout}."
                 )
                 return False
         if run_mode == AICORE_STL_MODE and timeout is not False:
@@ -234,9 +241,16 @@ class AsysDiagnose:
             for i in range(self.devices_num):
                 ret, _chip_info = diagnose_supported.get_supported_chip_info(i)
                 if not ret:
-                    log_error(
-                        f"The diagnose command does not support on device_{i}: {_chip_info}."
-                    )
+                    if _chip_info == UNKNOWN:
+                        # Unknown 表示芯片信息查询失败，不是芯片不支持
+                        log_error(
+                            f"Failed to get chip info of device {i}, "
+                            "please check the device status and the driver."
+                        )
+                    else:
+                        log_error(
+                            f"The diagnose command does not support device_{i}: {_chip_info}."
+                        )
                     continue
                 diagnose_devices.append(i)
                 self._diagnose_device_chip_info[i] = _chip_info
@@ -244,7 +258,13 @@ class AsysDiagnose:
         else:
             ret, _chip_info = diagnose_supported.get_supported_chip_info(device_id)
             if not ret:
-                log_error(f"The diagnose command does not support {_chip_info}.")
+                if _chip_info == UNKNOWN:
+                    log_error(
+                        f"Failed to get chip info of device {device_id}, "
+                        "please check the device status and the driver."
+                    )
+                else:
+                    log_error(f"The diagnose command does not support {_chip_info}.")
             else:
                 chip_info = _chip_info
                 diagnose_devices = [device_id]
@@ -332,7 +352,7 @@ class AsysDiagnose:
     @staticmethod
     def run_msaicerr_cmd(msaicerr_path, device_id, res):
         cmd = [sys.executable, str(msaicerr_path), "--env", f"-dev={device_id}"]
-        log_debug(f"Start run: {' '.join(cmd)}")
+        log_debug(f"Start running: {' '.join(cmd)}")
         try:
             # run_timed 而非裸 subprocess.run：msaicerr --env 会再启动
             # golden_op.py 孙进程，超时须 kill 整个进程组一并终止，只杀
@@ -369,21 +389,22 @@ class AsysDiagnose:
         msaicerr_path = (
             ParamDict().tools_path.parents[1].joinpath("msaicerr", "msaicerr.py")
         )
-        log_debug(f"Start load msaicerr tools path: {msaicerr_path}")
+        log_debug(f"Start loading msaicerr tools path: {msaicerr_path}")
         log_debug(f"Device num is {self.devices_num}")
         if not self.devices_num:
             log_error("The chip does not have a device for execution.")
             return False
         if not os.path.exists(msaicerr_path):
             log_error(
-                "The path of the msaicerr tool cannot be found, please install the whole package."
+                f"The path {msaicerr_path} of the msaicerr tool cannot be found, "
+                "please install the whole package."
             )
             return False
         res = {}
         output_by_device = {}
         if device_id is False:
             for i in range(self.devices_num):
-                log_debug(f"Start run device {i}")
+                log_debug(f"Start running on device {i}")
                 output_by_device[i] = self.run_msaicerr_cmd(msaicerr_path, i, res)
         else:
             output_by_device[device_id] = self.run_msaicerr_cmd(
@@ -392,13 +413,17 @@ class AsysDiagnose:
         self.print_save(device_id, res, run_mode)
         if ScreenResult.FAIL.value in res.values():
             debug_info_path = Path(os.getcwd(), "debug_info.txt")
-            if not f.check_access(os.getcwd(), os.W_OK) or (
-                debug_info_path.exists()
-                and not f.check_access(debug_info_path, os.W_OK)
+            # Report only the object that is really not writable: the directory
+            # or debug_info.txt, which may not exist at all.
+            unwritable = ""
+            if not f.check_access(os.getcwd(), os.W_OK):
+                unwritable = f"The current directory {os.getcwd()} is not writable."
+            elif debug_info_path.exists() and not f.check_access(
+                debug_info_path, os.W_OK
             ):
-                log_error(
-                    "The current directory or debug_info.txt is immutable, Please check."
-                )
+                unwritable = f"The file {debug_info_path} is not writable."
+            if unwritable:
+                log_error(f"{unwritable} Please check.")
             for failed_device_id in sorted(res):
                 if res[failed_device_id] != ScreenResult.FAIL.value:
                     continue

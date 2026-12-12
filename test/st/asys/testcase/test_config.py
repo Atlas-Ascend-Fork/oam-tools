@@ -179,7 +179,8 @@ class TestAsysConfig(AssertTest):
         ParamDict().set_env_type("EP")
 
         self.assertTrue(asys.main() is False)
-        self.assertTrue("Configuration unsuccessfully get, on device 1." in caplog.text)
+        self.assertTrue("Failed to get configuration on device 1," in caplog.text)
+        self.assertTrue("aic_info:" in caplog.text and "bus_info:" in caplog.text)
 
     @pytest.mark.skip(reason="temporarily skipped due to test failure")
     def test_asys_config_get_mode_aic_volt_error(self, mocker, capsys):
@@ -262,7 +263,7 @@ class TestAsysConfig(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(asys.main() is False)
         self.assertTrue(
-            "Configuration unsuccessfully restore, on device 1." in caplog.text
+            "Failed to restore configuration on device 1, ret_code: 1." in caplog.text
         )
 
     @pytest.mark.skip(reason="temporarily skipped due to test failure")

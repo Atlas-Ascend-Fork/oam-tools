@@ -816,7 +816,7 @@ class TestAnalyze(AssertTest):
         ]
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        self.assertTrue("Failed to obtain the core dump information." in caplog.text)
+        self.assertTrue("core dump information" in caplog.text)
 
     def test_asys_analyze_coredump_core_file_err_value(self, mocker, caplog):
         mocker.patch("analyze.asys_analyze.check_command", return_value=True)
@@ -986,9 +986,7 @@ class TestAnalyze(AssertTest):
         os.chmod(stackcore_txt, 0o111)  # nosec B103  # test asserts permission-mask behavior
         try:
             self.assertTrue(not asys.main())
-            self.assertTrue(
-                'Argument "path" is not permissibale to read' in caplog.text
-            )
+            self.assertTrue('Argument "path" is not permissible to read' in caplog.text)
         except Exception:
             self.assertTrue(False)
         finally:
@@ -1380,7 +1378,7 @@ class TestAnalyze(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
         self.assertTrue(
-            "The path of the msaicerr tool cannot be found, please install the whole package"
+            "of the msaicerr tool cannot be found, please install the whole package"
             in caplog.text
         )
 

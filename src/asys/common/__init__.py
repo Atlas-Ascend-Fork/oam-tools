@@ -17,7 +17,15 @@
 # ----------------------------------------------------------------------------
 
 from common import log
-from common.log import log_debug, log_info, log_warning, log_error, close_log, open_log
+from common.log import (
+    log_debug,
+    log_info,
+    log_warning,
+    log_error,
+    log_lines,
+    close_log,
+    open_log,
+)
 from common.const import consts, RetCode, Singleton, STACKTRACE, ScreenResult
 from common.file_operate import FileOperate
 from common.cmd_run import (
@@ -46,6 +54,7 @@ __all__ = [
     "log_info",
     "log_warning",
     "log_error",
+    "log_lines",
     "close_log",
     "open_log",
     "consts",

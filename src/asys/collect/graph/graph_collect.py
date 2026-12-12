@@ -99,7 +99,7 @@ def collect_graph(output_root_path):
     if (ParamDict().get_command() == consts.launch_cmd) and (
         not ParamDict().get_ini("graph") == "1"
     ):  # 1: open
-        log_debug("graph is not set on, not collect graph files")
+        log_debug("graph is not set on, skip collecting graph files.")
         return
 
     ret = False

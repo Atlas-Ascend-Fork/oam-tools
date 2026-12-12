@@ -291,7 +291,7 @@ class ParseCoreTrace:
     def warn_missing(self, binary_path):
         with self.lock:
             if binary_path not in self.missing_binary:
-                log_warning(f"{os.path.realpath(binary_path)} is not exists.")
+                log_warning(f"{os.path.realpath(binary_path)} does not exist.")
                 self.missing_binary.add(binary_path)
 
     def _resolve_binary_path(self, bin_name_path):
@@ -605,7 +605,7 @@ class ParseCoreTrace:
         with open(coretrace_file, "r", encoding="utf-8", errors="replace") as fp:
             file_lines = fp.readlines()
         if not file_lines:
-            log_error(f"The {coretrace_file_name} file is empty.")
+            log_error(f"The {coretrace_file} file is empty.")
             return False
 
         try:

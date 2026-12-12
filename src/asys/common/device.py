@@ -213,7 +213,9 @@ class DeviceInfo:
         try:
             ret = self.ascend_ml.AmlDeviceGetCpuInfo(device_id, cpu_info)
         except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-            log_error(f"Get device cpu info failed, error_msg: {e}")
+            log_error(
+                f"Failed to get device CPU info, device_id: {device_id}, error_msg: {e}."
+            )
             return [NOT_SUPPORT, NOT_SUPPORT, NOT_SUPPORT, NOT_SUPPORT]
 
         if not self.check_status(ret, "get device cpu info failed"):
@@ -233,7 +235,9 @@ class DeviceInfo:
         try:
             ret = self.ascend_ml.AmlDeviceGetAicoreInfo(device_id, aic_info)
         except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-            log_error(f"Get device aic info failed, error_msg: {e}")
+            log_error(
+                f"Failed to get device AIC info, device_id: {device_id}, error_msg: {e}."
+            )
             return [NOT_SUPPORT, NOT_SUPPORT, NOT_SUPPORT]
 
         if not self.check_status(ret, "get device aic info failed"):
@@ -252,7 +256,9 @@ class DeviceInfo:
         try:
             ret = self.ascend_ml.AmlDeviceGetBusInfo(device_id, bus_info)
         except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-            log_error(f"Get device bus info failed, error_msg: {e}")
+            log_error(
+                f"Failed to get device bus info, device_id: {device_id}, error_msg: {e}."
+            )
             return [NOT_SUPPORT, NOT_SUPPORT, NOT_SUPPORT, NOT_SUPPORT, NOT_SUPPORT]
 
         if not self.check_status(ret, "get device bus info failed"):
@@ -273,7 +279,10 @@ class DeviceInfo:
         try:
             ret = self.ascend_ml.AmlDeviceGetHbmInfo(device_id, hbm_info)
         except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-            log_error(f"Get device hbm volt & freq failed, error_msg: {e}")
+            log_error(
+                f"Failed to get device HBM volt & freq, device_id: {device_id}, "
+                f"error_msg: {e}."
+            )
             return [NOT_SUPPORT, NOT_SUPPORT]
 
         if not self.check_status(ret, "get device hbm volt & freq failed"):
@@ -568,9 +577,13 @@ class DeviceInfo:
         try:
             ret = self.dsmi_handle.dsmi_clear_ecc_isolated_statistics_info(device_id)
             if ret != 0:
-                log_error("Clear ecc isolated failed")
+                log_error(
+                    f"Failed to clear ECC isolated info, device_id: {device_id}, ret_code: {ret}."
+                )
         except AttributeError as e:
-            log_error(e)
+            log_error(
+                f"Failed to clear ECC isolated info, device_id: {device_id}, error_msg: {e}."
+            )
 
     def get_phyid_from_logicid(self, device_id):
         phyid = ctypes.pointer(ctypes.c_uint32(0))
@@ -579,11 +592,15 @@ class DeviceInfo:
                 ctypes.c_int32(device_id), phyid
             )
         except AttributeError as e:
-            log_error(f"Get PhyId by device:{device_id} failed, error_msg: {e}")
+            log_error(
+                f"Failed to get the PHY ID of device {device_id}, error_msg: {e}."
+            )
             return RetCode.FAILED
 
         if ret != 0:
-            log_error(f"Get PhyId by device:{device_id} failed")
+            log_error(
+                f"Failed to get the PHY ID of device {device_id}, ret_code: {ret}."
+            )
             return RetCode.FAILED
 
         return phyid.contents.value
@@ -598,11 +615,13 @@ class DeviceInfo:
                 master_id,
             )
         except AttributeError as e:
-            log_error(f"Get MasterId by PhyId:{phyid} failed, error_msg: {e}")
+            log_error(f"Failed to get the master ID by PHY ID {phyid}, error_msg: {e}.")
             return RetCode.FAILED
 
         if ret != 0:
-            log_error(f"Get MasterId by PhyId:{phyid} failed")
+            log_error(
+                f"Failed to get the master ID by PHY ID {phyid}, ret_code: {ret}."
+            )
             return RetCode.FAILED
 
         return master_id.contents.value

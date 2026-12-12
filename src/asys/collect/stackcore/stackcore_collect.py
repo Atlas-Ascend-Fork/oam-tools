@@ -253,7 +253,7 @@ class ParseStackCore:
             self.error(e)
             return False
         if not file_lines:
-            self.error(f"The {stackcore_file_name} file is empty.")
+            self.error(f"The {stackcore_file} file is empty.")
             return False
 
         maps_addr_binary_path = (

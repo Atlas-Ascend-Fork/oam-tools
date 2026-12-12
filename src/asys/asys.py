@@ -45,7 +45,11 @@ def _check_args_duplicate():
     # remove args duplicate
     args_no_duplicate = set(input_args)
     if len(input_args) > len(args_no_duplicate):
-        log_error(f"Only one of the {list(args_no_duplicate)} args can be specified.")
+        duplicate_args = [arg for arg in args_no_duplicate if input_args.count(arg) > 1]
+        log_error(
+            f"The args {duplicate_args} are specified more than once, "
+            f"input args: {input_args}."
+        )
         return False
     return True
 
@@ -133,14 +137,13 @@ def main():
     log_info("asys start.")
 
     if create_out_timestamp_dir() != RetCode.SUCCESS:
-        log_error("Create asys output directory failed.")
         return False
 
     # 3. execute the command
     obj = EXECUTE_CMD_FUNC.get(command)
     task_res = obj().run() if obj else False
 
-    log_info(f"{command} task execute finish.")
+    log_info(f"{command} task execution finished.")
 
     # 4. Compress the output dir using tar.
     if param_dict.get_arg("tar") in ["T", "TRUE"]:

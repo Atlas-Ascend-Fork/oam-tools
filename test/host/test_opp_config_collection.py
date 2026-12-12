@@ -43,6 +43,7 @@ def collector(monkeypatch):
     log_module = ModuleType("common.log")
     log_module.log_debug = logger.debug
     log_module.log_error = logger.error
+    log_module.log_warning = logger.warning
     constants = ModuleType("common.const")
     constants.CONFIG_TABLE_FILE = ""
     # ops_collect 经 common.const 导入超时预算（#399/#955）；伪造模块须与

@@ -452,7 +452,7 @@ class TestOpsCollect(AssertTest):
     def test_ops_collect_env_var_empty_state_is_info(self, mocker, caplog):
         # 无故障环境的预期空态：无 dump、无故障 kernel_name 可按名搜索，
         # 应降级为 INFO 空态提示并返回成功语义，不再触发 caller 的
-        # "Ops collect failed." WARNING（#385）
+        # "Failed to collect ops files to ..." WARNING（#385）
         import logging
 
         from collect.ops.ops_collect import collect_ops_files_env_var
@@ -485,7 +485,7 @@ class TestOpsCollect(AssertTest):
 
     def test_collect_file_empty_state_no_warning(self, mocker, caplog):
         # 端到端：无故障空态经过 collect_file 整条路径也不应出现任何 WARNING，
-        # 否则 INFO"正常空态"与 WARNING"Ops collect failed."自相矛盾（#385）
+        # 否则 INFO"正常空态"与 WARNING"Failed to collect ops files to ..."自相矛盾（#385）
         import logging
 
         from collect.ops.ops_collect import collect_file
@@ -502,7 +502,7 @@ class TestOpsCollect(AssertTest):
     def test_collect_file_launch_no_ops_dir_is_info_not_warning(self, mocker, caplog):
         # launch 复跑的命令不涉及 AI Core 时，extra-info/ops 目录不会生成；
         # 该空态与 collect 场景同口径：INFO 正常空态提示、无 WARNING
-        # "Ops collect failed."（统一口径）
+        # "Failed to collect ops files to ..."（统一口径）
         import logging
 
         from collect.ops.ops_collect import collect_file

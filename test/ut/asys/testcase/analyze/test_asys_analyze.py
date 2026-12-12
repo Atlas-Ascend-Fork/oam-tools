@@ -871,7 +871,7 @@ class TestAsysAnalyze(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not analyze.run())
         self.assertTrue(
-            "The path of the msaicerr tool cannot be found, please install the whole package"
+            "of the msaicerr tool cannot be found, please install the whole package"
             in caplog.text
         )
 

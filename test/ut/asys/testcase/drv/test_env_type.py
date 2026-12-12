@@ -105,7 +105,10 @@ class TestRCEnvType(AssertTest):
         mock_dev.drvGetPlatformInfo.side_effect = write_unsupported_code
         mocker.patch.object(LoadSoType, "get_drvhal_env_type", return_value=mock_dev)
         self.assertTrue(LoadSoType().get_env_type() == RetCode.FAILED)
-        self.assertTrue("unsupported platform code 2." in caplog.text)
+        self.assertTrue(
+            "unsupported platform code 2, supported codes: 0 (RC), 1 (EP)."
+            in caplog.text
+        )
         LoadSoType.clear()
 
     def test_get_env_type_failed_when_platform_code_not_written(self, mocker, caplog):
@@ -121,7 +124,10 @@ class TestRCEnvType(AssertTest):
         mock_dev.drvGetPlatformInfo.side_effect = skip_writing
         mocker.patch.object(LoadSoType, "get_drvhal_env_type", return_value=mock_dev)
         self.assertTrue(LoadSoType().get_env_type() == RetCode.FAILED)
-        self.assertTrue("unsupported platform code -1." in caplog.text)
+        self.assertTrue(
+            "unsupported platform code -1, supported codes: 0 (RC), 1 (EP)."
+            in caplog.text
+        )
         LoadSoType.clear()
 
     def test_get_drvdsmi_env_type_fails_on_env_probe_failure(self, mocker):

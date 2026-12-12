@@ -192,10 +192,11 @@ class AsysAnalyze:
         msaicerr_path = (
             ParamDict().tools_path.parents[1].joinpath("msaicerr", "msaicerr.py")
         )
-        log_debug(f"Start load msaicerr tools path: {msaicerr_path}")
+        log_debug(f"Start loading msaicerr tools path: {msaicerr_path}")
         if not os.path.exists(msaicerr_path):
             log_error(
-                "The path of the msaicerr tool cannot be found, please install the whole package."
+                f"The path {msaicerr_path} of the msaicerr tool cannot be found, "
+                "please install the whole package."
             )
             return False
         if self.path:
@@ -217,7 +218,7 @@ class AsysAnalyze:
                 f"{sys.executable} {msaicerr_path} -p {shlex.quote(str(asys_collector.output_root_path))} "
                 f"-dev {self.device_id} -out {shlex.quote(output_path)}"
             )
-        log_debug(f"Start run: {cmd}")
+        log_debug(f"Start running: {cmd}")
         # msaicerr -p 是重操作：超时预算 3 分钟，挂死时 kill 进程组并按
         # 失败返回，不让 analyze 主流程永久阻塞（#399 超时规格）。
         res = real_time_output(cmd, timeout=MSAICERR_ANALYZE_TIMEOUT)

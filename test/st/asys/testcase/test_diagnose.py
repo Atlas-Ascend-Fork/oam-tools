@@ -537,7 +537,8 @@ class TestDiagnose(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(asys.main() is False)
         self.assertTrue(
-            "The value of timeout must be in the range of [0, 604800]." in caplog.text
+            "The value of timeout must be in the range of [0, 604800] seconds, input: -1."
+            in caplog.text
         )
 
     @pytest.mark.skip(reason="temporarily skipped due to test failure")
@@ -557,7 +558,8 @@ class TestDiagnose(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(asys.main() is False)
         self.assertTrue(
-            "The value of timeout must be in the range of [1, 604800]." in caplog.text
+            "The value of timeout must be in the range of [1, 604800] seconds, input: -1."
+            in caplog.text
         )
 
     def test_diagnose_run_hbm_timeout_not_int(self, mocker, capsys):
@@ -624,7 +626,8 @@ class TestDiagnose(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(asys.main())
         self.assertTrue(
-            "Run hbm detect failed, error_msg: 'AsysDiagnose2' object has no attribute 'AmlHbmDetectWithType'"
+            "Failed to run hbm detect, device_id: " in caplog.text
+            and "error_msg: 'AsysDiagnose2' object has no attribute 'AmlHbmDetectWithType'"
             in caplog.text
         )
 
@@ -644,7 +647,8 @@ class TestDiagnose(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(asys.main())
         self.assertTrue(
-            "Run cpu detect failed, error_msg: 'AsysDiagnose2' object has no attribute 'AmlCpuDetect'"
+            "Failed to run cpu detect, device_id: " in caplog.text
+            and "error_msg: 'AsysDiagnose2' object has no attribute 'AmlCpuDetect'"
             in caplog.text
         )
 
@@ -661,7 +665,8 @@ class TestDiagnose(AssertTest):
         captured = capsys.readouterr()
         self.assertTrue("Warn(0)" in captured.out)
         self.assertTrue(
-            "Run hbm detect failed, error_msg: 'NoneType' object has no attribute 'AmlHbmDetectWithType'"
+            "Failed to run hbm detect, device_id: " in caplog.text
+            and "error_msg: 'NoneType' object has no attribute 'AmlHbmDetectWithType'"
             in caplog.text
         )
 
@@ -758,17 +763,18 @@ class TestDiagnose(AssertTest):
         if d is False:
             self.assertTrue(not asys.main())
             self.assertTrue(
-                "The diagnose command does not support on device_0: Unknown."
-                in caplog.text
+                "Failed to get chip info of device 0, "
+                "please check the device status and the driver." in caplog.text
             )
             self.assertTrue(
-                "The diagnose command does not support on device_3: Unknown."
-                in caplog.text
+                "Failed to get chip info of device 3, "
+                "please check the device status and the driver." in caplog.text
             )
         elif d in [0, 1]:
             self.assertTrue(not asys.main())
             self.assertTrue(
-                "The diagnose command does not support Unknown." in caplog.text
+                "Failed to get chip info of device " in caplog.text
+                and "please check the device status and the driver." in caplog.text
             )
         else:
             self.assertTrue(asys.main())
@@ -861,7 +867,7 @@ class TestDiagnose(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
         self.assertTrue(
-            "The path of the msaicerr tool cannot be found, please install the whole package"
+            "of the msaicerr tool cannot be found, please install the whole package"
             in caplog.text
         )
 
@@ -896,7 +902,7 @@ class TestDiagnose(AssertTest):
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
         self.assertTrue(
-            'Argument "d" value is range of [0, 63], input: "-1"' in caplog.text
+            'Argument "d" value should be in range [0, 63], input: "-1"' in caplog.text
         )
 
     def test_asys_diagnose_component_have_w_permission(self, mocker, caplog, capsys):
@@ -908,7 +914,7 @@ class TestDiagnose(AssertTest):
         mocker.patch.object(FileOperate, "check_access", return_value=False)
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        msg = """The current directory or debug_info.txt is immutable, Please check"""
+        msg = """is not writable. Please check"""
         self.assertTrue(msg in caplog.text)
 
     def test_diagnose_run_msaicerr(self, mocker, caplog, capsys):

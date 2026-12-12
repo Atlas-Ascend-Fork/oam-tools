@@ -195,13 +195,13 @@ class TestProfiling(AssertTest):
 
     def test_asys_profiling_device_id_invalid(self, mocker, caplog):
         """
-        异常用例：device id 无效，get_chip_info 返回 Unknown
+        异常用例：芯片信息查询失败，get_chip_info 返回 Unknown
         """
         mocker.patch.object(DeviceInfo, "get_chip_info", return_value="Unknown")
         sys.argv = [CONF_SRC_PATH, "profiling", "-d=0", "-p=1", "-r=aicore"]
         ParamDict().set_env_type("EP")
         self.assertTrue(not asys.main())
-        self.assertTrue("is invalid" in caplog.text)
+        self.assertTrue("Failed to get chip info of device 0" in caplog.text)
 
     def test_asys_profiling_run_mode_unsupported(self, mocker, caplog):
         """

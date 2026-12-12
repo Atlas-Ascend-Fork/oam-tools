@@ -183,9 +183,7 @@ def collect_event(source_root_dir, output_root_dir):
 
 def collect_device_logs(source_root_dir, output_root_dir):
     if not source_root_dir:
-        log_error(
-            "msnpureport output directory: {} is not exist".format(source_root_dir)
-        )
+        log_error("msnpureport output directory is not specified.")
         return False
     err = 0  # err equals to zero denotes no errors
     message_ret = collect_messages(source_root_dir, output_root_dir)

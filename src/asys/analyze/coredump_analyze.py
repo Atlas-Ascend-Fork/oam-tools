@@ -367,8 +367,11 @@ class CoreDump:
                 errors="ignore",
                 text=True,
             )
-        except FileNotFoundError:
-            log_error("Failed to obtain the core dump information.")
+        except FileNotFoundError as e:
+            log_error(
+                f"Failed to start gdb for the core dump information, error msg: {e}, "
+                f"exe file: {self.exe_file}, core file: {self.core_file}."
+            )
             return stack_txt, 0
         gdb_process.stdin.write("info inferiors\n")
         gdb_process.stdin.write("info sharedlibrary\n")
@@ -420,7 +423,18 @@ class CoreDump:
 
     def _process_stack_txt(self, crash_info, pid, stack_txt):
         if not self.map_info or not self.bt_info:
-            log_error("Failed to obtain the core dump information.")
+            missing_info = [
+                name
+                for name, value in (
+                    ("map_info", self.map_info),
+                    ("bt_info", self.bt_info),
+                )
+                if not value
+            ]
+            log_error(
+                f"Failed to obtain the core dump information of {self.core_file}, "
+                f"missing info: {missing_info}."
+            )
             return stack_txt, pid
 
         crash_info["crash pid"] = pid
