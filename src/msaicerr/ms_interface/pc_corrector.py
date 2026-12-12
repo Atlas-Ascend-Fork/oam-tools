@@ -115,7 +115,10 @@ def _replace_pc_bits(pc: int, reg_value: int, src: tuple, dst: tuple) -> int:
     src_mask = _mask(*src)
     dst_mask = _mask(*dst)
     if bin(src_mask).count("1") != bin(dst_mask).count("1"):
-        utils.print_warn_log(f"Invalid PC fix mask, src={src}, dst={dst}.")
+        utils.print_warn_log(
+            f"Invalid PC fix mask, src={src}, dst={dst}, expected: "
+            "the src mask and the dst mask have the same number of valid bits."
+        )
         return pc
     extracted = (reg_value & src_mask) >> src[1]
     return (pc & ~dst_mask) | ((extracted << dst[1]) & dst_mask)
@@ -481,7 +484,10 @@ def get_corrected_pc(plog_path: str, info: any, chip_type: ChipType = None) -> d
     current_pc = utils.get_hexstr_value(info.aic_error_info.get("current_pc", ""))
     start_pc = utils.get_hexstr_value(info.aic_error_info.get("start_pc", ""))
     if current_pc < 0 or start_pc < 0:
-        utils.print_warn_log("Invalid original pc, skip pc correction.")
+        utils.print_warn_log(
+            f"Invalid original pc, current_pc: {current_pc}, start_pc: {start_pc}, "
+            "expected: >= 0, skip pc correction."
+        )
         return {}
     error_code = info.aic_error_info.get("error_code", "") or ""
     if chip_type is None:

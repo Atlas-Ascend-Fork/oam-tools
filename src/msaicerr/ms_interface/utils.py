@@ -186,12 +186,16 @@ def check_path_special_character(path: str) -> None:
         print_error_log("The path is empty. Please enter a valid path.")
         raise AicErrException(Constant.MS_AICERR_INVALID_PARAM_ERROR)
     if " " in path:
-        print_error_log("The path can not contain space.")
+        print_error_log(f"The path can not contain space, path: {path}.")
         raise AicErrException(Constant.MS_AICERR_INVALID_PARAM_ERROR)
     grep_str = "[';*?`!#$%^&+=<>{}]|~\""
     if set(path) & set(grep_str):
         print_error_log(
-            "The path is not allowed with special characters " + grep_str + "."
+            "The path is not allowed with special characters "
+            + grep_str
+            + ", path: "
+            + path
+            + "."
         )
         raise AicErrException(Constant.MS_AICERR_INVALID_PARAM_ERROR)
 
@@ -231,7 +235,7 @@ def check_path_valid(path: str, isdir: bool = False, output: bool = False) -> No
 
     if isdir and not os.access(path, os.W_OK):
         print_error_log(
-            f"The path {path} does not have permission to write. Please check that the path is writeable."
+            f"The path {path} does not have permission to write. Please check that the path is writable."
         )
         raise AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
 
@@ -351,7 +355,7 @@ def copy_src_to_dest(src_file_list: list, dest_path: str):
     """
     check_path_valid(dest_path, isdir=True, output=True)
     if not src_file_list:
-        print_warn_log("Failed to copy file.")
+        print_warn_log(f"No source files to copy to {dest_path}, skip copying.")
         return
     for file in src_file_list:
         dest_file = os.path.join(dest_path, os.path.basename(file))
@@ -494,7 +498,7 @@ def regexp_match_dict(regexp, data):
 def get_inquire_result(grep_cmd, regexp, match_dict=False):
     status, data = execute_command(grep_cmd)
     if status != 0:
-        print_warn_log(f"Failed to execute command:{grep_cmd}.")
+        print_warn_log(f"Failed to execute command: {grep_cmd}.")
         return []
     ret = (
         regexp_match_dict(regexp, data)
@@ -502,7 +506,7 @@ def get_inquire_result(grep_cmd, regexp, match_dict=False):
         else re.findall(regexp, data, re.M | re.S)
     )
     if len(ret) == 0:
-        print_warn_log(f"Log info does not match:{regexp} in command result.")
+        print_warn_log(f"Log info does not match: {regexp} in command result.")
         return []
     return ret
 
@@ -539,5 +543,7 @@ def load_ascend_handlers():
             # OSError、第三方库自定义异常等）。单个坏 handler 只应被跳过，
             # 不能中断整个 handler 发现流程，故保持宽捕获。
             except Exception as e:
-                print_error_log(f"Error loading {module_name}: {str(e)}")
+                print_warn_log(
+                    f"Failed to load handler module {module_name}, skip it: {str(e)}"
+                )
     return handlers

@@ -69,7 +69,7 @@ class SingleOpCase:
                 if not file.endswith(".log"):
                     continue
                 log_path = os.path.abspath(os.path.join(root, file))
-                utils.print_info_log(f"The find single op log {log_path}")
+                utils.print_debug_log(f"Found single op log {log_path}")
                 SingleOpCase._wait_for_log_stabilization(log_path)
                 with open(log_path, "r", encoding="utf-8") as f:
                     content = f.read()
@@ -131,14 +131,14 @@ class SingleOpCase:
         if not os.path.exists(cce_file):
             cce_file = os.path.join(kernel_path, f"{kernel_name}_{tiling_key}.cce")
             if not os.path.exists(cce_file):
-                utils.print_warn_log(f"The cce file:{cce_file} does not exist")
+                utils.print_warn_log(f"The cce file {cce_file} does not exist.")
                 return ""
         return cce_file
 
     @staticmethod
     def update_kernel_by_cce(cce_file, kernel_name):
         if not os.path.exists(cce_file):
-            utils.print_info_log("Does not get cce file !!!")
+            utils.print_info_log("Cannot get the cce file.")
             return None
 
         with open(cce_file, "r", encoding="utf-8") as f:
@@ -147,7 +147,8 @@ class SingleOpCase:
         re_result = re.findall(cce_pattern, content)
         if not re_result:
             utils.print_info_log(
-                "Does not match ccec command, use origin kernel to run single op!"
+                "The cce content does not match the ccec command, "
+                "use the original kernel to run the single op."
             )
             return None
         cmd = re_result[0].split(" ")
@@ -172,7 +173,7 @@ class SingleOpCase:
                 ccec_file = ccec_file_guess
             else:
                 utils.print_warn_log(
-                    "Cannot find ccec! please add ccec path in env PATH."
+                    "Cannot find ccec! Please add ccec path in env PATH."
                 )
                 return None
         os.environ["PATH"] = os.path.dirname(ccec_file) + ":" + os.environ["PATH"]
@@ -204,7 +205,7 @@ class SingleOpCase:
             output_info["size"] = np_data.nbytes
             if str(np_data.dtype) == "|V2":
                 utils.print_warn_log(
-                    "np_data.dtype is V2, maybe bfloat16, same size with float16"
+                    "np_data.dtype is V2, maybe bfloat16, same size as float16"
                 )
                 output_info["dtype"] = "float16"
             else:
@@ -270,7 +271,7 @@ class SingleOpCase:
         try:
             soc_version = DSMIInterface().get_chip_info(0).get_complete_platform()
         except (OSError, AttributeError, UnicodeDecodeError, IndexError, RuntimeError):
-            utils.print_warn_log("get soc_version form platform failed!")
+            utils.print_warn_log("Failed to get soc_version from platform!")
             soc_version = None
         if not soc_version:
             soc_version = SingleOpCase.get_soc_version_from_cce(configs.get("cce_file"))
@@ -293,11 +294,11 @@ class SingleOpCase:
             utils.print_warn_log("device_id should be an integer, device set default 0")
             device_id = 0
         # set single op log path
-        utils.print_info_log("Start run dirty_ub test case...")
+        utils.print_info_log("Start running the dirty_ub test case...")
         run_dirty_ub(configs, soc_version, device_id)
-        utils.print_info_log("Start run kernel test case...")
+        utils.print_info_log("Start running the kernel test case...")
 
         ret = SingleOpCase.run_kernel(configs, op_test)
         ret_str = f"Execute {op_test} SingleOpCase.run_kernel result: \r\n{ret}"
-        utils.print_info_log(ret_str)
+        utils.print_info_log(" ".join(ret_str.split()))
         return f"{ret_str}"

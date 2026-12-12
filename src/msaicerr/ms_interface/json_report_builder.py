@@ -800,4 +800,4 @@ def write_json_report(
                 os.remove(json_file)
         except OSError:
             pass
-        utils.print_error_log(f"Failed to write info.json: {error}")
+        utils.print_warn_log(f"Failed to write info.json {json_file}: {error}")

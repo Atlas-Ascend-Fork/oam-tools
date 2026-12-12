@@ -1273,7 +1273,7 @@ class TestUtilsMethods(CommonAssert):
             AicoreErrorParser.add_objdump_to_path()
         self.assertIn(
             self.debug_info.read_text(encoding="utf-8"),
-            "Cannot find cce-objdump! please add cce-objdump path in env PATH",
+            "Cannot find cce-objdump! Please add cce-objdump path in env PATH",
         )
 
     def test_get_data_dump_result(self, mocker):
@@ -1356,7 +1356,7 @@ class TestUtilsMethods(CommonAssert):
                 [("1", "data_name")],
                 [{"thread_id": "2"}],
                 ["", ""],
-                "Dump data tid is not the same with rts tid.",
+                "Dump data tid is not the same as rts tid.",
             ),
             (
                 [("1", "data_name")],

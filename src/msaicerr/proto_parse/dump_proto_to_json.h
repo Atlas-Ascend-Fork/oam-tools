@@ -22,8 +22,12 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-__attribute__((visibility("default"))) int32_t ParseDumpProtoToJson(
-    const char *data, size_t dataLength, const char *path);
+__attribute__((visibility("default"))) int32_t
+ParseDumpProtoToJson(const char* data, size_t dataLength, const char* path);
+// Description of the last failure reported by ParseDumpProtoToJson in the calling thread,
+// or "" when the last call did not fail. The parser does not print by itself: the caller
+// logs this description through its own log interface.
+__attribute__((visibility("default"))) const char* GetLastParseErrorMsg(void);
 #ifdef __cplusplus
 }
 #endif

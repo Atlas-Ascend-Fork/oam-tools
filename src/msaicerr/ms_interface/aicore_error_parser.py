@@ -151,7 +151,7 @@ class AicoreErrorParser:
     def _check_args(args_before, args_after) -> bool:
         if sum(args_before) == 0:
             utils.print_warn_log(
-                "args_before is empty, maybe GE unable to print it. Skip args check!"
+                "args_before is empty, maybe GE is unable to print it. Skip args check!"
             )
             return True
         for arg_after in args_after:
@@ -335,7 +335,7 @@ class AicoreErrorParser:
                         kernel_name_ret, err_stream_id, err_task_id
                     )
                     utils.print_debug_log(
-                        f"AicoreError Found, Stream id: {stream_id}, task_id: {task_id},"
+                        f"AicoreError Found, Stream id: {stream_id}, task_id: {task_id}, "
                         f"kernel_name: {kernel_name}"
                     )
         else:
@@ -359,7 +359,7 @@ class AicoreErrorParser:
                     kernel_name_ret, err_stream_id, err_task_id
                 )
                 utils.print_debug_log(
-                    f"AicoreError Found, Stream id: {stream_id}, task_id: {task_id},"
+                    f"AicoreError Found, Stream id: {stream_id}, task_id: {task_id}, "
                     f"kernel_name: {kernel_name}"
                 )
 
@@ -471,7 +471,9 @@ class AicoreErrorParser:
         get_core_num = ctypes.byref(driver_aicore_number)
         result = lib.rtGetAiCoreCount(get_core_num)
         if result != 0:
-            utils.print_error_log("Get driver aicore number failed")
+            utils.print_error_log(
+                f"Get driver aicore number failed, rtGetAiCoreCount returns {result}."
+            )
             raise utils.AicErrException(
                 Constant.MS_AICERR_GET_DRIVER_AICORE_NUMBER_ERROR
             )
@@ -752,7 +754,10 @@ class AicoreErrorParser:
                 aicore_err_cmd, RegexPattern.AICORE_ERR_OCCUR_OST, match_dict=True
             )
             if not aic_err_rets:
-                utils.print_error_log("Aicore error exception does not match.")
+                utils.print_error_log(
+                    f"Aicore error exception does not match, "
+                    f"regex: {RegexPattern.AICORE_ERR_OCCUR_OST}, log path: {plog_path}."
+                )
                 return None
 
         aic_err_rets = sorted(
@@ -781,7 +786,7 @@ class AicoreErrorParser:
                 break
         if not matched:
             utils.print_error_log(
-                f"Dump data tid is not the same with rts tid. The tid of the dump data is {thread_id}, "
+                f"Dump data tid is not the same as rts tid. The tid of the dump data is {thread_id}, "
                 f"the tids in the aicore error logs are "
                 f"{[err_info.get('thread_id') for err_info in aic_err_rets]}."
             )
@@ -792,7 +797,10 @@ class AicoreErrorParser:
         block_dim_regexp = r"blockDim=(\d+)"
         block_dim_ret = re.findall(block_dim_regexp, rts_info, re.M)
         if not block_dim_ret:
-            utils.print_error_log("Get runtime block_dim failed")
+            utils.print_error_log(
+                f"Get runtime block_dim failed, no blockDim found in "
+                f"the RUNTIME logs of {plog_path}."
+            )
             return None
 
         block_dim = 0
@@ -898,21 +906,23 @@ class AicoreErrorParser:
             offset = (addr - para_base) // 8
             if offset >= len(key_word_list):
                 utils.print_warn_log(
-                    f"Tensor with index {idx} is sub_ptr tensor,"
-                    f"sub_ptr offset is {offset}, out of bounds in args"
+                    f"Tensor with index {idx} is sub_ptr tensor, "
+                    f"sub_ptr offset is {offset}, out of bounds in args "
+                    f"(args length: {len(key_word_list)})"
                 )
                 continue
             sub_addr = key_word_list[offset]
             utils.print_debug_log(
-                f"Tensor with index {idx} is sub_ptr tensor,"
+                f"Tensor with index {idx} is sub_ptr tensor, "
                 f"sub_ptr offset is {offset}, and sub_ptr address is {sub_addr}"
             )
             clip_offset = utils.get_hexstr_value(sub_addr) // 8
             if (offset + clip_offset) >= len(key_word_list):
                 utils.print_warn_log(
-                    f"Tensor with index {idx} is sub_ptr tensor,"
-                    f"sub_ptr offset is {offset}, clip_offset is {clip_offset},"
-                    f"out of bounds in args"
+                    f"Tensor with index {idx} is sub_ptr tensor, "
+                    f"sub_ptr offset is {offset}, clip_offset is {clip_offset}, "
+                    f"offset + clip_offset is {offset + clip_offset}, out of bounds in args "
+                    f"(args length: {len(key_word_list)})"
                 )
                 continue
             clip_args = key_word_list[offset : offset + clip_offset]
@@ -946,7 +956,9 @@ class AicoreErrorParser:
     def _get_op_by_graph(graph_file: str, node_name, kernel_name):
         try:
             if not isinstance(graph_file, str):
-                utils.print_warn_log(f"graph_file: {graph_file} cannot find.")
+                utils.print_warn_log(
+                    f"Invalid graph_file: {graph_file}, expected a string path."
+                )
                 return None
             if not os.path.exists(graph_file):
                 utils.print_warn_log(f"Failed to find graph_file: {graph_file}.")
@@ -1022,7 +1034,10 @@ class AicoreErrorParser:
         tiling_key_regexp = r"\[AIC_INFO\]\stiling_key:([0-9]{1,})"
         tiling_key_ret = re.findall(tiling_key_regexp, aic_info, re.M)
         if len(tiling_key_ret) == 0:
-            utils.print_warn_log(f"Failed to get {tiling_key_regexp}")
+            utils.print_warn_log(
+                f"Failed to get tiling_key by regex {tiling_key_regexp}, "
+                "the regex result is null."
+            )
             tiling_key = "0"
         else:
             tiling_key = utils.get_str_value(tiling_key_ret[0])
@@ -1030,7 +1045,10 @@ class AicoreErrorParser:
         block_dim_regexp = r"\[AIC_INFO\]\sblock_dim:(\d+)"
         block_dim_ret = re.findall(block_dim_regexp, aic_info, re.M)
         if not block_dim_ret:
-            utils.print_warn_log(f"Failed to get {block_dim_regexp} is null.")
+            utils.print_warn_log(
+                f"Failed to get block_dim by regex {block_dim_regexp}, "
+                "the regex result is null."
+            )
             block_dim = -1
         else:
             block_dim = utils.get_str_value(block_dim_ret[0])
@@ -1114,7 +1132,10 @@ class AicoreErrorParser:
         tiling_data_regexp = r"\[AIC_INFO\]\stiling_data:(.*)"
         tiling_data_ret = re.findall(tiling_data_regexp, aic_info, re.M)
         if len(tiling_data_ret) == 0:
-            utils.print_warn_log(f"Failed to get {tiling_data_regexp}")
+            utils.print_warn_log(
+                f"Failed to get tiling_data by regex {tiling_data_regexp}, "
+                "the regex result is null."
+            )
             tiling_data = ""
         else:
             if tiling_data_ret[0].startswith("0x"):
@@ -1303,7 +1324,7 @@ class AicoreErrorParser:
         else:
             err_pc = hex(int(err_pc, 16) + int(update_pc_ret[0], 16))[2:]
             utils.print_debug_log(
-                f"find base pc is 0x{update_pc_ret[0]}, err pc after update is  0x{err_pc}."
+                f"Found base pc 0x{update_pc_ret[0]}, err pc after update is 0x{err_pc}."
             )
             return err_pc
 
@@ -1320,7 +1341,8 @@ class AicoreErrorParser:
         json_file = info.json_file
         if not os.path.exists(o_file) and not os.path.exists(json_file):
             utils.print_error_log(
-                "The *.o and *.json file that needs to be decompiled does not exist."
+                "The *.o and *.json files that need to be decompiled do not exist, "
+                f"o file: {o_file}, json file: {json_file}."
             )
             return False
 
@@ -1399,7 +1421,7 @@ class AicoreErrorParser:
                     break
             cce_line_number = cce_code.split(os.sep)[-1]
             utils.print_debug_log(
-                f"Maybe find cce code line number is {cce_line_number}"
+                f"Maybe the cce code line number is {cce_line_number}"
             )
             info.instr += "%s" % cce_line_number
         return cce_code_num
@@ -1417,21 +1439,23 @@ class AicoreErrorParser:
     ) -> bool:
         # txt code to cce number
         if os.path.exists(decompile_file) is False:
-            utils.print_error_log("The decompile file does not exist.")
+            utils.print_error_log(
+                f"The decompile file {decompile_file} does not exist."
+            )
             return False
 
         if err_pc != "":
             cce_code_num = self._read_decompile_file(decompile_file, err_pc, info)
             if not cce_code_num:
                 utils.print_warn_log(
-                    f"The cce code num is not exist in decompile file {decompile_file}."
+                    f"The cce code num does not exist in decompile file {decompile_file}."
                 )
                 return False
 
             # cce to tbe code number
             if not os.path.exists(loc_json_file) or os.stat(loc_json_file).st_size == 0:
                 utils.print_warn_log(
-                    f"The file {loc_json_file} is not exist or file is empty."
+                    f"The file {loc_json_file} does not exist or is empty."
                 )
                 return True
             self._read_loc_json_file(loc_json_file, cce_code_num, info)
@@ -1445,7 +1469,7 @@ class AicoreErrorParser:
                                 info.flag_check = "Please check the set_flag/wait_flag is match or not!!!."
                                 break
             else:
-                utils.print_error_log("The cce file does not exist.")
+                utils.print_error_log(f"The cce file {cce_file} does not exist.")
                 return False
         return True
 
@@ -1551,7 +1575,7 @@ exit()"""
         current_path = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
         utils.print_debug_log(
             f"Run 'export PYTHONPATH={current_path}:$PYTHONPATH;cd {current_path};"
-            f"python3 {case_file}' can test op!"
+            f"python3 {case_file}' to test op!"
         )
         utils.print_debug_log(split_line)
 
@@ -1623,7 +1647,7 @@ exit()"""
         data_dump_copy_ret, _ = utils.execute_command(data_dump_copy_failed_cmd)
         if data_dump_copy_ret == 0:
             utils.print_error_log(
-                "Data dump failed. Copy data from device to host fail!"
+                "Data dump failed. Copying data from device to host failed!"
             )
             return False
         memory_failed_str = r"\[Dump\]\[Exception\] the address maybe invalid"
@@ -1796,8 +1820,8 @@ exit()"""
     @staticmethod
     def get_soc_version_from_cce(cce_file):
         if not os.path.isfile(cce_file):
-            utils.print_error_log(
-                f"Can not find {cce_file}, use default version Ascend910B2"
+            utils.print_warn_log(
+                f"Can not find {cce_file}, use default version Ascend910B2."
             )
             return "Ascend910B2"
         try:
@@ -1926,7 +1950,7 @@ exit()"""
                     cce_dump = llvm_dump_guess
                 else:
                     utils.print_error_log(
-                        "Cannot find cce-objdump! please add cce-objdump path in env PATH."
+                        "Cannot find cce-objdump! Please add cce-objdump path in env PATH."
                     )
                     raise utils.AicErrException(
                         Constant.MS_AICERR_EXECUTE_COMMAND_ERROR
@@ -1940,13 +1964,14 @@ exit()"""
         kernel_name_ret = utils.get_inquire_result(kernel_name_cmd, kernel_name_regexp)
         if not kernel_name_ret:
             utils.print_warn_log(
-                f"Can't find hash id in single_op_log_path:{single_op_log_path}."
+                f"Can't find hash id in single_op_log_path: {single_op_log_path}."
             )
             return False
 
         if hash_id != kernel_name_ret[0]:
             utils.print_warn_log(
-                "The hash_id from plog is different with the hash_id which from the device."
+                f"The hash_id from plog is different from the hash_id from the device, "
+                f"plog hash_id: {hash_id}, device hash_id: {kernel_name_ret[0]}."
             )
             return False
 
@@ -1956,8 +1981,13 @@ exit()"""
     def get_soc_version(cce_file):
         try:
             soc_version = DSMIInterface().get_chip_info(0).get_complete_platform()
-        except (OSError, AttributeError, UnicodeDecodeError, IndexError):
-            utils.print_error_log("Get soc_version form platform failed!")
+        except (OSError, AttributeError, UnicodeDecodeError, IndexError) as e:
+            # The failure is recovered from by the cce fallback below, so it is not
+            # a root cause of the AI Core error: print_error_log would add it to
+            # the root cause conclusion when the call stack is in this file.
+            utils.print_warn_log(
+                f"Failed to get soc_version from platform! Error detail: {e}."
+            )
             soc_version = None
         if not soc_version:
             soc_version = AicoreErrorParser.get_soc_version_from_cce(cce_file)
@@ -1977,7 +2007,7 @@ exit()"""
             )
         if not kernel_file_exist:
             utils.print_info_log(
-                "Skip exec single op case because the kernel file dose not exist."
+                "Skip exec single op case because the kernel file does not exist."
             )
         else:
             host_info = copy.deepcopy(info)
@@ -1989,8 +2019,9 @@ exit()"""
                 )
                 if not self.check_hash_id(host_info.hash_id, host_op_test_log_path):
                     utils.print_error_log(
-                        "According to the execution results of host.o single op case, "
-                        "the kernel load on the host is different from the device."
+                        "According to the execution results of the host.o single op case, "
+                        f"the kernel loaded on the host (hash_id: {host_info.hash_id}) "
+                        "is different from the kernel loaded on the device."
                     )
 
             # SK场景下没有device .o，跳过device单算子测试
@@ -2066,7 +2097,7 @@ exit()"""
             err_i_folder_name = f"aicerror_0_{time.strftime('%Y%m%d%H%M%S', info.err_time_obj.timetuple())}"
             err_i_folder = os.path.join(self.collect_path, err_i_folder_name)
         utils.print_info_log(
-            f"Step 2. Create a directory for storing parsing result files."
+            f"Step 2. Create a directory for storing parsing result files. "
             f"The directory is {err_i_folder}"
         )
 
@@ -2106,8 +2137,8 @@ exit()"""
         result = self._decompile(kernel_meta_path, err_i_folder, info)
         if not result:
             utils.print_warn_log(
-                f"decompile kernel_meta file \
-                {os.path.join(kernel_meta_path, info.kernel_name)}.o failed."
+                f"Failed to decompile kernel_meta file "
+                f"{os.path.join(kernel_meta_path, info.kernel_name)}.o."
             )
 
         # 6. 检查框架是否正确插入memset
@@ -2155,8 +2186,8 @@ exit()"""
             info.sub_ptr_addrs = self._get_sub_ptr(info)
         else:
             utils.print_warn_log(
-                "The current Log is L1 exception."
-                "If the operator contains pointer tensors,"
+                "The current Log is L1 exception. "
+                "If the operator contains pointer tensors, "
                 "msaicerr tool does not support the operator."
             )
 
@@ -2183,7 +2214,7 @@ exit()"""
             # 环境检查未执行成功，保持 env_available 默认值但标记未采集，
             # info.json 的 env_check.result 据此输出 not_collected
             utils.print_warn_log(
-                f"run golden op failed.Test env skip! Error Detail: {e}."
+                f"Failed to run golden op. Test env skipped! Error detail: {e}."
             )
         # write info file
         utils.print_info_log(
@@ -2276,7 +2307,7 @@ exit()"""
     def get_is_concurrentexe_value(log_path):
         result = {}
         if not os.path.exists(log_path):
-            utils.print_info_log(f"log path is not exist : {log_path}")
+            utils.print_info_log(f"The log path {log_path} does not exist.")
             return result
 
         isconcurrentexe_data_cmd = ["grep", "isconcurrentexe", "-inrE", log_path]
@@ -2287,13 +2318,13 @@ exit()"""
         status, data = utils.execute_command(isconcurrentexe_data_cmd)
         if status != 0:
             utils.print_warn_log(
-                f"Failed to execute command:{isconcurrentexe_data_cmd}."
+                f"Failed to execute command: {isconcurrentexe_data_cmd}."
             )
             return result
         match_result = re.findall(regex_str, data, re.M)
         if len(match_result) == 0:
             utils.print_warn_log(
-                f"Log info does not match:{regex_str} in command result."
+                f"Log info does not match: {regex_str} in command result."
             )
             return result
 

@@ -142,7 +142,7 @@ class TilingDataParser:
         offset = (tiling_ptr - para_base) // 8 if idx_is_valid else -1
         utils.print_debug_log(
             f"get args: {key_word_list}, "
-            f"tiling_ptr:{hex(tiling_ptr)}, para_base: {hex(para_base)}, offset: {offset}"
+            f"tiling_ptr: {hex(tiling_ptr)}, para_base: {hex(para_base)}, offset: {offset}"
         )
         if not 0 <= offset < len(key_word_list):
             utils.print_warn_log(

@@ -20,7 +20,13 @@ import sys
 
 from conftest import MSAICERR_PATH
 from ms_interface import dsmi_interface
-from ms_interface.dsmi_interface import DSMIInterface, DsmiChipInfoStru
+from ms_interface.dsmi_interface import (
+    DSMIInterface,
+    DsmiChipInfoStru,
+    INFO_TYPE_CORE_NUM,
+    MODULE_TYPE_AICORE,
+    MODULE_TYPE_VECTOR_CORE,
+)
 
 sys.path.append(MSAICERR_PATH)
 
@@ -38,6 +44,35 @@ def test_get_ai_core_count(mocker):
     mocker.patch("ctypes.CDLL")
     dsmi = DSMIInterface()
     assert dsmi.get_aicore_count(0) == 0
+
+
+def test_get_vector_core_count_error_names_the_interface(mocker, caplog):
+    mocker.patch("ctypes.CDLL")
+    dsmi = DSMIInterface()
+    dsmi.drvhal.halGetDeviceInfo.side_effect = AttributeError("no halGetDeviceInfo")
+
+    assert dsmi.get_vector_core_count(3) == 0
+
+    assert "Failed to obtain vector core information, device_id: 3" in caplog.text
+    assert (
+        f"interface: halGetDeviceInfo(module_type: {MODULE_TYPE_VECTOR_CORE}, "
+        f"info_type: {INFO_TYPE_CORE_NUM})"
+    ) in caplog.text
+    assert "error msg: no halGetDeviceInfo" in caplog.text
+
+
+def test_get_aicore_count_error_names_the_interface(mocker, caplog):
+    mocker.patch("ctypes.CDLL")
+    dsmi = DSMIInterface()
+    dsmi.drvhal.halGetDeviceInfo.side_effect = AttributeError("no halGetDeviceInfo")
+
+    assert dsmi.get_aicore_count(3) == 0
+
+    assert "Failed to obtain ai core information, device_id: 3" in caplog.text
+    assert (
+        f"interface: halGetDeviceInfo(module_type: {MODULE_TYPE_AICORE}, "
+        f"info_type: {INFO_TYPE_CORE_NUM})"
+    ) in caplog.text
 
 
 def test_chip_info_stru_platform():

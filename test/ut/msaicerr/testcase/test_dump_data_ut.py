@@ -26,6 +26,7 @@ import os
 import sys
 import pytest
 import numpy as np
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 sys.path.append(MSAICERR_PATH)
@@ -222,7 +223,42 @@ class TestUtilsMethods(CommonAssert):
         # 解析 proto 失败的根因是 dump 数据非法(4)，不得误报为库加载失败(3)
         self.assertEqual(str(exc_info.value), "[4] invalid or corrupted dump file")
 
-    def test_parse_binary_to_json_data_use_gt_file_size(self, mocker):
+    def test_parse_dump_to_json_logs_error_detail(self, mocker, capsys):
+        # The parser library reports the failure reason instead of printing it
+        # by itself: the reason must reach the log together with the dump file.
+        parser_lib = SimpleNamespace(
+            ParseDumpProtoToJson=lambda *_args: 1,
+            GetLastParseErrorMsg=lambda: (
+                b"Input param check failed, dataLength must be greater than 8, "
+                b"get dataLength: 1"
+            ),
+        )
+        mocker.patch("ctypes.CDLL", return_value=parser_lib)
+        big_dump_parser = BigDumpDataParser(dump_file)
+        create_dump_file(dump_file, 10, 200)
+
+        with pytest.raises(AicErrException):
+            getattr(big_dump_parser, "_parse_dump_to_json")()
+
+        output = capsys.readouterr().out
+        assert (
+            "Error detail: Input param check failed, dataLength must be greater than 8"
+            in output
+        )
+        assert dump_file in output
+
+    def test_parse_dump_to_json_without_error_detail_interface(self, mocker, capsys):
+        # A parser library built before GetLastParseErrorMsg existed still works.
+        mocker.patch("ctypes.CDLL", return_value=Selfliberr())
+        big_dump_parser = BigDumpDataParser(dump_file)
+        create_dump_file(dump_file, 10, 200)
+
+        with pytest.raises(AicErrException):
+            getattr(big_dump_parser, "_parse_dump_to_json")()
+
+        assert "Error detail:" not in capsys.readouterr().out
+
+    def test_parse_binary_to_json_data_use_gt_file_size(self, mocker, capsys):
         dump_json = {
             "version": "2.0",
             "dump_time": "1749451765349986",
@@ -301,6 +337,11 @@ class TestUtilsMethods(CommonAssert):
             big_dump_parser.parse()
         # 数据校验失败(4)不得被重新包装成读文件失败(5)，错误码须保持原样
         self.assertEqual(str(exc_info.value), "[4] invalid or corrupted dump file")
+        # 越限日志必须给出合法条件（Issue #80）
+        assert (
+            "used_size must be less than or equal to file_size"
+            in capsys.readouterr().out
+        )
 
     def test_dump_data_parser(self, mocker):
         dump_json = {

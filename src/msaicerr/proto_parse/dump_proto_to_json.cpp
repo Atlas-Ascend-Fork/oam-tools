@@ -17,11 +17,29 @@
 #include "dump_proto_to_json.h"
 #include <stdlib.h>
 #include <cstring>
-#include <iostream>
 #include <fstream>
+#include <sstream>
+#include <string>
 #include <google/protobuf/util/json_util.h>
 #include "securec.h"
 #include "proto/proto_parse/dump_data.pb.h"
+
+namespace {
+// The parser does not print by itself. The reason of a failure is kept here and the
+// caller logs it through its own log interface.
+thread_local std::string g_lastErrorMsg;
+
+template <typename... Args>
+int32_t ReportError(Args&&... args)
+{
+    std::ostringstream msg;
+    (msg << ... << args);
+    g_lastErrorMsg = msg.str();
+    return -1;
+}
+} // namespace
+
+const char* GetLastParseErrorMsg(void) { return g_lastErrorMsg.c_str(); }
 
 static int32_t SaveToFile(std::string& jsonData, std::string path)
 {
@@ -30,15 +48,13 @@ static int32_t SaveToFile(std::string& jsonData, std::string path)
     std::string directory = path.substr(0, index);
     char* canonicalPath = realpath(directory.c_str(), nullptr);
     if (canonicalPath == nullptr) {
-        std::cerr << "Failed to get canonical path, " << strerror(errno) << std::endl;
-        return -1;
+        return ReportError("Failed to get canonical path, directory: ", directory, ", ", strerror(errno));
     }
     std::string jsonPath = std::string(canonicalPath) + "/" + filename;
     free(canonicalPath);
     std::ofstream jsonFile(jsonPath);
     if (!jsonFile.is_open()) {
-        std::cerr << "Failed to open json file, path:" << path << ", " << strerror(errno) << std::endl;
-        return -1;
+        return ReportError("Failed to open json file, path:", path, ", ", strerror(errno));
     }
     jsonFile << jsonData;
     jsonFile.close();
@@ -47,34 +63,33 @@ static int32_t SaveToFile(std::string& jsonData, std::string path)
 
 int32_t ParseDumpProtoToJson(const char* data, size_t dataLength, const char* path)
 {
+    g_lastErrorMsg.clear();
     if (data == nullptr || path == nullptr) {
-        std::cerr << "Input param check failed, data:" << (data != nullptr ? "non-null" : "null")
-                  << ", dataLength:" << dataLength << ", path:" << (path != nullptr ? path : "null") << std::endl;
-        return -1;
+        return ReportError(
+            "Input param check failed, data:", data != nullptr ? "non-null" : "null", ", dataLength:", dataLength,
+            ", path:", path != nullptr ? path : "null");
     }
     if (dataLength < sizeof(uint64_t)) {
-        std::cerr << "Input param check failed, dataLength must be greater than " << sizeof(uint64_t)
-                  << ", get dataLength: " << dataLength << std::endl;
-        return -1;
+        return ReportError(
+            "Input param check failed, dataLength must be greater than or equal to ", sizeof(uint64_t),
+            " bytes, get dataLength: ", dataLength, " bytes");
     }
     uint64_t headLength = 0;
     errno_t copyRet = memcpy_s(&headLength, sizeof(headLength), data, sizeof(headLength));
     if (copyRet != EOK) {
-        std::cerr << "Failed to copy head length, error:" << copyRet << std::endl;
-        return -1;
+        return ReportError("Failed to copy head length, error:", copyRet);
     }
     if (headLength > dataLength - sizeof(uint64_t)) {
-        std::cerr << "Input param check failed, dataLength needs to be greater than headLength(" << headLength << ") + "
-                  << sizeof(uint64_t) << ", get dataLength: " << dataLength << std::endl;
-        return -1;
+        return ReportError(
+            "Input param check failed, dataLength needs to be greater than or equal to headLength(", headLength, ") + ",
+            sizeof(uint64_t), " bytes, get dataLength: ", dataLength, " bytes");
     }
     std::string protoData(data + sizeof(uint64_t), headLength);
 
     toolkit::dumpdata::DumpData dumpData;
     bool ret = dumpData.ParseFromString(protoData);
     if (!ret) {
-        std::cerr << "Failed to parse proto data" << std::endl;
-        return -1;
+        return ReportError("Failed to parse proto data, headLength: ", headLength, ", json file: ", path);
     }
     google::protobuf::util::JsonPrintOptions options;
     options.always_print_primitive_fields = true;
@@ -83,8 +98,7 @@ int32_t ParseDumpProtoToJson(const char* data, size_t dataLength, const char* pa
     std::string jsonData;
     auto status = google::protobuf::util::MessageToJsonString(dumpData, &jsonData, options);
     if (!status.ok()) {
-        std::cerr << "Failed to convert proto data to json." << std::endl;
-        return -1;
+        return ReportError("Failed to convert proto data to json, json file: ", path);
     }
 
     return SaveToFile(jsonData, path);

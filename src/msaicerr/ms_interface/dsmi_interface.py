@@ -103,8 +103,16 @@ class DSMIInterface:
             ret = self.drvhal.halGetDeviceInfo(
                 device_id, type_vector_core, type_core_num, p_veccore_count
             )
-        except AttributeError:
-            logging.error("Failed to obtain core information.")
+        except AttributeError as e:
+            logging.error(
+                "Failed to obtain vector core information, device_id: %s, "
+                "interface: halGetDeviceInfo(module_type: %s, info_type: %s), "
+                "error msg: %s",
+                device_id,
+                type_vector_core.value,
+                type_core_num.value,
+                e,
+            )
             return 0
         if ret != 0:
             return 0
@@ -118,8 +126,16 @@ class DSMIInterface:
             ret = self.drvhal.halGetDeviceInfo(
                 device_id, module_type_aicore, type_core_num, p_aicore_count
             )
-        except AttributeError:
-            logging.error("Failed to obtain core information.")
+        except AttributeError as e:
+            logging.error(
+                "Failed to obtain ai core information, device_id: %s, "
+                "interface: halGetDeviceInfo(module_type: %s, info_type: %s), "
+                "error msg: %s",
+                device_id,
+                module_type_aicore.value,
+                type_core_num.value,
+                e,
+            )
             return 0
         if ret != 0:
             return 0

@@ -197,7 +197,7 @@ class TestUtilsMethods(CommonAssert):
         )
         msaicerr.main()
         self.assertEqual(
-            "The dump file directory will be used to as the output"
+            "The dump file directory will be used as the output"
             in mock_stdout.getvalue(),
             True,
         )
@@ -223,7 +223,7 @@ class TestUtilsMethods(CommonAssert):
         mocker.patch("msaicerr.verify_device_id", return_value=True)
         msaicerr.main()
         self.assertEqual(
-            "The built-in sample operator runs successfully, The environment is normal."
+            "The built-in sample operator runs successfully. The environment is normal."
             in mock_stdout.getvalue(),
             True,
         )
