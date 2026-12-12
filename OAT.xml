@@ -48,6 +48,10 @@
                 <filteritem type="filename" name="*.csv" desc="skip csv files"/>
                 <filteritem type="filename" name="*.yaml" desc="skip yaml files"/>
                 <filteritem type="filepath" name="skills/tool-fault-diagnosis/trace-skill/tests/fixtures/.*" desc="skip raw diagnostic fixtures"/>
+                <!-- eval-skill/references 下的文件原样拷贝自 cann/opbase 与 cann/runtime，遵循其原始的
+                     CANN Open Software License（来源与校验和见各目录 sources.json），不可改写，故不纳入许可证策略检查 -->
+                <filteritem type="filepath" name="skills/tool-fault-diagnosis/eval-skill/references/aclnn-return-codes/.*" desc="skip vendored CANN upstream reference files (CANN Open Software License, see sources.json)"/>
+                <filteritem type="filepath" name="skills/tool-fault-diagnosis/eval-skill/references/return-codes/.*" desc="skip vendored CANN upstream reference files (CANN Open Software License, see sources.json)"/>
                 <!-- 继承默认过滤规则 -->
                 <!--<filteritem type="filepath" name="build/.*" desc="Build output files"/>-->
             </filefilter>
