@@ -6,3 +6,4 @@
 - [参数说明](cmdline_options_desc.md)
 - [规格约束](restrictions.md)
 - [常见问题及解决方法](faqs.md)
+- [性能说明](performance_notes.md)

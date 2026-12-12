@@ -8,3 +8,4 @@
 - [Parameter Description](cmdline_options_desc.md)
 - [Specifications and Constraints](restrictions.md)
 - [FAQs and Solutions](faqs.md)
+- [Performance Notes](performance_notes.md)
