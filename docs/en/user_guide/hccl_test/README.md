@@ -6,5 +6,6 @@
 - [Tool Installation and Compilation](inst_and_compile.md)
 - [Tool Execution](execution.md)
 - [Parameter Description](cmdline_options_desc.md)
+- [Performance Notes](performance_notes.md)
 - [Specifications and Constraints](restrictions.md)
 - [FAQs and Solutions](faqs.md)
