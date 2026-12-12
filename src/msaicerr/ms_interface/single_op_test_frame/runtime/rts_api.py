@@ -226,7 +226,7 @@ class AscendRTSApi:
         simulator_lib_path: str = None,
         simulator_dump_path: str = "./model",
     ):
-        logger.log_info("start load ascend simulator")
+        logger.log_info("Start loading ascend simulator")
         if not isinstance(simulator_mode, str):
             raise TypeError(
                 "simulator_mode need to be a str, actual is: %s."
@@ -541,10 +541,14 @@ class AscendRTSApi:
         data = data + random_bytes
         try:
             c_memory_p = self.malloc(real_mem_len, "RT_MEMORY_HBM")
-        except BaseException:
+        except BaseException as e:
             utils.print_error_log(
-                "rtMalloc on HBM failed, HBM memory info:  %s"
-                % str(self.get_memory_info_ex("RT_MEMORYINFO_HBM"))
+                "rtMalloc on HBM failed, mem_len: %s bytes, error msg: %s, HBM memory info: %s"
+                % (
+                    real_mem_len,
+                    e,
+                    self.get_memory_info_ex("RT_MEMORYINFO_HBM"),
+                )
             )
             raise
         self.memcpy(
@@ -890,7 +894,7 @@ class AscendRTSApi:
         rt_error_magic = rt_error & 0xFF000000
         if rt_error_magic != 0x07000000 and not self.camodel:
             utils.print_error_log(
-                "Received invalid runtime error code:" + hex(rt_error) + extra_info
+                "Received invalid runtime error code: " + hex(rt_error) + extra_info
             )
             return
         rt_error_type = rt_error & 0x00FF0000
@@ -903,7 +907,7 @@ class AscendRTSApi:
         utils.print_error_log(
             "Runtime API call "
             + rt_api_name
-            + "() failed:"
+            + "() failed: "
             + self._parse_error_code(rt_error_type, rt_error_code)
             + extra_info
         )
@@ -931,7 +935,9 @@ class AscendRTSApi:
             utils.print_info_log("start to execute UpdateOpSystemRunCfg")
             if cfg_addr_ptr is None or cfg_len < ctypes.sizeof(ctypes.c_size_t):
                 utils.print_error_log(
-                    f"UpdateOpSystemRunCfg failed, invalid config address(null) or invalid length {cfg_len}"
+                    f"UpdateOpSystemRunCfg failed, invalid config address {cfg_addr_ptr} "
+                    f"or invalid length {cfg_len}, "
+                    f"expected length >= {ctypes.sizeof(ctypes.c_size_t)}"
                 )
                 return rts_info.ACL_ERROR_RT_PARAM_INVALID
             dev_id = ctypes.c_int32(0)
@@ -948,7 +954,7 @@ class AscendRTSApi:
             if rt_err != rts_info.RT_ERROR_NONE:
                 if rt_err == rts_info.ACL_ERROR_RT_FEATURE_NOT_SUPPORT:
                     utils.print_warn_log(
-                        f"Can not get L2 cache offset, feature not support, device id = {dev_id.value}"
+                        f"Can not get L2 cache offset, feature not supported, device id = {dev_id.value}"
                     )
                 else:
                     utils.print_error_log(
@@ -979,11 +985,11 @@ class AscendRTSApi:
             if rt_error != rts_info.RT_ERROR_NONE:
                 if rt_error == rts_info.ACL_ERROR_RT_FEATURE_NOT_SUPPORT:
                     utils.print_warn_log(
-                        "Can not register kernel launch fill function, feature not support"
+                        "Can not register kernel launch fill function, feature not supported"
                     )
                 else:
                     utils.print_error_log(
-                        f"rtRegKernelLaunchFillFunc register failed,ret = {rt_error}"
+                        f"rtRegKernelLaunchFillFunc register failed, ret = {rt_error}"
                     )
             else:
                 utils.print_debug_log("rtRegKernelLaunchFillFunc register succeeded")

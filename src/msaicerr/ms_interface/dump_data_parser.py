@@ -388,7 +388,9 @@ class DumpDataParser:
         renamed = self._gen_random_numeric_name(file_dir, suffix)
         self._record_mapping(file_dir, renamed, file_name)
         utils.print_warn_log(
-            f"The output file name is too long, rename {file_name} to {renamed}."
+            f"The output file name length {len(os.fsencode(file_name))} bytes "
+            f"exceeds the limit {Constant.MAX_FILE_NAME_LEN} bytes, "
+            f"rename {file_name} to {renamed}."
         )
         return os.path.join(file_dir, renamed)
 
@@ -710,7 +712,7 @@ class DumpDataParser:
                 f"Warning: Original bin file dtype {original_dtype} is different from dest_dtype {self.dest_dtype}. "
                 f"Will process with dest_dtype {self.dest_dtype} as specified."
             )
-            utils.print_info_log(result_info)
+            utils.print_warn_log(result_info)
 
         output_dir = self.output_path or dump_file_dir
         os.makedirs(output_dir, exist_ok=True)
@@ -734,12 +736,15 @@ class DumpDataParser:
 
             np.save(npy_file_path, array)
             utils.print_info_log(
-                f"Success convert bin to npy: {self.dump_path} -> {npy_file_path}"
+                f"Successfully converted bin file {self.dump_path} to npy file {npy_file_path}"
             )
             self.bin_data_list.append(npy_file_path)
 
         except Exception as e:
-            utils.print_error_log(f"Failed to convert bin to npy: {str(e)}")
+            utils.print_error_log(
+                f"Failed to convert bin file {self.dump_path} "
+                f"to npy file {npy_file_path}: {str(e)}"
+            )
             raise utils.AicErrException(Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR)
         return result_info
 
@@ -780,7 +785,7 @@ class DumpDataParser:
         ) as e:
             utils.print_debug_log(traceback.format_exc())
             utils.print_error_log(
-                f"Failed to parse the data of dump file:{dump_file}, Error Detail: {e}."
+                f"Failed to parse the data of dump file: {dump_file}, Error Detail: {e}."
             )
         return result_info
 
@@ -791,7 +796,9 @@ class DumpDataParser:
         # get parse data list
         if os.path.isfile(self.dump_path):
             if self.dump_path.endswith(".npy"):
-                utils.print_error_log("The dump file cannot be an npy file.")
+                utils.print_error_log(
+                    f"The dump file {self.dump_path} cannot be an npy file."
+                )
                 return
             elif self.dump_path.endswith(".bin"):
                 self.info.dump_info = self.convert_bin_file_to_npy()
@@ -918,21 +925,21 @@ class BigDumpDataParser:
             self.file_size = os.path.getsize(self.dump_file_path)
         except (OSError, IOError) as error:
             utils.print_error_log(
-                f"get the size of dump file {self.dump_file_path} failed."
+                f"get the size of dump file {self.dump_file_path} failed, error msg: {error}."
             )
             raise utils.AicErrException(
                 Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR
             ) from error
         if self.file_size <= ConstManager.UINT64_SIZE:
             utils.print_warn_log(
-                "The size of %s must be greater than %d, but the file size"
-                " is %d. Please check the dump file."
+                "The size of %s must be greater than %d bytes, but the file size"
+                " is %d bytes. Please check the dump file."
                 % (self.dump_file_path, ConstManager.UINT64_SIZE, self.file_size)
             )
             raise utils.AicErrException(Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR)
         if self.file_size > ConstManager.ONE_GB:
             utils.print_warn_log(
-                "The size (%d) of %s exceeds 1GB, it may task more time to run, please wait."
+                "The size (%d bytes) of %s exceeds 1GB, it may take more time to run, please wait."
                 % (self.file_size, self.dump_file_path)
             )
 
@@ -959,10 +966,22 @@ class BigDumpDataParser:
             data_ptr, ctypes.c_size_t(len(binary_data)), json_file.encode("utf-8")
         )
         if res != 0 or not os.path.isfile(json_file):
+            # The parser library reports the failure reason instead of printing
+            # it by itself: it is logged here, next to the dump file, through
+            # the unified log interface. An older library has no such interface.
+            error_detail = ""
+            get_error_msg = getattr(dump_parse_cdll, "GetLastParseErrorMsg", None)
+            if get_error_msg is not None:
+                get_error_msg.restype = ctypes.c_char_p
+                error_detail = (get_error_msg() or b"").decode(
+                    "utf-8", errors="replace"
+                )
             utils.print_error_log(
-                f"Failed to parse the dump proto with {self.parse_dump_so} "
-                f"(return code: {res}). The dump file may be corrupted; "
-                f"please check it or update CANN."
+                f"Failed to parse the dump proto of {self.dump_file_path} "
+                f"with {self.parse_dump_so} "
+                f"(return code: {res}). "
+                + (f"Error detail: {error_detail}. " if error_detail else "")
+                + "The dump file may be corrupted; please check it or update CANN."
             )
             raise utils.AicErrException(Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR)
         try:
@@ -982,7 +1001,11 @@ class BigDumpDataParser:
                 used_size += size
                 if used_size > self.file_size:
                     utils.print_error_log(
-                        f"The size of {self.dump_file_path} is invalid, please check the dump file."
+                        f"The size of {self.dump_file_path} is invalid, "
+                        f"used_size {used_size} bytes exceeds "
+                        f"file_size {self.file_size} bytes, "
+                        "used_size must be less than or equal to file_size. "
+                        "Please check the dump file."
                     )
                     raise utils.AicErrException(
                         Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR
@@ -1001,8 +1024,8 @@ class BigDumpDataParser:
         # check header_length <= file_size - 8
         if self.header_length > self.file_size - ConstManager.UINT64_SIZE:
             utils.print_warn_log(
-                "The header content size (%d) of %s must be less than or"
-                " equal to %d (file size) - %d (header length)."
+                "The header content size (%d bytes) of %s must be less than"
+                " or equal to %d bytes (file size) - %d bytes (header length)."
                 " Please check the dump file."
                 % (
                     self.header_length,

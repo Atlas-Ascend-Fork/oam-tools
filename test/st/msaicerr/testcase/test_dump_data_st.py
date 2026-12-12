@@ -513,7 +513,7 @@ class TestUtilsMethods(CommonAssert):
         DumpDataParser(dump_file, info).parse()
         self.assertIn(
             capsys.readouterr().out,
-            "The size of exception_info.2.1.20250609144925349 is invalid, please check the dump file",
+            "The size of exception_info.2.1.20250609144925349 is invalid, used_size",
         )
 
     def test_parser_dump_file_not_dump_file_error(self):

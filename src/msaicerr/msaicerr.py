@@ -88,7 +88,9 @@ def get_select_dir(path):
 
 def check_device_valid(device_id):
     if not verify_device_id(device_id):
-        utils.print_error_log(f"Invalid device_id {device_id}")
+        utils.print_error_log(
+            f"Invalid device_id {device_id}, it should be in the range [0, total device count)."
+        )
         return False
 
     utils.print_info_log(f"Valid device_id {device_id}")
@@ -110,7 +112,7 @@ def analyse_report_path(args):
 
     if not args.output_path:
         utils.print_info_log(
-            "The current directory will be used to as the output directory of the analysis report."
+            "The current directory will be used as the output directory of the analysis report."
         )
         args.output_path = os.getcwd()
     try:
@@ -164,7 +166,7 @@ def convert_dump_data(args, data_path):
             dump_file_path, _ = os.path.split(os.path.realpath(args.data))
             utils.check_path_valid(dump_file_path, isdir=True, output=True)
             utils.print_info_log(
-                "The dump file directory will be used to as the output directory of the parsed results."
+                "The dump file directory will be used as the output directory of the parsed results."
             )
         else:
             utils.check_path_valid(args.output_path, isdir=True, output=True)
@@ -207,12 +209,12 @@ def test_env(device_id=0):
         result = AicoreErrorParser.run_test_env(soc_version, device_id=device_id)
         if result:
             utils.print_info_log(
-                "The built-in sample operator runs successfully, The environment is normal."
+                "The built-in sample operator runs successfully. The environment is normal."
             )
             return Constant.MS_AICERR_NONE_ERROR
         else:
             utils.print_error_log(
-                "The built-in sample operator running failed. See the detailed error logs above for "
+                "Failed to run the built-in sample operator. See the detailed error logs above for "
                 "specific failure cause (e.g. chip incompatibility, driver issue, missing dependencies)."
             )
             return Constant.MS_AICERR_HARDWARE_ERR
@@ -373,12 +375,13 @@ def main() -> int:
     ascend_opp_path = os.environ.get("ASCEND_OPP_PATH")
     if not ascend_opp_path:
         utils.print_error_log(
-            "Environment variable not set after the CANN software is installed."
+            "Environment variable ASCEND_OPP_PATH is not set after the CANN software "
+            "is installed, expected a non-empty path."
         )
         return Constant.MS_AICERR_INVALID_PATH_ERROR
 
     if len(sys.argv) <= 1:
-        utils.print_error_log("Please execute : python msaicerr.py -h")
+        utils.print_error_log("Please execute: python msaicerr.py -h")
         parser.print_usage()
         return Constant.MS_AICERR_INVALID_PARAM_ERROR
 
@@ -392,7 +395,8 @@ def main() -> int:
         # print_error_log 会再往 debug_info.txt 落盘，此处不能用。
         utils.print_log_stdout_only(
             "ERROR",
-            "The current directory or debug_info.txt is immutable, Please check.",
+            f"The current directory {os.getcwd()} or {os.path.abspath(debug_log)} "
+            "is immutable. Please check.",
         )
         return Constant.MS_AICERR_INVALID_PATH_ERROR
 

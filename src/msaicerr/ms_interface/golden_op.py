@@ -67,7 +67,8 @@ class GoldenOp:
             ret = runner.run(ascend_op_param)
             if not isinstance(ret, str) or not ret:
                 utils.print_error_log(
-                    "Golden op runner returned an invalid execution report."
+                    "Golden op runner returned an invalid execution report, "
+                    f"expected a non-empty str, got {type(ret).__name__}: {ret!r}."
                 )
                 return False
             if NOT_RUN_EXEC_FAILED in ret or NOT_RUN_LAUNCH_FAILED in ret:
@@ -81,5 +82,8 @@ if __name__ == "__main__":
         utils.print_debug_log("Run golden op successfully.")
         sys.exit(0)
     else:
-        utils.print_debug_log("Run golden op failed.")
+        utils.print_error_log(
+            f"Run golden op failed, soc_version: {sys.argv[1]}, device_id: {sys.argv[2]}. "
+            "See the error logs above for the failure reason."
+        )
         sys.exit(-1)

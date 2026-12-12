@@ -101,7 +101,7 @@ class CompileOP:
         # 将python_path/bin路径添加到环境变量中,用于查找msopgen工具
         new_env["PATH"] = new_env["PATH"] + ":" + python_bin_path
         # 1、生成自定义算子模板
-        utils.print_debug_log("Start run msopgen!")
+        utils.print_debug_log("Start running msopgen!")
         # G.EDV.05：用绝对路径调外部程序；msopgen 在上面拼进 PATH 的 python_bin_path 里。
         msopgen_bin = shutil.which("msopgen", path=new_env["PATH"])
         if not msopgen_bin:

@@ -17,6 +17,7 @@
 # ----------------------------------------------------------------------------
 
 from ms_interface.single_op_test_frame.runtime.rts_api import AscendRTSApi
+from ms_interface.single_op_test_frame.runtime import rts_info
 from conftest import MSAICERR_PATH
 import os
 import pytest
@@ -91,6 +92,21 @@ class TestClassAscendOpKernelRunner:
         mock_rtsdll.rtGetL2CacheOffset.return_value = 0
         mocker.patch.object(ctypes, "cast", return_value=[0])
         assert rtsapi.update_op_system_run_cfg_callback(1, 10) == 0
+
+    @staticmethod
+    def test_update_op_system_run_cfg_rejects_invalid_config(mocker):
+        mocker.patch.object(AscendRTSApi, "__init__", return_value=None)
+        rtsapi = AscendRTSApi()
+        rtsapi.rtsdll = Mock()
+        rtsapi.register_kernel_launch_fill_func()
+        mock_print_error = mocker.patch("ms_interface.utils.print_error_log")
+        # ctypes swallows an exception raised inside a CFUNCTYPE callback and
+        # returns 0, so the error must be returned explicitly by the callback.
+        for cfg_addr_ptr, cfg_len in ((None, 10), (1, 0)):
+            ret = rtsapi.update_op_system_run_cfg_callback(cfg_addr_ptr, cfg_len)
+            assert ret == rts_info.ACL_ERROR_RT_PARAM_INVALID
+        assert "invalid length 10" in mock_print_error.call_args_list[0].args[0]
+        assert "invalid length 0" in mock_print_error.call_args_list[1].args[0]
 
     @pytest.mark.parametrize(
         "rt_error", [ctypes.c_uint64(0), ctypes.c_uint64(1), 0x07000000]

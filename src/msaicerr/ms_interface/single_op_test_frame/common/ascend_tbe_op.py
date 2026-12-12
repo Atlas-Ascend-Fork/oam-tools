@@ -159,7 +159,7 @@ class AscendOpKernelParam:
             self.shape = np_data.shape
             if str(np_data.dtype) == "|V2":
                 logger.log_info(
-                    "self.dtype is None, MayBe bfloat16, same size with float16"
+                    "self.dtype is None, maybe bfloat16, same size as float16"
                 )
                 self.dtype = "float16"
             else:
@@ -506,7 +506,7 @@ class AscendOpKernelRunner:
                 # 同上：只读现有指针，不触发分配
                 wksp_hbm_pointers.append(kernel_param.allocated_hbm_pointer)
                 kernel_args.append(kernel_param.allocated_hbm_pointer)
-                logger.log_info(
+                logger.log_debug(
                     f"Fill init_value[{init_value}] to parameters[{param_index}]"
                 )
             self._kernel_params.append(kernel_param)
@@ -697,7 +697,10 @@ class AscendOpKernelRunner:
     ):
         args_list = sub_ptr_addrs.get("args_list")
         if args_list is None or len(args_list) == 0:
-            utils.print_error_log("Incorrect pointer tensor information, please check.")
+            utils.print_error_log(
+                f"Incorrect pointer tensor information, args_list is {args_list}, "
+                "please check."
+            )
             return
         byte_size = (
             utils.get_hexstr_value(args_list[0]) // 8 * 8 + dynamic_tensor_count * 8
@@ -813,7 +816,7 @@ class AscendOpKernelRunner:
     def exec_single_case(
         self, ascend_op_param: AscendOpKernelRunnerParam, mode: str = "magic"
     ) -> [Union[AscendOpKernelParam, List[AscendOpKernelParam], None], [int, int]]:
-        utils.print_debug_log(f"Start run exec_single_case {mode}...")
+        utils.print_debug_log(f"Start running exec_single_case ({mode})...")
         inputs = (
             ascend_op_param.inputs
             if isinstance(ascend_op_param.inputs, (list, tuple))

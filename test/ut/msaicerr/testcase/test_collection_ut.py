@@ -544,6 +544,31 @@ class TestUtilsMethods(CommonAssert):
         collection = Collection(input_path, output_path)
         res = collection.check_host_and_device_kernel_name(data_name)
         self.assertEqual(res, False)
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            f"dump file: {data_name}.",
+        )
+
+    def test_check_host_and_device_kernel_name_device_not_in_host_with_rename(self):
+        # An over-long dump file name is stored under the mapped name: the
+        # error must name the file that was really looked up.
+        data_name = "GatherV2.GatherV21.1.1733469426252033"
+        rename = "1234567890"
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        input_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}/dump")
+        input_path.mkdir(parents=True, exist_ok=True)
+        input_path.joinpath(rename).touch()
+        input_path.joinpath("GatherV3.GatherV31.1.12121212.o").touch()
+        input_path.joinpath(f"{rename}_host.o").touch()
+        collection = Collection(input_path, output_path)
+
+        res = collection.check_host_and_device_kernel_name(data_name, rename)
+
+        self.assertEqual(res, False)
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            f"dump file: {rename}.",
+        )
 
     @pytest.mark.parametrize(
         "is_touch, res",

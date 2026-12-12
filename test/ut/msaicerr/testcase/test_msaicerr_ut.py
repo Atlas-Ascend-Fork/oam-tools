@@ -156,13 +156,17 @@ class TestUtilsMethods(CommonAssert):
             True,
         )
 
-    def test_environment_invalid(self, mocker):
+    def test_environment_invalid(self, mocker, capsys):
         args = ["msaicerr.py", "-p", ASYS_OUTPUT]
         os.environ["ASCEND_OPP_PATH"] = ""
         mocker.patch("sys.argv", args)
         mocker.patch("msaicerr.verify_device_id", return_value=True)
         error_code = msaicerr.main()
         self.assertEqual(error_code, Constant.MS_AICERR_INVALID_PATH_ERROR)
+        # 缺失的配置项需要说明期望值（Issue #90）
+        output = capsys.readouterr().out
+        self.assertIn(output, "Environment variable ASCEND_OPP_PATH is not set")
+        self.assertIn(output, "expected a non-empty path")
 
     def test_no_param(self, mocker):
         args = ["msaicerr.py"]
@@ -186,7 +190,7 @@ class TestUtilsMethods(CommonAssert):
         )
         msaicerr.main()
         self.assertEqual(
-            "The dump file directory will be used to as the output"
+            "The dump file directory will be used as the output"
             in mock_stdout.getvalue(),
             True,
         )
@@ -199,9 +203,7 @@ class TestUtilsMethods(CommonAssert):
         mocker.patch("sys.argv", args)
         mock_stdout = mocker.patch("sys.stdout", new_callable=StringIO)
         msaicerr.main()
-        self.assertEqual(
-            "The dump file cannot be an npy file." in mock_stdout.getvalue(), True
-        )
+        self.assertEqual("cannot be an npy file." in mock_stdout.getvalue(), True)
 
     def test_check_env_invalid_dev(self, mocker):
         args = ["msaicerr.py", "-e", "-dev", "6"]
@@ -223,7 +225,7 @@ class TestUtilsMethods(CommonAssert):
         mocker.patch("msaicerr.verify_device_id", return_value=True)
         msaicerr.main()
         self.assertEqual(
-            "The built-in sample operator runs successfully, The environment is normal."
+            "The built-in sample operator runs successfully. The environment is normal."
             in mock_stdout.getvalue(),
             True,
         )

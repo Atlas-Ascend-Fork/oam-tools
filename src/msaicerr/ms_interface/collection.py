@@ -168,7 +168,10 @@ class Collection:
                 dump_data_cmd, ge_dump_data_regexp
             )
             if not adump_dump_data_ret and not ge_dump_data_ret:
-                utils.print_error_log("Check whether open exception dump.")
+                utils.print_error_log(
+                    f"No exception dump data found in {plog_dir}, "
+                    "check whether exception dump is enabled."
+                )
                 raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
             if adump_dump_data_ret:
                 adump_dump_data_ret = sorted(adump_dump_data_ret, key=lambda x: x[0])
@@ -188,7 +191,10 @@ class Collection:
             )
             dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
             if not dump_data_ret:
-                utils.print_error_log("Check whether open exception dump.")
+                utils.print_error_log(
+                    f"No exception dump data found in {plog_dir}, "
+                    "check whether exception dump is enabled."
+                )
                 raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
             dump_data_ret = sorted(dump_data_ret, key=lambda x: x[0])
             err_time, device_id, data_name = dump_data_ret[0]
@@ -345,8 +351,8 @@ class Collection:
         kernel_file_list = utils.get_inquire_result(find_path_cmd, regexp)
         if not kernel_file_list:
             utils.print_error_log(
-                f"Kernel file cannot find. "
-                f"Please move {kernel_name}`s related file to {self.report_path}."
+                f"Kernel file cannot be found. "
+                f"Please move {kernel_name}'s related file to {self.report_path}."
             )
             return ""
 
@@ -372,11 +378,11 @@ class Collection:
             )
             if not exist_host_kernel:
                 utils.print_warn_log(
-                    f"The {kernel_name}`s host.o cannot be found in {self.report_path}."
+                    f"The {kernel_name}'s host.o cannot be found in {self.report_path}."
                 )
         elif not (exist_op_json and exist_op_kernel):
             utils.print_error_log(
-                f"The {kernel_name}`s related file cannot be found in {self.report_path}."
+                f"The {kernel_name}'s related file cannot be found in {self.report_path}."
             )
 
         original_files = list(set(original_files))
@@ -407,7 +413,8 @@ class Collection:
         original_files = utils.get_inquire_result(find_path_cmd, regexp)
         if not original_files:
             utils.print_error_log(
-                f"Dump file cannot be collected, the dump file cannot be found in {self.report_path}."
+                f"Dump file {find_name} cannot be collected, "
+                f"it cannot be found in {self.report_path}."
             )
             return ""
 
@@ -534,7 +541,7 @@ class Collection:
             utils.copy_src_to_dest(original_files, dest_path)
             if rename:
                 need_mapping_copy = True
-            utils.print_info_log(f"Collect custom dump file {data_name}.")
+            utils.print_debug_log(f"Collect custom dump file {data_name}.")
         if need_mapping_copy and mapping_csv_path:
             # 超长自定义dump保持随机名，mapping.csv只拷一份供解析侧还原；
             # 原始报错dump超长场景已收集过则不再重复拷贝
@@ -551,14 +558,14 @@ class Collection:
         if not dump_data_file_list:
             utils.print_error_log(
                 f"Cannot find dump file {data_name} when analyzing the AI Core error"
-                f" generated at {err_time}. Possible causes:\n"
+                f" generated at {err_time}. Possible causes: "
                 f"(1) The dump file is missing in the"
-                f" {self.report_path} directory. Add it to the directory.\n"
+                f" {self.report_path} directory. Add it to the directory. "
                 f"(2) The analyzed log is not the one for the AI core error."
                 f" According to the time window of the training task,"
-                f" retain the log file within the time window"
+                f" retain the log file within the time window "
                 f"({home}/ascend/log/debug/plog/plog-pid_FileCreationTimestamp.log file),"
-                f" and delete the one beyond the time window"
+                f" and delete the one beyond the time window "
                 f"({home}/ascend/log/debug/plog/plog-pid_FileCreationTimestamp.log)"
             )
             raise utils.AicErrException(Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR)
@@ -583,6 +590,13 @@ class Collection:
             utils.print_warn_log("Cannot find host kernel or device kernel.")
             return True
         if device_kernel_name[:-2] not in host_kernel_name[:-2]:
+            utils.print_error_log(
+                f"The kernel loaded on the host ({host_kernel_name}) is different from "
+                f"the kernel loaded on the device ({device_kernel_name}), "
+                # find_name is the file really looked up: an over-long dump
+                # file name is stored under the mapped name.
+                f"dump file: {find_name}."
+            )
             return False
         return True
 
@@ -614,9 +628,6 @@ class Collection:
             self.check_dump_data_is_valid(err_time, data_name, rename)
             check_result = self.check_host_and_device_kernel_name(data_name, rename)
             if not check_result:
-                utils.print_error_log(
-                    "The kernel load on the host is different from the device."
-                )
                 return False
         except utils.AicErrException:
             return False

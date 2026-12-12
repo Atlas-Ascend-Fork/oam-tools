@@ -617,7 +617,7 @@ class TestUtilsMethods(CommonAssert):
         "plog_file, log_res",
         [
             (False, "Aicore error exception does not match"),
-            (True, "Dump data tid is not the same with rts tid."),
+            (True, "Dump data tid is not the same as rts tid."),
             (True, "Get runtime block_dim failed"),
         ],
     )
