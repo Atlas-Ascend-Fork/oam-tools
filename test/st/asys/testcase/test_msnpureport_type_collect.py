@@ -117,7 +117,7 @@ class TestMsnpureportTypeCollect(AssertTest):
         self.assertTrue(os.path.isdir(os.path.join(system_info_dir, "tee")))
         self.assertTrue(os.path.isdir(os.path.join(system_info_dir, "event_sched")))
         self.assertTrue(
-            "execute failed, which may be caused by a low driver package version"
+            "execution failed, which may be caused by a low driver package version"
             not in caplog.text
         )
         self.assertTrue("Collect msnpureport typed info failed." not in caplog.text)
@@ -178,7 +178,7 @@ class TestMsnpureportTypeCollect(AssertTest):
         self.assertTrue(not collect_msnpureport_type_info(output_root))
         self.assertTrue(
             caplog.text.count(
-                "execute failed, which may be caused by a low driver package version"
+                "execution failed, which may be caused by a low driver package version"
             )
             == 1
         )

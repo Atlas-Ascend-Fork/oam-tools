@@ -21,7 +21,12 @@ import sys
 import re
 
 from common import log_info, log_error, FileOperate
-from common.const import ConfigOptionName, ALL_SUPPORTED_CHIP_TYPE, ConfigOperateType
+from common.const import (
+    ConfigOptionName,
+    ALL_SUPPORTED_CHIP_TYPE,
+    ConfigOperateType,
+    UNKNOWN,
+)
 from view import generate_report
 
 
@@ -55,7 +60,11 @@ def get_stress_detect_config(device_id, device_obj):
         config_data.append(["Bus Voltage (MV)", bus_info[0]])
     # get ai core volt & bus volt, all failed
     if not config_data:
-        log_error(f"Configuration unsuccessfully get, on device {device_id}.")
+        log_error(
+            f"Failed to get configuration on device {device_id}, "
+            f"aic_info: {aic_info}, bus_info: {bus_info}, "
+            f"aic_supported: {aic_res}, bus_supported: {bus_res}."
+        )
         return False
 
     table_header = [[f"Device ID: {device_id}", "CURRENT CONFIGURATION"]]
@@ -71,7 +80,16 @@ def restore_stress_detect_config(device_id, device_obj):
         device_obj, device_id, ConfigOperateType.RESTORE.value
     )
     if not aic_res and not bus_res:
-        log_error(f"Restore aic_voltage and bus_voltage not supported at {chip_info}")
+        if not chip_info or chip_info == UNKNOWN:
+            # 配置清单读取失败（None）或芯片信息查询失败（Unknown）不是"芯片不支持"
+            log_error(
+                f"Failed to restore configuration on device {device_id}: "
+                "cannot obtain the chip info or read the supported chip list."
+            )
+        else:
+            log_error(
+                f"Restoring aic_voltage and bus_voltage is not supported on {chip_info}."
+            )
         return False
     try:
         ret_code = device_obj.ascend_ml.AmlStressRestore(ctypes.c_int32(device_id))
@@ -80,8 +98,10 @@ def restore_stress_detect_config(device_id, device_obj):
         ret_code = None
 
     if ret_code != 0:
-        log_error(f"Configuration unsuccessfully restore, on device {device_id}.")
+        log_error(
+            f"Failed to restore configuration on device {device_id}, ret_code: {ret_code}."
+        )
         return False
 
-    log_info(f"Configuration successfully restore, on device {device_id}.")
+    log_info(f"Configuration restored successfully on device {device_id}.")
     return True

@@ -43,7 +43,10 @@ class Ascend950Handler(DeviceInfo):
         """Get the encoded component1 id, only supported when device_id < 65536."""
         high_value = device_id >> cls.SHIFT_BIT
         if high_value:
-            log_debug("Only supports encode component when device_id in [0, 65536)")
+            log_debug(
+                f"Component encoding is only supported when device_id is in [0, 65536), "
+                f"current device_id: {device_id}"
+            )
             return 0
         return (cls.OFFSET << cls.SHIFT_BIT) | (device_id & cls.MASK_BIT)
 

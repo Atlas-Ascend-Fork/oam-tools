@@ -49,6 +49,7 @@ def asys_modules(monkeypatch):
     log = ModuleType("common.log")
     log.log_error = common.log_error
     log.log_debug = Mock()
+    log.log_warning = Mock()
     monkeypatch.setitem(sys.modules, "common", common)
     monkeypatch.setitem(sys.modules, "common.log", log)
 

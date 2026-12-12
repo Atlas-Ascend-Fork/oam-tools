@@ -88,7 +88,7 @@ class TestConfigParser(AssertTest):
         mocker.patch("params.ParamDict.get_command", return_value="launch")
         mocker.patch("params.ParamDict.set_deps")
         self.assertTrue(not self.parser.parse())
-        self.assertTrue("failed" in caplog.text)
+        assert "Failed to read the dependencies file" in caplog.text
 
     def test_parse_deps_survives_a_non_utf8_file(self, mocker):
         mocker.patch(
@@ -156,6 +156,10 @@ class TestConfigParser(AssertTest):
 
         self.assertTrue(not self.parser.parse())
 
-        failure_lines = [line for line in caplog.text.splitlines() if "failed" in line]
+        failure_lines = [
+            line
+            for line in caplog.text.splitlines()
+            if "Failed to read the dependencies file" in line
+        ]
         self.assertTrue(len(failure_lines) == 1)
         self.assertTrue("No such file or directory" in failure_lines[0])

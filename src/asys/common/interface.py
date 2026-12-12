@@ -70,7 +70,9 @@ def run_stress_detect(device_id, device_obj, ret):
             ctypes.c_int32(device_id), ctypes.byref(info)
         )
     except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-        log_error(f"Run stress_detect failed, error_msg: {e}")
+        log_error(
+            f"Failed to run stress_detect, device_id: {device_id}, error_msg: {e}."
+        )
         ret_code = None
 
     if ret_code == 0:
@@ -102,7 +104,7 @@ def run_hbm(device_id, device_obj, ret):
             ctypes.c_uint32(hbm_type),
         )
     except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-        log_error(f"Run hbm detect failed, error_msg: {e}")
+        log_error(f"Failed to run hbm detect, device_id: {device_id}, error_msg: {e}.")
         ret_code = None
     hbm_ecc_after = device_obj.get_ecc_isolated_page(device_id)
     if hbm_ecc_before == "-" or hbm_ecc_after == "-":
@@ -132,7 +134,7 @@ def run_cpu(device_id, device_obj, ret):
             ctypes.c_int32(device_id), ctypes.c_uint32(timeout)
         )
     except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-        log_error(f"Run cpu detect failed, error_msg: {e}")
+        log_error(f"Failed to run cpu detect, device_id: {device_id}, error_msg: {e}.")
         ret_code = None
 
     if ret_code == 0:
@@ -152,7 +154,9 @@ def run_aicore_stl(device_id, device_obj, ret):
         ret[device_id] = ScreenResult.WARN.value
         return ret
     if device_obj.aml_aicore_stl == RetCode.FAILED or device_obj.aml_aicore_stl is None:
-        log_error("Run aicore_stl_detect failed: libaml_aicore_stl.so is not loaded.")
+        log_error(
+            "Failed to run aicore_stl_detect: libaml_aicore_stl.so is not loaded."
+        )
         ret[device_id] = ScreenResult.WARN.value
         return ret
     try:
@@ -160,7 +164,9 @@ def run_aicore_stl(device_id, device_obj, ret):
             ctypes.c_int32(device_id)
         )
     except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-        log_error(f"Run aicore_stl_detect failed, error_msg: {e}")
+        log_error(
+            f"Failed to run aicore_stl_detect, device_id: {device_id}, error_msg: {e}."
+        )
         ret_code = None
 
     if ret_code == 0:

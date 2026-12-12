@@ -132,7 +132,7 @@ class TestMsnpureportTypeCollect:
         assert caplog.text.count("executed successfully but module logs") == 1
         assert "report -t 5/-t 8 executed successfully" in caplog.text
         # 状态行不是命令失败：不触发 driver 版本误报
-        assert "execute failed, which may be caused by a low driver package" not in (
+        assert "execution failed, which may be caused by a low driver package" not in (
             caplog.text
         )
 
@@ -182,8 +182,8 @@ class TestMsnpureportTypeCollect:
         )
 
         assert collect_msnpureport_type_info(self.output) is True
-        # -t 5 归档失败：只报 execute failed，不叠加"成功但有告警"的矛盾日志
-        assert "execute failed, which may be caused by a low driver package" in (
+        # -t 5 归档失败：只报 execution failed，不叠加"成功但有告警"的矛盾日志
+        assert "execution failed, which may be caused by a low driver package" in (
             caplog.text
         )
         assert "executed successfully but module logs" not in caplog.text
@@ -289,8 +289,8 @@ class TestMsnpureportTypeCollect:
         )
 
         assert collect_msnpureport_type_info(self.output) is True
-        # 归档失败：只报 execute failed，不叠加"成功"矛盾日志（回归上一轮语义）
-        assert "execute failed, which may be caused by a low driver package" in (
+        # 归档失败：只报 execution failed，不叠加"成功"矛盾日志（回归上一轮语义）
+        assert "execution failed, which may be caused by a low driver package" in (
             caplog.text
         )
         assert "executed successfully but module logs" not in caplog.text
@@ -537,7 +537,7 @@ class TestMsnpureportTypeCollect:
         assert len(commands) == 7
         assert (
             caplog.text.count(
-                "execute failed, which may be caused by a low driver package version"
+                "execution failed, which may be caused by a low driver package version"
             )
             == 1
         )
@@ -558,14 +558,17 @@ class TestMsnpureportTypeCollect:
         assert result is False
         assert (
             caplog.text.count(
-                "execute failed, which may be caused by a low driver package version"
+                "execution failed, which may be caused by a low driver package version"
             )
             == 1
         )
         assert (
-            "msnpureport report -t 5/-t 6/-t 7/-t 8/-t 9/-t 10/-t 11 execute failed"
+            "msnpureport report -t 5/-t 6/-t 7/-t 8/-t 9/-t 10/-t 11 execution failed"
             in caplog.text
         )
+        # 真正的失败原因（msnpureport 的 stderr）在默认日志级别下必须可见
+        assert "msnpureport report -t 5 stderr:" in caplog.text
+        assert "typed export failed" in caplog.text
 
     def test_merge_dir_keeps_existing_content(self, tmp_path):
         source = tmp_path / "source"
@@ -600,7 +603,7 @@ class TestMsnpureportTypeCollect:
         )
 
         assert collect_msnpureport_type_info(self.output) is False
-        assert "msnpureport report -t 5 execute failed" in caplog.text
+        assert "msnpureport report -t 5 execution failed" in caplog.text
 
     def test_unexpected_output_dir_logs_warning(self, tmp_path, caplog):
         source = tmp_path / "source" / "unexpected"

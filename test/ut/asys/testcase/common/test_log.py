@@ -25,7 +25,18 @@ import threading
 
 import pytest
 
-from common.log import close_log, log_debug, log_error, log_info, log_warning
+from common.log import (
+    LOG_FORMAT,
+    MAX_LOG_BYTES,
+    MAX_LOG_LINES,
+    MAX_LOG_MSG_BYTES,
+    close_log,
+    log_debug,
+    log_error,
+    log_info,
+    log_lines,
+    log_warning,
+)
 
 
 class RecordHandler(logging.Handler):
@@ -136,3 +147,74 @@ class TestLog:
 
         logging_mock.assert_called_once()
         assert logging_mock.call_args.args[0] == "message"
+
+    @staticmethod
+    def _formatted_bytes(record):
+        return len(logging.Formatter(LOG_FORMAT).format(record).encode("utf-8"))
+
+    @pytest.mark.parametrize("text", ["x" * 5000, "日志" * 1000])
+    def test_log_lines_truncates_over_long_line(self, caplog, text):
+        caplog.set_level(logging.INFO)
+
+        log_lines(log_info, text)
+
+        assert len(caplog.records) == 1
+        message = caplog.records[0].getMessage()
+        assert message.endswith("...")
+        assert len(message.encode("utf-8")) <= MAX_LOG_MSG_BYTES
+        # the whole record, prefix included, stays within the 1024-byte limit
+        assert self._formatted_bytes(caplog.records[0]) <= MAX_LOG_BYTES
+        # a multi-byte character is never cut in the middle
+        assert "\ufffd" not in message
+
+    def test_log_lines_truncates_an_over_long_hint(self, caplog):
+        # The notice that carries the hint is a log record as well: a long
+        # output path must not push it beyond the 1024-byte limit.
+        caplog.set_level(logging.INFO)
+        lines = [f"line{i}" for i in range(MAX_LOG_LINES + 1)]
+
+        log_lines(log_info, "\n".join(lines), hint="Full output is in " + "x" * 1000)
+
+        assert len(caplog.records) == MAX_LOG_LINES + 1
+        assert self._formatted_bytes(caplog.records[-1]) <= MAX_LOG_BYTES
+        # the number of omitted lines is kept, only the tail of the path is cut
+        message = caplog.records[-1].getMessage()
+        assert message.startswith("... 1 more line is omitted. Full output is in xxx")
+        assert message.endswith("...")
+
+    def test_log_lines_limits_record_count(self, caplog):
+        caplog.set_level(logging.INFO)
+        lines = [f"line{i}" for i in range(200)]
+
+        log_lines(log_info, "\n".join(lines))
+
+        messages = [record.getMessage() for record in caplog.records]
+        assert len(messages) == MAX_LOG_LINES + 1
+        assert messages[:MAX_LOG_LINES] == lines[:MAX_LOG_LINES]
+        assert messages[-1] == f"... {200 - MAX_LOG_LINES} more lines are omitted."
+
+    def test_log_lines_appends_hint_when_lines_are_omitted(self, caplog):
+        caplog.set_level(logging.INFO)
+        lines = [f"line{i}" for i in range(MAX_LOG_LINES + 1)]
+
+        log_lines(log_info, "\n".join(lines), hint="Full output is in screen.txt.")
+
+        messages = [record.getMessage() for record in caplog.records]
+        assert messages[-1] == (
+            "... 1 more line is omitted. Full output is in screen.txt."
+        )
+
+    def test_log_lines_skips_blank_lines_without_hint(self, caplog):
+        caplog.set_level(logging.INFO)
+
+        log_lines(log_info, "a\n \nb\n", hint="Full output is in screen.txt.")
+
+        assert [record.getMessage() for record in caplog.records] == ["a", "b"]
+
+    def test_log_lines_handles_empty_output(self, caplog):
+        caplog.set_level(logging.INFO)
+
+        log_lines(log_info, None)
+        log_lines(log_info, "")
+
+        assert caplog.records == []

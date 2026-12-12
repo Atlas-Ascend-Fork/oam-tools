@@ -42,7 +42,7 @@ class LoadSoType(metaclass=Singleton):
         try:
             dll = ctypes.cdll.LoadLibrary(so_name)
         except OSError as err:
-            log_error(f"OSError: {err}")
+            log_error(f"Failed to load library {so_name}, error msg: {err}.")
             return RetCode.FAILED
         return dll
 
@@ -104,7 +104,7 @@ class LoadSoType(metaclass=Singleton):
                 log_error(
                     f"{AICORE_STL_SO_NAME} not found under "
                     f"$ASCEND_HOME_PATH/{AICORE_STL_SO_SUBPATH}, "
-                    "AICore STL detect unavailable."
+                    "AICore STL detection unavailable."
                 )
                 return RetCode.FAILED
             self.aml_aicore_stl = self.load_dll(so_path)
@@ -130,7 +130,10 @@ class LoadSoType(metaclass=Singleton):
             # The platform type cannot be detected, report the failure explicitly
             # instead of returning an empty string that is indistinguishable
             # from a valid "RC" platform.
-            log_error("Failed to obtain the execution environment type.")
+            log_error(
+                "Failed to obtain the execution environment type, "
+                "libascend_hal.so is not loaded."
+            )
             return RetCode.FAILED
         dev.drvGetPlatformInfo.argtypes = [ctypes.POINTER(ctypes.c_int)]
         num = ctypes.c_int(-1)
@@ -145,7 +148,9 @@ class LoadSoType(metaclass=Singleton):
                 # returns success without writing the out-param (num stays -1).
                 log_error(
                     "Failed to obtain the execution environment type, "
-                    "unsupported platform code {}.".format(num.value)
+                    "unsupported platform code {}, supported codes: 0 (RC), 1 (EP).".format(
+                        num.value
+                    )
                 )
                 return RetCode.FAILED
         else:

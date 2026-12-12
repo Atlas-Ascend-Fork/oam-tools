@@ -78,9 +78,19 @@ class TestFileOperate(AssertTest):
         mocker.patch("os.makedirs", return_value=True)
         self.assertTrue(f.create_dir("./test_dir"))
 
-    def test_create_dir_failed(self, mocker):
-        mocker.patch("os.makedirs", side_effect=OSError)
+    def test_create_dir_failed(self, mocker, caplog):
+        mocker.patch("os.makedirs", side_effect=OSError("permission denied"))
         self.assertTrue(not f.create_dir("./test_dir"))
+        # The reason of the failure must be visible at the default log level,
+        # callers only report that creating their directory failed.
+        assert (
+            "Failed to create directory ./test_dir, error is permission denied"
+            in caplog.text
+        )
+        warning_records = [
+            record for record in caplog.records if record.levelname == "WARNING"
+        ]
+        self.assertTrue(len(warning_records) == 1)
 
     def test_remove_dir_success(self, mocker):
         mocker.patch("os.path.exists", return_value=True)
@@ -377,7 +387,7 @@ class TestFileOperate(AssertTest):
 
         open(temp_file, "w", encoding="utf-8").close()
         self.assertTrue(f().read_config() == {})
-        self.assertTrue("format or content is error" in caplog.text)
+        self.assertTrue("format or content is invalid" in caplog.text)
 
         with open(temp_file, "w", encoding="utf-8") as csv_file:
             writer = csv.writer(csv_file)
@@ -391,7 +401,7 @@ class TestFileOperate(AssertTest):
             self.assertTrue("Error: Permission denied for file" in caplog.text)
 
         self.assertTrue(f().read_config() == {})
-        self.assertTrue("format or content is error" in caplog.text)
+        self.assertTrue("format or content is invalid" in caplog.text)
         os.remove(temp_file)
 
         mocker.patch.object(file_operate, "CONFIG_TABLE_FILE", temp_file)
@@ -411,7 +421,7 @@ class TestFileOperate(AssertTest):
         os.chmod(temp_file, 0o644)  # nosec B103  # test asserts permission-mask behavior
 
         self.assertTrue(f().read_config() == {})
-        self.assertTrue("format or content is error" in caplog.text)
+        self.assertTrue("format or content is invalid" in caplog.text)
         os.remove(temp_file)
 
     def test_read_config_reports_specific_format_errors(self, mocker, caplog):

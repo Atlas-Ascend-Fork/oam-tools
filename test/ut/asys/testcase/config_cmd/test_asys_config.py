@@ -177,7 +177,12 @@ class TestAsysConfig(AssertTest):
         ParamDict().set_env_type("EP")
         ParamDict().set_args(args)
         self.assertTrue(AsysConfig().run() is False)
-        self.assertTrue("Configuration unsuccessfully get, on device 1." in caplog.text)
+        self.assertTrue("Failed to get configuration on device 1," in caplog.text)
+        # 失败原因要可见：两项查询结果，以及芯片是否支持对应配置项
+        self.assertTrue("aic_info:" in caplog.text)
+        self.assertTrue("bus_info:" in caplog.text)
+        self.assertTrue("aic_supported:" in caplog.text)
+        self.assertTrue("bus_supported:" in caplog.text)
 
     def test_asys_config_get_mode_aic_volt_error(self, mocker, capsys):
         args = Namespace(
@@ -255,6 +260,43 @@ class TestAsysConfig(AssertTest):
         ParamDict().set_args(args)
         self.assertTrue(AsysConfig().run())
 
+    def test_asys_config_restore_mode_chip_info_unavailable(self, mocker, caplog):
+        # A failed chip info query (Unknown) or an unreadable supported chip
+        # list (None) must not be reported as "the chip does not support it".
+        for chip_info in (None, "Unknown"):
+            caplog.clear()
+            args = Namespace(
+                d=1,
+                get=False,
+                restore=True,
+                stress_detect=True,
+                subparser_name="config",
+            )
+            mocker.patch("config_cmd.asys_config.run_linux_cmd", return_value=True)
+            mocker.patch("config_cmd.asys_config.check_command", return_value=True)
+            mocker.patch("drv.LoadSoType.get_ascend_ml", return_value=AsysConfig0())
+            mocker.patch("os.getuid", return_value=0)
+            mocker.patch(
+                "config_cmd.asys_config.AsysConfigSupportedChip.get_supported_chip_info",
+                return_value=(True, "Ascend 910_9382 V1"),
+            )
+            mocker.patch(
+                "config_cmd.interface._check_supported_chips",
+                return_value=(False, False, chip_info),
+            )
+            mocker.patch.object(DeviceInfo, "get_device_count", return_value=2)
+            ParamDict().set_env_type("EP")
+            ParamDict().set_args(args)
+
+            self.assertTrue(AsysConfig().run() is False)
+
+            self.assertTrue(
+                "Failed to restore configuration on device 1: "
+                "cannot obtain the chip info or read the supported chip list."
+                in caplog.text
+            )
+            self.assertTrue("is not supported on" not in caplog.text)
+
     def test_asys_config_restore_mode_error(self, mocker, caplog):
         args = Namespace(
             d=1, get=False, restore=True, stress_detect=True, subparser_name="config"
@@ -271,7 +313,7 @@ class TestAsysConfig(AssertTest):
         ParamDict().set_args(args)
         self.assertTrue(AsysConfig().run() is False)
         self.assertTrue(
-            "Configuration unsuccessfully restore, on device 1." in caplog.text
+            "Failed to restore configuration on device 1, ret_code: 1." in caplog.text
         )
 
     def test_asys_config_restore_mode_exception_logged(self, mocker, caplog):
@@ -292,7 +334,8 @@ class TestAsysConfig(AssertTest):
         self.assertTrue("OSError" in caplog.text)
         self.assertTrue("mock aml stress restore failure" in caplog.text)
         self.assertTrue(
-            "Configuration unsuccessfully restore, on device 1." in caplog.text
+            "Failed to restore configuration on device 1, ret_code: None."
+            in caplog.text
         )
 
     def test_asys_config_user_error(self, mocker, caplog):

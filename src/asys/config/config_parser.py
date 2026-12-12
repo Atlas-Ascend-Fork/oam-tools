@@ -78,7 +78,7 @@ class AsysConfigParser:
             configparser.Error,
             IndexError,
         ) as e:
-            log_error(f"Read the dependencies file: {file_path} failed, {e}.")
+            log_error(f"Failed to read the dependencies file {file_path}: {e}.")
             return self.READ_FAILED
 
     def __parse_deps(self):
@@ -86,7 +86,10 @@ class AsysConfigParser:
         if dep_info is self.READ_FAILED:
             return RetCode.READ_FILE_FAILED
         if not dep_info:
-            log_error(f"Read the dependencies file: {self.dep_file_path} failed.")
+            log_error(
+                f"Failed to read the dependencies file {self.dep_file_path}: "
+                "no valid dependency entry is found."
+            )
             return RetCode.READ_FILE_FAILED
 
         ParamDict().set_deps(dep_info)
@@ -109,20 +112,26 @@ class AsysConfigParser:
             configparser.Error,
             IndexError,
         ) as e:
-            log_error(f"Read the config file: {file_path} failed, {e}.")
+            log_error(f"Failed to read the config file {file_path}: {e}.")
             return self.READ_FAILED
 
     def __parse_ini(self):
         # A missing/unreadable ini must not pass silently through
         # ConfigParser.read()'s internal exception swallowing.
         if not os.path.isfile(self.ini_file_path):
-            log_error(f"Read the config file: {self.ini_file_path} failed.")
+            log_error(
+                f"Failed to read the config file {self.ini_file_path}: "
+                "the file does not exist."
+            )
             return RetCode.READ_FILE_FAILED
         ini_parser = self.__read_ini_file(self.ini_file_path)
         if ini_parser is self.READ_FAILED:
             return RetCode.READ_FILE_FAILED
         if not ini_parser:
-            log_error(f"Read the config file: {self.ini_file_path} failed.")
+            log_error(
+                f"Failed to read the config file {self.ini_file_path}: "
+                "the file is empty or has no section."
+            )
             return RetCode.READ_FILE_FAILED
 
         command = ParamDict().get_command()
@@ -139,12 +148,15 @@ class AsysConfigParser:
         ) as e:
             # items() interpolates values, so a stray '%' in the ini raises
             # InterpolationSyntaxError here rather than during read().
-            log_error(f"Read the config file: {self.ini_file_path} failed, {e}.")
+            log_error(f"Failed to read the config file {self.ini_file_path}: {e}.")
             return RetCode.READ_FILE_FAILED
         for conf_k, conf_v in k_v_pairs:
             info_item = ASYS_INI_VALUE_MAP.get(conf_k)
             if info_item is None:
-                log_warning(f"ini conf item: {conf_k} is not available.")
+                log_warning(
+                    f"ini conf item: {conf_k} is not available, "
+                    f"supported items: {list(ASYS_INI_VALUE_MAP)}."
+                )
                 continue
 
             ini_name = info_item.para_name
@@ -152,7 +164,8 @@ class AsysConfigParser:
             if ini_value is None:
                 ini_value = info_item.conf_val_map.get(info_item.default_key)
                 log_warning(
-                    f"ini conf item {ini_name} value error: {conf_v} is not in available range, "
+                    f"ini conf item {ini_name} value error: {conf_v} is not in available range "
+                    f"{list(info_item.conf_val_map)}, "
                     f"use default value: {info_item.default_key}."
                 )
             ParamDict().set_ini(ini_name, ini_value)

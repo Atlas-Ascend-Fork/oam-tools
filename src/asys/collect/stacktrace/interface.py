@@ -47,11 +47,17 @@ class AscendTraceDll:
                 SignalVal(val),
             )
         except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-            log_error(f"Send signal failed, error msg: {e}.")
+            log_error(
+                f"Failed to send signal {SIGRTMIN + 1} to process {remote_id}, "
+                f"error msg: {e}."
+            )
             return False
 
         if ret_code != 0:
-            log_error("Send signal failed.")
+            log_error(
+                f"Failed to send signal {SIGRTMIN + 1} to process {remote_id}, "
+                f"ret_code: {ret_code}."
+            )
             return False
         return True
 
@@ -59,18 +65,23 @@ class AscendTraceDll:
         """
         use the stackcore function to parse the bin file.
         """
-        log_info("start parse bin file")
+        log_info(f"Start parsing bin file {bin_file_path}.")
         try:
             ret_code = self.trace_dll.AtraceStackcoreParse(
                 bin_file_path.encode(), ctypes.c_int32(len(bin_file_path))
             )
         except (OSError, AttributeError, TypeError, ctypes.ArgumentError) as e:
-            log_error(f"Parse stackcore bin file failed, error msg: {e}.")
+            log_error(
+                f"Failed to parse the stackcore bin file {bin_file_path}, error msg: {e}."
+            )
             return False
 
         if ret_code == 0:
             log_info(f"stackcore file path: {bin_file_path[:-4]}.txt")
             return True
         else:
-            log_error("Parse stackcore bin file failed, check trace logs in the plog.")
+            log_error(
+                f"Failed to parse the stackcore bin file {bin_file_path}, "
+                f"ret_code: {ret_code}, check trace logs in the plog."
+            )
             return False

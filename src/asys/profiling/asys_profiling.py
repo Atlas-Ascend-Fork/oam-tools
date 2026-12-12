@@ -21,13 +21,14 @@ import shlex
 import subprocess
 from datetime import datetime, timezone
 
-from common import log_error, log_info, log_debug
+from common import log_error, log_info, log_debug, log_lines, log_warning
 from common.cmd_run import BASH
 from common.const import MAX_PERIOD, UNKNOWN, LP_MODE_NO, LP_MODE_AIC, LP_MODE_LP
 from params import ParamDict
 from common import AsysProfilingSupportedChip, ChipHandler
 
 support_profiling_list = set(["aicore", "dvpp", "os", "link", "memory", "power"])
+MSPROF_OUTPUT_FILE = "msprof_output.txt"
 
 
 class AsysProfiling:
@@ -103,15 +104,21 @@ class AsysProfiling:
 
     def _check_param(self):
         if self.period < 1 or self.period > MAX_PERIOD:
-            log_error("Period is invalid, it should be in [1,2592000].")
+            log_error(
+                f"Period is invalid, it should be in [1,{MAX_PERIOD}] seconds, "
+                f"input: {self.period}."
+            )
             return False
 
         profiling_supported = AsysProfilingSupportedChip()
         ret, _chip_info = profiling_supported.get_supported_chip_info(self.device_id)
         if not ret:
             if _chip_info == UNKNOWN:
+                # -d is already checked against [0, DEVICE_ID_MAX] by the argument
+                # checker: UNKNOWN here means the chip info query failed.
                 log_error(
-                    f"device id {self.device_id} is invalid, please enter a valid value."
+                    f"Failed to get chip info of device {self.device_id}, "
+                    "please check the device status and the driver."
                 )
                 return False
             else:
@@ -126,7 +133,9 @@ class AsysProfiling:
             return False
         if not self.run_modes.issubset(support_profiling_list):
             log_error(
-                "Run mode type is unsupported, run 'asys profiling -h' to get help."
+                f"Run mode type is unsupported, run modes: {sorted(self.run_modes)}, "
+                f"supported run modes: {sorted(support_profiling_list)}, "
+                "run 'asys profiling -h' to get help."
             )
             return False
 
@@ -156,19 +165,43 @@ class AsysProfiling:
         return True
 
     def _run_cmd(self, cmd):
-        log_info(f"Start run: {cmd}, please wait about {self.period} seconds.")
+        log_info(f"Start running: {cmd}, please wait about {self.period} seconds.")
         # Run msprof command
         ret = subprocess.run(
             [BASH, "-c", cmd],
             shell=False,
             stdout=subprocess.PIPE,
+            # msprof reports failures on stderr: keep it with stdout, so
+            # that it is logged and saved as well.
+            stderr=subprocess.STDOUT,
             encoding="utf-8",
             env=os.environ,
             check=False,
         )
+        # The profiling output is logged line by line with bounded length
+        # and count: one log record must not contain line breaks. The whole
+        # output is kept in a file and the log points to it.
+        hint = self._save_output(ret.stdout)
         if ret.returncode == 0:
-            log_info(f"Succeeded in running profiling.\n{ret.stdout}")
+            log_info("Succeeded in running profiling, output:")
+            log_func = log_info
         else:
-            log_error(f"Failed to run profiling.\n{ret.stdout}")
-            return False
-        return True
+            log_error(
+                f"Failed to run profiling, command: {cmd}, "
+                f"ret_code: {ret.returncode}, output:"
+            )
+            log_func = log_error
+        log_lines(log_func, ret.stdout, hint=hint)
+        return ret.returncode == 0
+
+    def _save_output(self, output):
+        """Keep the whole msprof output in a file; the log only carries its first lines."""
+        output_file = os.path.join(self.output_path, MSPROF_OUTPUT_FILE)
+        try:
+            os.makedirs(self.output_path, exist_ok=True)
+            with open(output_file, "w", encoding="utf-8") as file:
+                file.write(output or "")
+        except OSError as e:
+            log_warning(f"Failed to save the msprof output to {output_file}: {e}.")
+            return ""
+        return f"Full output is in {output_file}."

@@ -74,14 +74,14 @@ class AsysHealth:
             ]
             table_data = {NONE: err_info[1]}
             save_str += generate_report(table_header, table_data, split_line=True)
+        output_file = os.path.join(
+            ParamDict().asys_output_timestamp_dir, "health_result.txt"
+        )
         try:
-            output_file = os.path.join(
-                ParamDict().asys_output_timestamp_dir, "health_result.txt"
-            )
             with open(output_file, "w", encoding="utf8") as file:
                 file.write(save_str)
         except OSError as e:
-            log_error(f"Failed to save result: {e}.")
+            log_error(f"Failed to save result to {output_file}: {e}.")
 
     def run_health_check(self, diagnose_devices):
         """Multi-thread parallel execution"""

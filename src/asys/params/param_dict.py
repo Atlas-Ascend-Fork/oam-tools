@@ -118,7 +118,9 @@ class ParamDict(metaclass=Singleton):
     def _set_arg_common(self, args, arg_name):
         if getattr(args, arg_name) is not None:
             self.__add_arg(arg_name, getattr(args, arg_name))
-            log_debug(f'set arg: --{arg_name}="{self.__args.get(arg_name)}" success.')
+            log_debug(
+                f'set arg: --{arg_name}="{self.__args.get(arg_name)}" successfully.'
+            )
 
     def set_args(self, args):
         self.__command = args.subparser_name

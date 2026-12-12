@@ -143,7 +143,7 @@ class TestDevice(AssertTest):
         self.assertTrue(deviceinfo.get_device_power(0) == "-")
         self.assertTrue(deviceinfo.get_device_frequency(0, 1) == "-")
         deviceinfo.clear_ecc_isolated(0)
-        self.assertTrue("Clear ecc isolated failed" in caplog.text)
+        self.assertTrue("Failed to clear ECC isolated info" in caplog.text)
         device_info_95 = ChipHandler().get_handler("950")
         self.assertTrue(device_info_95.get_encode_component_one_id(65536) == 0)
         self.assertTrue(deviceinfo.get_npu_arch(0) == "-")

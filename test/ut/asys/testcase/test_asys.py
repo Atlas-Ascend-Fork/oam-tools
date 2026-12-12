@@ -158,7 +158,10 @@ class TestAsysMain(AssertTest):
         mocker.patch(self.sub_cmd_class["analyze"], return_value=False)
         mocker.patch("os.access", return_value=False)
         self.assertTrue(not asys.main())
-        self.assertTrue("Create asys output directory failed." in caplog.text)
+        # The failing path itself is reported by create_out_timestamp_dir.
+        self.assertTrue(
+            "No write permission to asys output root directory" in caplog.text
+        )
 
     def test_main_check_args_duplicate_error(self, caplog):
         sys.argv = [
@@ -172,7 +175,7 @@ class TestAsysMain(AssertTest):
         self.assertTrue(not asys.main())
         self.assertTrue("--tar" in caplog.text)
         self.assertTrue("--output" in caplog.text)
-        self.assertTrue("args can be specified" in caplog.text)
+        self.assertTrue("are specified more than once" in caplog.text)
 
     @pytest.mark.parametrize(
         ["sub_cmd", "obj", "result"],

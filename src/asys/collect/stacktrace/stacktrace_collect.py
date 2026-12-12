@@ -36,6 +36,7 @@ from common.const import (
     CHECK_BIN_MAX_TIMEOUT,
     CHECK_BIN_DEFAULT_TIMEOUT,
     CMD_TIMEOUT,
+    SIGRTMIN,
 )
 from params import ParamDict
 from collect.stacktrace import AscendTraceDll
@@ -88,7 +89,7 @@ class AsysStackTrace(AscendTraceDll):
             log_warning(f"process {self.remote_id} does not exist: {target_env_file}.")
             return None
         except OSError as e:
-            log_warning(f"failed to get env for process {self.remote_id}：{str(e)}.")
+            log_warning(f"failed to get env for process {self.remote_id}: {str(e)}.")
             return None
         except UnicodeDecodeError as e:
             log_warning(f"failed to decode env for process {self.remote_id}: {str(e)}.")
@@ -100,16 +101,16 @@ class AsysStackTrace(AscendTraceDll):
         if target_work_path:
             self.trace_work_path = os.path.join(target_work_path, ATRACE_LOG_NAME)
             log_info(
-                f"bin file generate path is {os.path.abspath(self.trace_work_path)}, "
-                f"get from environment variables of process {self.remote_id}."
+                f"The bin file is generated at {os.path.abspath(self.trace_work_path)}, "
+                f"which is obtained from the environment variables of process {self.remote_id}."
             )
         else:
             self.trace_work_path = os.path.join(
                 asys_env_var.home_path, "ascend", ATRACE_LOG_NAME
             )
             log_info(
-                f"bin file generate path is {os.path.abspath(self.trace_work_path)}, "
-                f"get from default path."
+                f"The bin file is generated at {os.path.abspath(self.trace_work_path)}, "
+                "which is obtained from the default path."
             )
         return
 
@@ -191,7 +192,10 @@ class AsysStackTrace(AscendTraceDll):
             return False
         if isinstance(self.timeout, int) and not isinstance(self.timeout, bool):
             if self.timeout <= 0 or self.timeout > CHECK_BIN_MAX_TIMEOUT:
-                log_error("The value of timeout must in the range [1,60]")
+                log_error(
+                    f"The value of timeout must be in the range [1,{CHECK_BIN_MAX_TIMEOUT}] seconds, "
+                    f"input: {self.timeout}."
+                )
                 return False
         else:
             self.timeout = CHECK_BIN_DEFAULT_TIMEOUT
@@ -249,11 +253,14 @@ class AsysStackTrace(AscendTraceDll):
                  | awk '{{print $4}}'"
         )
         ret = popen_run_cmd(cmd, timeout=CMD_TIMEOUT).split("\n")
-        ret = [i for i in ret if i.isdigit()]
-        if not ret:
-            log_error(f"Get pid failed by remote: {self.remote_id}.")
+        tid_list = [i for i in ret if i.isdigit()]
+        if not tid_list:
+            log_error(
+                f"Failed to get the TID list of process {self.remote_id}, "
+                f"cmd: {cmd}, output: {ret}."
+            )
             return []
-        return ret
+        return tid_list
 
     @staticmethod
     def _get_other_stacktrace_remote_id(current_pid):
@@ -330,9 +337,9 @@ class AsysStackTrace(AscendTraceDll):
         if start_time is None:
             return False
         log_warning(
-            f"This command sends signal 35 to the process:{self.remote_id}. "
+            f"This command sends signal {SIGRTMIN + 1} to process {self.remote_id}. "
             "If the process is executed to disable signal receiving through the environment variable "
-            f"ASCEND_COREDUMP_SIGNAL=none, the process:{self.remote_id} will be killed. "
+            f"ASCEND_COREDUMP_SIGNAL=none, the process {self.remote_id} will be killed. "
         )
         if not self.quiet:
             log_warning("Are you sure that signal reception is not disabled? (Y/N)")
@@ -342,7 +349,7 @@ class AsysStackTrace(AscendTraceDll):
         self._set_trace_work_path()
 
         if not self._check_collect_stacktrace_parallel():
-            log_error("Collect stacktrace not support Parallelism.")
+            log_error("Collect stacktrace does not support parallelism.")
             return False
 
         exists_bin_num = self._get_exists_bin_file_num()

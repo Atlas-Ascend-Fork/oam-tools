@@ -80,6 +80,7 @@ def create_out_timestamp_dir():
     output_path = os.path.abspath(os.path.join(output_dir, dir_name))
     _asys_output_path[0] = output_path
     if not f.create_dir(output_path):
+        log_error(f"Failed to create asys output directory {output_path}.")
         return RetCode.ARG_CREATE_DIR_FAILED
     ParamDict().asys_output_timestamp_dir = output_path
     if not (

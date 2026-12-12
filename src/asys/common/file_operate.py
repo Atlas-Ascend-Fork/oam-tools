@@ -21,7 +21,7 @@ import os
 import shutil
 import configparser
 
-from common.log import log_error, log_debug
+from common.log import log_error, log_debug, log_warning
 from common.const import CONFIG_TABLE_FILE
 
 __all__ = ["FileOperate", "MOVE_MODE", "COPY_MODE"]
@@ -107,18 +107,16 @@ class FileOperate:
             os.makedirs(dir_path, mode=0o750, exist_ok=exist_ok)
             return True
         except OSError as e:
-            log_debug(f"Failed to create directory {dir_path}, error is {e}")
+            log_warning(f"Failed to create directory {dir_path}, error is {e}")
             return False
 
     @staticmethod
     def remove_dir(dir_path):
         if not dir_path or not os.access(dir_path, os.F_OK):
-            log_debug("dir: {0} is not exist, do not need to remove.".format(dir_path))
+            log_debug("dir: {0} does not exist, no need to remove.".format(dir_path))
             return False
         if not os.access(dir_path, os.W_OK):
-            log_debug(
-                "dir: {0} is not access to write, can not remove.".format(dir_path)
-            )
+            log_debug("dir: {0} is not writable, cannot remove.".format(dir_path))
             return False
         shutil.rmtree(dir_path)
         return True
@@ -302,7 +300,10 @@ class FileOperate:
         elif mode == COPY_MODE:  # copy mode
             return FileOperate.copy_file_to_dir(source_file_path, target_dir_path)
         else:
-            log_error("Unknown mode in collect file.")
+            log_error(
+                f"Unknown mode {mode} in collect file, supported modes: "
+                f"{MOVE_MODE} (move), {COPY_MODE} (copy)."
+            )
             return False
 
     @staticmethod
@@ -312,7 +313,10 @@ class FileOperate:
         elif mode == COPY_MODE:  # copy mode
             return FileOperate.copy_dir(source_dir_path, target_dir_path)
         else:
-            log_error("Unknown mode in collect directory.")
+            log_error(
+                f"Unknown mode {mode} in collect directory, supported modes: "
+                f"{MOVE_MODE} (move), {COPY_MODE} (copy)."
+            )
             return False
 
     @staticmethod
@@ -339,7 +343,7 @@ class FileOperate:
             log_error(f"Error: Permission denied for file {CONFIG_TABLE_FILE}.")
             return {}
         except (csv.Error, IndexError, ValueError) as exc:
-            log_error(f"Error: {CONFIG_TABLE_FILE} format or content is error, {exc}")
+            log_error(f"Error: {CONFIG_TABLE_FILE} format or content is invalid, {exc}")
             return {}
 
     @staticmethod

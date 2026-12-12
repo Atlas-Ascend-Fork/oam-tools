@@ -22,7 +22,7 @@ import signal
 import threading
 
 from params import ParamDict
-from common import log_info, log_error, log_debug, log_warning
+from common import log_info, log_error, log_debug, log_warning, log_lines
 from common import FileOperate as f
 from common.cmd_run import BASH
 from common.const import RetCode
@@ -153,9 +153,12 @@ class AsysLaunch:
         self.finish_flag = True
         t.join()  # wait print process_display end
         if pro.returncode == 0:
-            log_info("Task execute finished, output:\n{0}".format(self.console_output))
+            log_info("Task execution finished, output:")
+            log_func = log_info
         else:
-            log_warning("Task occurred error, output:\n{0}".format(self.console_output))
+            log_warning(f"Task failed with return code {pro.returncode}, output:")
+            log_func = log_warning
+        log_lines(log_func, self.console_output, hint="Full output is in screen.txt.")
 
     def task_out_collect(self, output_root_path):
         def collect_task_output_info():
@@ -169,10 +172,12 @@ class AsysLaunch:
             screen_print_path = os.path.join(dir_path, "screen.txt")
             user_cmd_ret = f.write_file(user_cmd_path, self.user_cmd)
             screen_print_ret = f.write_file(screen_print_path, self.console_output)
+            if not user_cmd_ret:
+                log_error(f"Failed to save the user command to {user_cmd_path}.")
+            if not screen_print_ret:
+                log_error(f"Failed to save the task output to {screen_print_path}.")
             if user_cmd_ret and screen_print_ret:
                 log_debug("Collect user cmd and task print successfully.")
-            else:
-                log_error("Collect user cmd and task print failed.")
 
         collect_task_output_info()
         task_collector = AsysCollect()

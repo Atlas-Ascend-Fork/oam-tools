@@ -263,7 +263,7 @@ def check_launch_ops():
     if (ParamDict().get_command() == consts.launch_cmd) and (
         not ParamDict().get_ini("ops") == "1"
     ):
-        log_debug("ops is not set on, not collect ops files")
+        log_debug("ops is not set on, skip collecting ops files.")
         return False
     return True
 
@@ -319,7 +319,7 @@ def collect_file(output_root_path):
     else:
         ret = collect_ops_files_env_var(output_root_path, ops_target_dir)
     if not ret:
-        log_warning("Ops collect failed.")
+        log_warning(f"Failed to collect ops files to {ops_target_dir}.")
 
 
 def collect_cfg_json(output_root_path, cfg_dir, json_dir, config):

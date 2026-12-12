@@ -67,6 +67,13 @@ class TestDeviceLogCollect(AssertTest):
         mocker.patch("common.FileOperate.collect_dir", return_value=False)
         self.assertTrue(not collect_device_logs("./", "./output"))
 
+    def test_device_log_collect_without_source_dir(self, caplog):
+        # An empty source directory means it was not specified: the log must
+        # not claim that a directory "does not exist".
+        self.assertTrue(not collect_device_logs("", "./output"))
+
+        assert "msnpureport output directory is not specified." in caplog.text
+
     def test_collect_device_firmware_skips_app_and_os_dirs(self, mocker):
         # The firmware feature is "device-": with a plain startswith it also
         # captured device-app/device-os and archived them twice (once here,
