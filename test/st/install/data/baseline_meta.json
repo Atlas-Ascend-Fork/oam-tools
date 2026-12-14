@@ -1,9 +1,9 @@
 {
   "arch": "aarch64",
-  "package_payload_entries": 1441,
+  "package_payload_entries": 1443,
   "normalization": [
     "{{ARCH}}-linux",
     "msprof-{{VERSION}}"
   ],
-  "installed_tree_entries": 1454
+  "installed_tree_entries": 1456
 }

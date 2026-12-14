@@ -28,6 +28,7 @@ from ms_interface import ascend_handler, utils
 from ms_interface.ascend350.ascend350_handler import Ascend350Handler
 from ms_interface.ascend950.ascend950_handler import Ascend950Handler
 from ms_interface.ascend960dt.ascend960dt_handler import Ascend960dtHandler
+from ms_interface.ascend960pr.ascend960pr_handler import Ascend960prHandler
 
 
 def make_compile_op(mocker, ub_size=1024, compile_file=None, compile_exc=None):
@@ -58,6 +59,16 @@ def test_ascend960dt_rejects_other_chip():
     assert Ascend960dtHandler().is_chip_handler("Ascend950B") is False
 
 
+def test_ascend960pr_matches_own_prefix():
+    assert Ascend960prHandler().is_chip_handler("Ascend960PR") is True
+
+
+def test_ascend960pr_rejects_960dt():
+    # 960PR 与 960DT 同属 960 家族但为不同型号，须互不命中
+    assert Ascend960prHandler().is_chip_handler("Ascend960DT") is False
+    assert Ascend960dtHandler().is_chip_handler("Ascend960PR") is False
+
+
 def test_ascend350_matches_own_prefix():
     assert Ascend350Handler().is_chip_handler("Ascend350B4") is True
 
@@ -83,6 +94,13 @@ def test_registry_dispatches_ascend350_to_single_handler():
     handlers = utils.load_ascend_handlers()
     matched = [h for h in handlers if h.is_chip_handler("Ascend350B4")]
     assert [type(h).__name__ for h in matched] == ["Ascend350Handler"]
+
+
+def test_registry_dispatches_ascend960pr_to_single_handler():
+    # Ascend960PR 平台 soc_version 应唯一命中 Ascend960prHandler，不落到 960DT 或 TIK 兜底
+    handlers = utils.load_ascend_handlers()
+    matched = [h for h in handlers if h.is_chip_handler("Ascend960PRB1")]
+    assert [type(h).__name__ for h in matched] == ["Ascend960prHandler"]
 
 
 def test_run_dirty_ub_get_ub_size_zero_skips(mocker):
