@@ -31,6 +31,7 @@ hccl_test/
 │   ├── hccl_reducescatter_rootinfo_test.h/cc # ReduceScatter operator test
 │   ├── hccl_reducescatterv_rootinfo_test.h/cc # ReduceScatterV operator test
 │   ├── hccl_scatter_rootinfo_test.h/cc     # Scatter operator test
+│   ├── hccl_batchsendrecv_rootinfo_test.h/cc # BatchSendRecv operator test
 ```
 
 ## Architecture Design
@@ -78,6 +79,7 @@ HCCL Test adopts a three-layer class inheritance hierarchy to achieve code reuse
 │ HcclOpBaseReducescatterTest   ─── reduce_scatter_test            │
 │ HcclOpBaseReducescatterVTest  ─── reduce_scatterv_test           │
 │ HcclOpBaseScatterTest         ─── scatter_test                   │
+│ HcclOpBaseBatchsendrecvTest   ─── batchsendrecv_test             │
 └──────────────────────────────────────────────────────────────────┘
 ```
 

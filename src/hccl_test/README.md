@@ -31,6 +31,7 @@ hccl_test/
 │   ├── hccl_reducescatter_rootinfo_test.h/cc # ReduceScatter算子测试
 │   ├── hccl_reducescatterv_rootinfo_test.h/cc # ReduceScatterV算子测试
 │   ├── hccl_scatter_rootinfo_test.h/cc     # Scatter算子测试
+│   ├── hccl_batchsendrecv_rootinfo_test.h/cc # BatchSendRecv算子测试
 ```
 
 ## 架构设计
@@ -78,6 +79,7 @@ HCCL Test采用三层类继承体系实现代码复用与算子扩展：
 │ HcclOpBaseReducescatterTest   ─── reduce_scatter_test            │
 │ HcclOpBaseReducescatterVTest  ─── reduce_scatterv_test           │
 │ HcclOpBaseScatterTest         ─── scatter_test                   │
+│ HcclOpBaseBatchsendrecvTest   ─── batchsendrecv_test             │
 └──────────────────────────────────────────────────────────────────┘
 ```
 

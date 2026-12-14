@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "hccl_sendrecv_rootinfo_test.h"
+#include "hccl_batchsendrecv_rootinfo_test.h"
 #include "hccl_check_buf_init.h"
 #include "hccl_opbase_rootinfo_base.h"
 #include <chrono>
@@ -30,7 +30,7 @@ using namespace hccl;
 
 HcclTest* hccl::init_opbase_ptr(HcclTest* opbase)
 {
-    opbase = new hccl::HcclOpBaseSendrecvTest();
+    opbase = new hccl::HcclOpBaseBatchsendrecvTest();
     opbase->need_ranksize_alignment = false;
 
     return opbase;
@@ -44,7 +44,7 @@ void hccl::delete_opbase_ptr(HcclTest*& opbase)
 }
 
 namespace hccl {
-HcclOpBaseSendrecvTest::HcclOpBaseSendrecvTest() : HcclOpBaseTest()
+HcclOpBaseBatchsendrecvTest::HcclOpBaseBatchsendrecvTest() : HcclOpBaseTest()
 {
     host_buf = nullptr;
     recv_buff_temp = nullptr;
@@ -53,9 +53,9 @@ HcclOpBaseSendrecvTest::HcclOpBaseSendrecvTest() : HcclOpBaseTest()
     recv_buff = nullptr;
 }
 
-HcclOpBaseSendrecvTest::~HcclOpBaseSendrecvTest() {}
+HcclOpBaseBatchsendrecvTest::~HcclOpBaseBatchsendrecvTest() {}
 
-int HcclOpBaseSendrecvTest::init_buf_val(uint32_t expectedVal)
+int HcclOpBaseBatchsendrecvTest::init_buf_val(uint32_t expectedVal)
 {
     ACLCHECK(aclrtMallocHost((void**)&check_buf, malloc_kSize));
     hccl_host_buf_init((char*)check_buf, data->count, dtype, static_cast<int>(expectedVal));
@@ -63,7 +63,7 @@ int HcclOpBaseSendrecvTest::init_buf_val(uint32_t expectedVal)
     return 0;
 }
 
-int HcclOpBaseSendrecvTest::check_buf_result()
+int HcclOpBaseBatchsendrecvTest::check_buf_result()
 {
     // 获取输出内存
     ACLCHECK(aclrtMallocHost((void**)&recv_buff_temp, malloc_kSize));
@@ -110,7 +110,7 @@ int HcclOpBaseSendrecvTest::check_buf_result()
     return 0;
 }
 
-void HcclOpBaseSendrecvTest::cal_execution_time(float time)
+void HcclOpBaseBatchsendrecvTest::cal_execution_time(float time)
 {
     double total_time_us = time * 1000;
     double average_time_us = total_time_us / iters;
@@ -120,15 +120,15 @@ void HcclOpBaseSendrecvTest::cal_execution_time(float time)
     return;
 }
 
-size_t HcclOpBaseSendrecvTest::init_malloc_Ksize_by_data() { return data->count * data->type_size; }
+size_t HcclOpBaseBatchsendrecvTest::init_malloc_Ksize_by_data() { return data->count * data->type_size; }
 
-void HcclOpBaseSendrecvTest::init_send_recv_size_by_data(size_t& send_bytes, size_t& recv_bytes)
+void HcclOpBaseBatchsendrecvTest::init_send_recv_size_by_data(size_t& send_bytes, size_t& recv_bytes)
 {
     send_bytes = malloc_kSize;
     recv_bytes = malloc_kSize;
 }
 
-int HcclOpBaseSendrecvTest::do_sendrecv_iter(uint32_t sendPeer, uint32_t recvPeer)
+int HcclOpBaseBatchsendrecvTest::do_batchsendrecv_iter(uint32_t sendPeer, uint32_t recvPeer)
 {
     HCCLCHECK(HcclGroupStart());
     HCCLCHECK(HcclSend(send_buff, data->count, (HcclDataType)dtype, sendPeer, hccl_comm, stream));
@@ -137,10 +137,10 @@ int HcclOpBaseSendrecvTest::do_sendrecv_iter(uint32_t sendPeer, uint32_t recvPee
     return 0;
 }
 
-int HcclOpBaseSendrecvTest::hccl_op_base_test() // 主函数
+int HcclOpBaseBatchsendrecvTest::hccl_op_base_test() // 主函数
 {
     if (rank_size < 2) {
-        printf("sendrecv requires rank_size >= 2, but got %d\n", rank_size);
+        printf("batchsendrecv requires rank_size >= 2, but got %d\n", rank_size);
         return -1;
     }
 
@@ -158,10 +158,10 @@ int HcclOpBaseSendrecvTest::hccl_op_base_test() // 主函数
     ACLCHECK(start_profile_device_time_if_needed(16 * 1024 * 1024));
 
     for (int j = 0; j < warmup_iters; ++j) {
-        int ret = do_sendrecv_iter(sendPeer, recvPeer);
+        int ret = do_batchsendrecv_iter(sendPeer, recvPeer);
         if (ret != 0) {
             printf(
-                "rank_id %d, do_sendrecv_iter failed at warmup iter %d, retcode: "
+                "rank_id %d, do_batchsendrecv_iter failed at warmup iter %d, retcode: "
                 "%d\n",
                 rank_id, j, ret);
             return ret;
@@ -171,9 +171,9 @@ int HcclOpBaseSendrecvTest::hccl_op_base_test() // 主函数
     ACLCHECK(aclrtRecordEvent(start_event, stream));
 
     for (int i = 0; i < iters; ++i) {
-        int ret = do_sendrecv_iter(sendPeer, recvPeer);
+        int ret = do_batchsendrecv_iter(sendPeer, recvPeer);
         if (ret != 0) {
-            printf("rank_id %d, do_sendrecv_iter failed at iter %d, retcode: %d\n", rank_id, i, ret);
+            printf("rank_id %d, do_batchsendrecv_iter failed at iter %d, retcode: %d\n", rank_id, i, ret);
             return ret;
         }
     }
@@ -190,10 +190,10 @@ int HcclOpBaseSendrecvTest::hccl_op_base_test() // 主函数
         if (iters || warmup_iters) {
             ACLCHECK(
                 aclrtMemcpy((void*)send_buff, malloc_kSize, (void*)host_buf, malloc_kSize, ACL_MEMCPY_HOST_TO_DEVICE));
-            int ret = do_sendrecv_iter(sendPeer, recvPeer);
+            int ret = do_batchsendrecv_iter(sendPeer, recvPeer);
             if (ret != 0) {
                 printf(
-                    "rank_id %d, do_sendrecv_iter failed at verification round, "
+                    "rank_id %d, do_batchsendrecv_iter failed at verification round, "
                     "retcode: %d\n",
                     rank_id, ret);
                 return ret;

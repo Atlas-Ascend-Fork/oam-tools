@@ -14,17 +14,17 @@
  * limitations under the License.
  */
 
-#ifndef __HCCL_SENDRECV_ROOTINFO_TEST_H_
-#define __HCCL_SENDRECV_ROOTINFO_TEST_H_
+#ifndef __HCCL_BATCHSENDRECV_ROOTINFO_TEST_H_
+#define __HCCL_BATCHSENDRECV_ROOTINFO_TEST_H_
 #include "hccl_check_common.h"
 #include "hccl_opbase_rootinfo_base.h"
 #include "hccl_test_common.h"
 #include "mpi.h"
 namespace hccl {
-class HcclOpBaseSendrecvTest : public HcclOpBaseTest {
+class HcclOpBaseBatchsendrecvTest : public HcclOpBaseTest {
 public:
-    HcclOpBaseSendrecvTest();
-    virtual ~HcclOpBaseSendrecvTest();
+    HcclOpBaseBatchsendrecvTest();
+    virtual ~HcclOpBaseBatchsendrecvTest();
 
     virtual int hccl_op_base_test(); // 主函数
 protected:
@@ -35,7 +35,7 @@ private:
     virtual int init_buf_val(uint32_t expectedVal);
     virtual int check_buf_result();
     void cal_execution_time(float time);
-    int do_sendrecv_iter(uint32_t sendPeer, uint32_t recvPeer);
+    int do_batchsendrecv_iter(uint32_t sendPeer, uint32_t recvPeer);
 };
 } // namespace hccl
 #endif

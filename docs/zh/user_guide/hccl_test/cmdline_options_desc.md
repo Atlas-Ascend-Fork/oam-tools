@@ -62,7 +62,7 @@
 
   其中\<executable_file\>为集合通信性能测试工具的可执行文件，即支持的测试命令。
 
-  HCCL Test工具支持的测试命令包括：broadcast_test，all_gather_test，all_gatherv_test，reduce_test，all_reduce_test，scatter_test，reduce_scatter_test，reduce_scatterv_test，alltoall_test，alltoallv_test，alltoallvc_test。
+  HCCL Test工具支持的测试命令包括：broadcast_test，all_gather_test，all_gatherv_test，reduce_test，all_reduce_test，scatter_test，reduce_scatter_test，reduce_scatterv_test，alltoall_test，alltoallv_test，alltoallvc_test，batchsendrecv_test。
 
   > [!NOTE]说明
   > 各测试命令在不同产品上的支持情况，以对应通信算子接口的实际支持能力为准，详细可参见[通信算子接口](https://gitcode.com/cann/hccl/blob/master/docs/zh/api_ref/comm_op_interface/README.md)。

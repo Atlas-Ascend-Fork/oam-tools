@@ -64,7 +64,7 @@ This section describes only the common parameters of the Open MPI tool. For more
 
   \<executable_file\> is the executable file of the collective communication performance test tool, that is, a supported test command.
 
-  The test commands supported by the HCCL Test tool include: broadcast_test, all_gather_test, all_gatherv_test, reduce_test, all_reduce_test, scatter_test, reduce_scatter_test, reduce_scatterv_test, alltoall_test, alltoallv_test, and alltoallvc_test.
+  The test commands supported by the HCCL Test tool include: broadcast_test, all_gather_test, all_gatherv_test, reduce_test, all_reduce_test, scatter_test, reduce_scatter_test, reduce_scatterv_test, alltoall_test, alltoallv_test, alltoallvc_test, and batchsendrecv_test.
 
   > [!NOTE] Note
   > The support of each test command on different products is subject to the actual support capability of the corresponding communication operator API. For details, see [Communication Operator API](https://gitcode.com/cann/hccl/blob/master/docs/en/api_ref/comm_op_interface/README.md).
