@@ -445,16 +445,19 @@ def render_comm(d):
     coll_str = ', '.join(f'{k}×{v}' for k, v in coll.items() if v)
     if coll_str:
         rows.append(('集合通信类型', coll_str, ''))
-    bw = ce.get('bandwidth', {})
-    for medium, bw_val in bw.items():
-        if bw_val is not None:
-            bw_st = ''
-            if medium == 'RDMA' and float(bw_val) > 0:
-                bw_st = cell_style(float(bw_val), 0.5, 0.5, higher_is_bad=False)
-            rows.append((f'{medium} 带宽', f'<span style="{bw_st}">{float(bw_val):.2f} GB/s</span>', ''))
-    single = ce.get('single_rank', False)
-    if single:
-        rows.append(('带宽数据', '⚠️ 单 Rank 采集，所有带宽数据为 0，不可用', ''))
+    elapsed = ce.get('max_elapse_ms')
+    if elapsed is not None:
+        rows.append(('最大通信耗时', f'{float(elapsed):g} ms', ''))
+    if ce.get('single_rank', False):
+        rows.append(('带宽数据', '⚠️ 单 Rank 采集，跨 Rank 带宽不可用', ''))
+    else:
+        bw = ce.get('bandwidth', {})
+        for medium, bw_val in bw.items():
+            if bw_val is not None:
+                bw_st = ''
+                if medium == 'RDMA' and float(bw_val) > 0:
+                    bw_st = cell_style(float(bw_val), 0.5, 0.5, higher_is_bad=False)
+                rows.append((f'{medium} 带宽', f'<span style="{bw_st}">{float(bw_val):.2f} GB/s</span>', ''))
     trs = ''.join(f'<tr><td style="font-weight:600">{k}</td><td>{v}</td>'
                   f'<td style="color:#95a5a6">{r}</td></tr>' for k, v, r in rows)
     table = f'<table><tr><th>指标</th><th>数值</th><th>说明</th></tr>{trs}</table>'
