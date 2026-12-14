@@ -341,8 +341,7 @@ def collect_cfg_json(output_root_path, cfg_dir, json_dir, config):
                 cfg_dir,
                 os.path.relpath(path, json_dir),
             )
-            if not os.path.exists(dst_dir):
-                os.makedirs(dst_dir)
+            os.makedirs(dst_dir, exist_ok=True)
             file_ret = f.copy_file_to_dir(os.path.join(path, file), dst_dir)
             ret = ret and file_ret
     return ret

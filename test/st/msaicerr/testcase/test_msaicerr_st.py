@@ -84,8 +84,7 @@ def _clear_out_path(out_path):
     path = os.path.relpath(out_path)
     if os.path.exists(path):
         shutil.rmtree(path)
-    if not os.path.exists(path):
-        os.makedirs(path)
+    os.makedirs(path, exist_ok=True)
 
 
 class DSMIInterface:

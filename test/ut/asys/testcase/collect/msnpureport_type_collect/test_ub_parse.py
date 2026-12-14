@@ -36,7 +36,7 @@ class TestUbParse:
 
     def test_parse_ub_in_place_removes_bin_after_txt_is_created(self):
         mami = os.path.join(self.ub_info, "dev-os-0", "mami")
-        os.makedirs(mami)
+        os.makedirs(mami, exist_ok=True)
         with open(os.path.join(mami, "ubmem_daw.bin"), "wb") as fw:
             fw.write(struct.pack("4B", 1, 2, 3, 4))
 
@@ -46,7 +46,7 @@ class TestUbParse:
 
     def test_parse_ub_in_place_keeps_bin_when_parse_fails(self):
         mami = os.path.join(self.ub_info, "dev-os-0", "mami")
-        os.makedirs(mami)
+        os.makedirs(mami, exist_ok=True)
         with open(os.path.join(mami, "ubmem_daw.bin"), "wb") as fw:
             fw.write(b"ab")
 
@@ -76,7 +76,7 @@ class TestUbParse:
     def test_parse_ub_in_place_handles_multiple_devices(self):
         for device_id in range(2):
             mami = os.path.join(self.ub_info, f"dev-os-{device_id}", "mami")
-            os.makedirs(mami)
+            os.makedirs(mami, exist_ok=True)
             with open(os.path.join(mami, "ubmem_daw.bin"), "wb") as fw:
                 fw.write(struct.pack("4B", device_id, 2, 3, 4))
 

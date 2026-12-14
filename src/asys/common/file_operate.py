@@ -234,8 +234,7 @@ class FileOperate:
             or not os.path.isfile(source_file_path)
         ):
             return False
-        if not os.path.exists(target_dir_path):
-            os.makedirs(target_dir_path)
+        os.makedirs(target_dir_path, exist_ok=True)
         shutil.copy(source_file_path, target_dir_path)
         return True
 
@@ -275,8 +274,7 @@ class FileOperate:
             or not os.path.isfile(source_file_path)
         ):
             return False
-        if not os.path.exists(target_dir_path):
-            os.makedirs(target_dir_path)
+        os.makedirs(target_dir_path, exist_ok=True)
         shutil.move(source_file_path, target_dir_path)
         return True
 

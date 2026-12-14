@@ -226,6 +226,28 @@ class TestOpsCollect(AssertTest):
         )
         shutil.rmtree(ut_root_path + "/tempdir/")
 
+    def test_collect_cfg_json_existing_dst_dir_ok(self, tmp_path, mocker):
+        # 建目录前判定为不存在、目录实际已存在（上一轮产物/并发建出）时不应抛 FileExistsError
+        from collect.ops.ops_collect import collect_cfg_json
+
+        json_dir = tmp_path / "pkg"
+        cfg_src = json_dir / "config" / "ascend910b"
+        cfg_src.mkdir(parents=True)
+        (cfg_src / "ops.json").write_text("{}", encoding="utf-8")
+        out = tmp_path / "out"
+        dst_dir = out / "dfx" / "ops" / "vendor_config" / "config" / "ascend910b"
+        dst_dir.mkdir(parents=True)
+
+        real_exists = os.path.exists
+        mocker.patch(
+            "os.path.exists",
+            side_effect=lambda path: (
+                False if str(path) == str(dst_dir) else real_exists(path)
+            ),
+        )
+        self.assertTrue(collect_cfg_json(str(out), "", str(json_dir), "vendor_config"))
+        self.assertTrue((dst_dir / "ops.json").is_file())
+
     def test_ops_collect_get_fault_kernel_name(self, mocker):
         from collect.ops.ops_collect import get_fault_kernel_name
 

@@ -262,6 +262,38 @@ class TestFileOperate(AssertTest):
         realpath.side_effect = ["/source", "/source.."]
         self.assertTrue(f.copy_dir("./test_src", "./test_dst"))
 
+    def test_copy_file_to_dir_existing_target_dir_ok(self, tmp_path, mocker):
+        # 目标目录已存在时，"先判断再创建"之间的窗口不应再抛 FileExistsError
+        source = tmp_path / "a.txt"
+        source.write_text("a", encoding="utf-8")
+        target = tmp_path / "dst"
+        target.mkdir()
+        real_exists = os.path.exists
+        mocker.patch(
+            "os.path.exists",
+            side_effect=lambda path: (
+                False if str(path) == str(target) else real_exists(path)
+            ),
+        )
+        self.assertTrue(f.copy_file_to_dir(str(source), str(target)))
+        self.assertTrue((target / "a.txt").is_file())
+
+    def test_move_file_to_dir_existing_target_dir_ok(self, tmp_path, mocker):
+        source = tmp_path / "a.txt"
+        source.write_text("a", encoding="utf-8")
+        target = tmp_path / "dst"
+        target.mkdir()
+        real_exists = os.path.exists
+        mocker.patch(
+            "os.path.exists",
+            side_effect=lambda path: (
+                False if str(path) == str(target) else real_exists(path)
+            ),
+        )
+        self.assertTrue(f.move_file_to_dir(str(source), str(target)))
+        self.assertTrue((target / "a.txt").is_file())
+        self.assertTrue(not source.exists())
+
     def test_move_dir_success(self, mocker):
         mocker.patch("os.path.exists", return_value=True)
         mocker.patch("os.path.isdir", return_value=True)

@@ -144,7 +144,7 @@ class TestMsnpureportTypeCollect(AssertTest):
         caplog.set_level(logging.INFO)
         self._fake_chip(mocker, "Ascend Ascend910A v1")
         output_root = os.path.join(test_case_tmp, "typed_out")
-        os.makedirs(output_root)
+        os.makedirs(output_root, exist_ok=True)
         self.assertTrue(collect_msnpureport_type_info(output_root))
         self.assertTrue(
             "No device supports msnpureport typed export, skip." in caplog.text
@@ -174,7 +174,7 @@ class TestMsnpureportTypeCollect(AssertTest):
             "collect.msnpureport_type_collect.log_error", side_effect=real_log_error
         )
         output_root = os.path.join(test_case_tmp, "typed_fail_out")
-        os.makedirs(output_root)
+        os.makedirs(output_root, exist_ok=True)
         self.assertTrue(not collect_msnpureport_type_info(output_root))
         self.assertTrue(
             caplog.text.count(
@@ -193,7 +193,7 @@ class TestMsnpureportTypeCollect(AssertTest):
         @预期结果: 返回True(处理完成); bin保留且无txt
         """
         mami_dir = os.path.join(test_case_tmp, "ub_info", "dev-os-0", "mami")
-        os.makedirs(mami_dir)
+        os.makedirs(mami_dir, exist_ok=True)
         with open(os.path.join(mami_dir, "ubmem_daw.bin"), "wb") as fw:
             fw.write(b"ab")
         self.assertTrue(parse_ub_in_place(os.path.join(test_case_tmp, "ub_info")))
@@ -210,7 +210,7 @@ class TestMsnpureportTypeCollect(AssertTest):
         """
         ub_dir = os.path.join(test_case_tmp, "ub_info")
         ubctl_dir = os.path.join(ub_dir, "dev-os-0", "ubctl")
-        os.makedirs(ubctl_dir)
+        os.makedirs(ubctl_dir, exist_ok=True)
         with open(os.path.join(ubctl_dir, "unknown.bin"), "wb") as fw:
             fw.write(b"xyz")
         with open(os.path.join(ubctl_dir, "ubctl.log"), "w") as fw:
@@ -231,8 +231,8 @@ class TestMsnpureportTypeCollect(AssertTest):
         """
         source = os.path.join(test_case_tmp, "merge_src")
         target = os.path.join(test_case_tmp, "merge_tgt")
-        os.makedirs(os.path.join(source, "dev-os-0"))
-        os.makedirs(os.path.join(target, "dev-os-0"))
+        os.makedirs(os.path.join(source, "dev-os-0"), exist_ok=True)
+        os.makedirs(os.path.join(target, "dev-os-0"), exist_ok=True)
         with open(os.path.join(source, "dev-os-0", "new.log"), "w") as fw:
             fw.write("new")
         with open(os.path.join(target, "dev-os-0", "old.log"), "w") as fw:
@@ -243,7 +243,7 @@ class TestMsnpureportTypeCollect(AssertTest):
 
         # 同名不同内容: target 不被覆盖, 源文件改名为 <名称>__<来源标签>.<扩展名> 保留 (数据不丢失)
         source2 = os.path.join(test_case_tmp, "merge_src2")
-        os.makedirs(os.path.join(source2, "dev-os-0"))
+        os.makedirs(os.path.join(source2, "dev-os-0"), exist_ok=True)
         with open(os.path.join(source2, "dev-os-0", "old.log"), "w") as fw:
             fw.write("clobber")
         self.assertTrue(merge_dir(source2, target))
@@ -262,8 +262,8 @@ class TestMsnpureportTypeCollect(AssertTest):
         """
         bin_dir = os.path.join(test_case_tmp, "cli_bins")
         txt_dir = os.path.join(test_case_tmp, "cli_txts")
-        os.makedirs(bin_dir)
-        os.makedirs(txt_dir)
+        os.makedirs(bin_dir, exist_ok=True)
+        os.makedirs(txt_dir, exist_ok=True)
         convert_ub_files(bin_dir, txt_dir)
         for name in ub_file_names:
             self.assertTrue(not os.path.exists(os.path.join(txt_dir, name + ".txt")))

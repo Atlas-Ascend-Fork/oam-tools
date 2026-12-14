@@ -393,8 +393,7 @@ class TestDiagnose(AssertTest):
         mocker.patch.object(DeviceInfo, "get_chip_info", return_value="Ascend 910B4 V1")
         mocker.patch("os.path.isfile", return_value=True)
 
-        if not os.path.exists(test_case_tmp):
-            os.makedirs(test_case_tmp)
+        os.makedirs(test_case_tmp, exist_ok=True)
 
         ParamDict().set_env_type("EP")
         self.assertTrue(asys.main())

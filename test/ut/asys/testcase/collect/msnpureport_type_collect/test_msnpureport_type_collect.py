@@ -32,7 +32,7 @@ class TestMsnpureportTypeCollect:
         self.output = os.path.join(os.path.dirname(__file__), "type_collect_tmp")
         if os.path.exists(self.output):
             shutil.rmtree(self.output)
-        os.makedirs(self.output)
+        os.makedirs(self.output, exist_ok=True)
 
     def teardown_method(self):
         ParamDict.clear()
@@ -587,7 +587,7 @@ class TestMsnpureportTypeCollect:
 
     def test_empty_output_and_unexpected_dir_are_failures(self, mocker, caplog):
         output_dir = os.path.join(self.output, "empty_timestamp")
-        os.makedirs(output_dir)
+        os.makedirs(output_dir, exist_ok=True)
 
         mocker.patch(
             "collect.msnpureport_type_collect.run_cmd_output",

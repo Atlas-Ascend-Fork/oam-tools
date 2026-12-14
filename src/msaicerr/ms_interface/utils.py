@@ -212,7 +212,7 @@ def check_path_valid(path: str, isdir: bool = False, output: bool = False) -> No
     path = os.path.realpath(path)
     if output and isdir and not os.path.exists(path):
         try:
-            os.makedirs(path, mode=Constant.DIRECTORY_MASK)
+            os.makedirs(path, mode=Constant.DIRECTORY_MASK, exist_ok=True)
         except OSError as ex:
             print_error_log(
                 f"Failed to create {path}. "

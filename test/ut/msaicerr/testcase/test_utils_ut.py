@@ -79,6 +79,20 @@ class TestUtilsMethods(CommonAssert):
                     )
         self.assertEqual(error.value.args[0], Constant.MS_AICERR_INVALID_PATH_ERROR)
 
+    def test_check_path_valid_existing_output_dir(self, tmp_path):
+        # 建目录前判定为不存在、实际已被建出时，exist_ok=True 不应抛 FileExistsError
+        target = os.path.join(str(tmp_path), "exist")
+        os.mkdir(target)
+        real_exists = os.path.exists
+        calls = {"n": 0}
+
+        def exists_missing_at_first_check(path):
+            calls["n"] += 1
+            return False if calls["n"] == 1 else real_exists(path)
+
+        with mock.patch("os.path.exists", side_effect=exists_missing_at_first_check):
+            utils.check_path_valid(target, isdir=True, output=True)
+
     def test_get_str_value_empty(self):
         hexstr_value = utils.get_str_value("")
         self.assertEqual(hexstr_value, -1)

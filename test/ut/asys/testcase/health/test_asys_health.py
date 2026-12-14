@@ -95,8 +95,7 @@ class TestAsysCollect(AssertTest):
         mocker.patch("health.asys_health.DeviceInfo.get_device_count", return_value=4)
         ParamDict().set_env_type("EP")
         ParamDict().asys_output_timestamp_dir = test_case_tmp
-        if not os.path.exists(test_case_tmp):
-            os.makedirs(test_case_tmp)
+        os.makedirs(test_case_tmp, exist_ok=True)
 
         from health import AsysHealth
 
