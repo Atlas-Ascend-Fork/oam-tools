@@ -211,3 +211,96 @@ class TestCollectRC(AssertTest):
         self.assertTrue(
             not os.path.exists(os.path.join(test_case_tmp, "health_result.txt"))
         )
+
+    def test_collect_rc_slog_and_stackcore_end_to_end(self, tmp_path, mocker):
+        from collect.log import rc_log_collect
+
+        slog_dir = tmp_path / "slog"
+        for rel in (
+            "debug/device-os/os.log",
+            "debug/device-app-123/app.log",
+            "debug/other/skip.log",
+            "run/device-os/run.log",
+            "device-0/fw.log",
+            "device-os/ignore.log",
+        ):
+            p = slog_dir / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("ok", encoding="utf-8")
+
+        mocker.patch(
+            "collect.log.rc_log_collect.get_log_conf_path",
+            side_effect=lambda key: str(slog_dir) if key == "slog" else "",
+        )
+        out_dir = tmp_path / "out_all"
+        rc_log_collect.collect_rc_logs(str(out_dir))
+        self.assertTrue((out_dir / "dfx/log/system/debug/device-os/os.log").is_file())
+        self.assertTrue(
+            (out_dir / "dfx/log/cann/debug/device-app-123/app.log").is_file()
+        )
+        self.assertTrue((out_dir / "dfx/log/firmware/device-0/fw.log").is_file())
+        self.assertTrue(not (out_dir / "dfx/log/firmware/device-os").exists())
+
+        ParamDict().set_task_pid(123)
+        self.assertTrue(
+            rc_log_collect.collect_device_os(str(slog_dir), str(tmp_path / "out_pid"))
+        )
+        mocker.patch.object(ParamDict, "get_command", return_value="launch")
+        mocker.patch("common.file_operate.FileOperate.list_dir", return_value=["sub"])
+        mocker.patch(
+            "common.file_operate.FileOperate.collect_file_to_dir", return_value=True
+        )
+        mocker.patch(
+            "os.walk",
+            return_value=[
+                ("/var/log/npu/coredump", ["sub"], ["core.999.dmp"]),
+                ("/var/log/npu/coredump/sub", [], ["core.123.dmp"]),
+            ],
+        )
+        self.assertTrue(rc_log_collect.collect_stackcore(str(tmp_path / "out_sc")))
+        ParamDict().set_task_pid(None)
+        self.assertTrue(rc_log_collect.collect_stackcore(str(tmp_path / "out_sc2")))
+
+    def test_collect_rc_error_resilience(self, tmp_path, mocker, caplog):
+        import logging
+        from collect.log import rc_log_collect
+
+        caplog.set_level(logging.WARNING)
+        empty_dir = tmp_path / "empty_slog"
+        empty_dir.mkdir()
+        self.assertTrue(
+            not rc_log_collect.collect_device_os(str(empty_dir), str(tmp_path / "o1"))
+        )
+        self.assertTrue(
+            not rc_log_collect.collect_device_id(str(empty_dir), str(tmp_path / "o2"))
+        )
+
+        denied_slog = tmp_path / "denied_slog"
+        (denied_slog / "debug").mkdir(parents=True)
+        mocker.patch("common.file_operate.FileOperate.list_dir", return_value=False)
+        self.assertTrue(
+            not rc_log_collect.collect_device_os(str(denied_slog), str(tmp_path / "o4"))
+        )
+        self.assertTrue("permission denied" in caplog.text)
+
+        mocker.patch(
+            "collect.log.rc_log_collect.get_log_conf_path",
+            side_effect=RuntimeError("slog conf boom"),
+        )
+        mocker.patch(
+            "collect.log.rc_log_collect.collect_messages",
+            side_effect=RuntimeError("msg boom"),
+        )
+        mocker.patch(
+            "common.file_operate.FileOperate.list_dir",
+            side_effect=OSError("list denied"),
+        )
+        mocker.patch(
+            "common.file_operate.FileOperate.collect_file_to_dir",
+            side_effect=OSError("copy denied"),
+        )
+        rc_log_collect.collect_rc_logs(str(tmp_path / "o3"))
+        self.assertTrue("slog conf boom" in caplog.text)
+        self.assertTrue("msg boom" in caplog.text)
+        self.assertTrue("list denied" in caplog.text)
+        self.assertTrue("copy denied" in caplog.text)

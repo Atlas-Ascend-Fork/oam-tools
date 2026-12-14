@@ -1231,3 +1231,42 @@ class TestCollect(AssertTest):
         self.assertTrue(asys.main())
         if list_dir:
             self.assertTrue("No files or directories in" in caplog.text)
+
+    def test_collect_device_logs_resilience_and_cleanup(self, tmp_path, mocker, caplog):
+        import logging
+        from collect.log import device_log_collect as dlc
+
+        caplog.set_level(logging.WARNING)
+        out_dir, src = tmp_path / "out", tmp_path / "empty_src"
+        src.mkdir()
+        self.assertTrue(not dlc.collect_device_logs("", str(out_dir)))
+        self.assertTrue(not dlc.collect_device_logs(str(src), str(out_dir)))
+
+        host_dir = tmp_path / "host_src"
+        host_dir.mkdir()
+        (host_dir / "remain.log").write_text("x", encoding="utf-8")
+        dlc._cleanup_host_driver_dir(str(host_dir), str(host_dir / "sub"))
+        dlc._cleanup_host_driver_dir(str(host_dir), str(tmp_path / "other"))
+        self.assertTrue((host_dir / "remain.log").is_file())
+
+        (tmp_path / "dev0" / "debug").mkdir(parents=True)
+        for patch_kw in ({"return_value": False}, {"side_effect": OSError("ls")}):
+            mocker.patch("common.file_operate.FileOperate.list_dir", **patch_kw)
+            self.assertTrue(
+                not dlc._collect_device_type(
+                    str(tmp_path), str(out_dir), "dev0", "debug", "device-"
+                )
+            )
+        mocker.patch(
+            "common.file_operate.FileOperate.collect_dir", side_effect=OSError("mv")
+        )
+        self.assertTrue(not dlc.collect_bbox(str(src), str(out_dir)))
+        self.assertTrue(
+            not dlc._run_collector(
+                lambda _s, _o: (_ for _ in ()).throw(RuntimeError("boom")),
+                str(src),
+                str(out_dir),
+                "fail",
+            )
+        )
+        self.assertTrue("Skip removing" in caplog.text and "boom" in caplog.text)
