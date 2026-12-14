@@ -16,11 +16,12 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
-import struct
-import os.path
-from threading import Thread
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
-
+from functools import lru_cache
+import math
+import os
+import struct
 
 from common import FileOperate as f
 from common import log_error, log_warning
@@ -29,7 +30,10 @@ from common.task_common import out_progress_bar
 MAGIC_VERSION_INFO = {"2": "0xd928", "3": "0xd928"}
 
 NS_TO_S = 1000000000
+US_PER_S = 1000000
 FREQ_GHZ_TO_KHZ = 1000000
+TS_CACHE_MAX_SIZE = 64
+MAX_PARSE_WORKERS = 8
 
 TRACE_STRUCT_FIELD_TYPE_CHAR = 0
 TRACE_STRUCT_FIELD_TYPE_INT8 = 1
@@ -78,19 +82,192 @@ UNPACK = {
     TRACE_STRUCT_BOOL: ["?", 1],
 }
 
+_CHAR_TYPES = (TRACE_STRUCT_FIELD_TYPE_CHAR, TRACE_STRUCT_ARRAY_TYPE_CHAR)
+_DATA_PARSE_ERR = (
+    "Unable to parse data, check whether the version matches "
+    "or whether the file content is complete."
+)
+_DATA_LEN_ERR = "The data type or data length is incorrect and cannot be parsed."
+
+# Precompiled binary layouts avoid repeated format compilation on hot paths.
+_STRUCT_DEF_STRUCT = struct.Struct("<32sIB3x")
+_STRUCT_ITEM_STRUCT = struct.Struct("<32sBBH4x")
+_RECORD_HEAD_STRUCT = struct.Struct("<QI?B2x")
+_SCALAR_STRUCTS = {
+    field_type: struct.Struct(f"<{fmt}") for field_type, (fmt, _) in UNPACK.items()
+}
+
+
+@lru_cache(maxsize=256)
+def _get_array_struct(fmt, count):
+    return struct.Struct(f"<{count}{fmt}")
+
+
+def _get_unpack_struct(num_type, num):
+    if num == 1:
+        return _SCALAR_STRUCTS[num_type]
+    return _get_array_struct(UNPACK[num_type][0], num)
+
+
+def _read_bytes(fp, byte_len):
+    try:
+        return fp.read(byte_len)
+    except Exception as e:
+        raise ValueError(_DATA_PARSE_ERR) from e
+
+
+def _unpack_exact(fp, packer):
+    raw = _read_bytes(fp, packer.size)
+    try:
+        return packer.unpack(raw)
+    except struct.error as e:
+        raise ValueError(_DATA_PARSE_ERR) from e
+
+
+def _format_radix(mode, value):
+    # The mode byte is read straight from the trace file, so a truncated or
+    # foreign file can pair a numeric mode with a non-numeric value.
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return bin(number) if mode == TRACE_STRUCT_SHOW_MODE_BIN else hex(number)
+
 
 def trace_show_mode(mode, value):
-    if mode == TRACE_STRUCT_SHOW_MODE_DEC:
-        return str(value)
     if mode in (TRACE_STRUCT_SHOW_MODE_BIN, TRACE_STRUCT_SHOW_MODE_HEX):
-        # The mode byte is read straight from the trace file, so a truncated or
-        # foreign file can pair a numeric mode with a non-numeric value.
-        try:
-            number = int(value)
-        except (TypeError, ValueError):
-            return str(value)
-        return str(bin(number) if mode == TRACE_STRUCT_SHOW_MODE_BIN else hex(number))
+        return _format_radix(mode, value)
     return str(value)
+
+
+def _resolve_item_count(item_type, elem_size, item_length, txt_size):
+    effective = min(item_length, txt_size)
+    if item_type < TRACE_STRUCT_ARRAY_TYPE_CHAR:
+        if effective < elem_size:
+            raise ValueError(_DATA_LEN_ERR)
+        return 1, elem_size
+    if effective % elem_size != 0:
+        raise ValueError(_DATA_LEN_ERR)
+    return effective // elem_size, effective
+
+
+def _resolve_item_layout(item_name, item_type, item_length, txt_size):
+    unpack_info = UNPACK.get(item_type)
+    if unpack_info is None:
+        raise ValueError(
+            f"The data type {item_name}(type {item_type}) is not supported, "
+            "check whether the version matches or whether the file content "
+            "is complete."
+        )
+    if min(item_length, txt_size) <= 0:
+        return 0, 0
+    return _resolve_item_count(item_type, unpack_info[1], item_length, txt_size)
+
+
+def _format_char_bytes(raw_bytes, item_mode):
+    # Match the legacy per-byte .decode() contract: bytes >= 0x80 (including
+    # multi-byte UTF-8 sequences such as b"\xc3\xa9") must raise UnicodeDecodeError.
+    text = raw_bytes.decode("ascii")
+    if item_mode in (TRACE_STRUCT_SHOW_MODE_BIN, TRACE_STRUCT_SHOW_MODE_HEX):
+        # Preserve per-character conversion for numeric display modes on char arrays.
+        return "".join(_format_radix(item_mode, ch) for ch in text)
+    return text
+
+
+def _format_numeric_values(values, item_mode):
+    if item_mode == TRACE_STRUCT_SHOW_MODE_BIN:
+        return ", ".join(map(bin, values))
+    if item_mode == TRACE_STRUCT_SHOW_MODE_HEX:
+        return ", ".join(map(hex, values))
+    return ", ".join(map(str, values))
+
+
+def _unpack_and_format_item(buf, offset, item_type, item_mode, count, use_byte):
+    if item_type in _CHAR_TYPES:
+        end = offset + use_byte
+        if end > len(buf):
+            raise ValueError(_DATA_PARSE_ERR)
+        return _format_char_bytes(buf[offset:end], item_mode)
+    try:
+        packer = _get_unpack_struct(item_type, count)
+        values = packer.unpack_from(buf, offset)
+    except Exception as e:
+        raise ValueError(_DATA_PARSE_ERR) from e
+    return _format_numeric_values(values, item_mode)
+
+
+def _compute_timestamp_ns(real_time, cycle, cpu_freq):
+    if cpu_freq != 0:
+        return real_time + (cycle / cpu_freq) * FREQ_GHZ_TO_KHZ
+    return real_time + cycle
+
+
+def _format_timestamp(timestamp_ns, trace_timezone, sec_cache):
+    # Match datetime.fromtimestamp microsecond rounding while caching the
+    # per-file YYYY-MM-DD HH:MM:SS prefix for events within the same second.
+    ts_seconds = timestamp_ns / NS_TO_S
+    sec = math.floor(ts_seconds)
+    us = round((ts_seconds - sec) * US_PER_S)
+    if us >= US_PER_S:
+        sec += 1
+        us -= US_PER_S
+    prefix = sec_cache.get(sec)
+    if prefix is None:
+        if len(sec_cache) >= TS_CACHE_MAX_SIZE:
+            sec_cache.clear()
+        prefix = datetime.fromtimestamp(sec, tz=trace_timezone).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        sec_cache[sec] = prefix
+    return f"{prefix}.{us // 1000:03d}"
+
+
+def _format_record_from_buf(payload, item_lists, txt_size):
+    fields = []
+    offset = 0
+    for item_name, item_type, item_mode, item_length in item_lists:
+        count, use_byte = _resolve_item_layout(
+            item_name, item_type, item_length, txt_size - offset
+        )
+        if count == 0:
+            fields.append(f"{item_name}[]")
+            continue
+        formatted = _unpack_and_format_item(
+            payload, offset, item_type, item_mode, count, use_byte
+        )
+        fields.append(f"{item_name}[{formatted}]")
+        offset += use_byte
+    return fields
+
+
+def _build_record_line(time_str, struct_name, fields):
+    if fields:
+        return f"{time_str} {struct_name}: {', '.join(fields)}\n"
+    return f"{time_str} {struct_name}\n"
+
+
+def _collect_bin_files(atrace_dirs):
+    bin_files = []
+    for dirs, _, files in atrace_dirs:
+        for file_name in files:
+            # Skipped files must not advance the progress numerator,
+            # otherwise 2 .bin + 3 others reports 200%.
+            if file_name.endswith(".bin"):
+                bin_files.append(os.path.join(dirs, file_name))
+    return bin_files
+
+
+def _submit_batch(executor, bin_files, is_file):
+    futures = {}
+    for trace_file in bin_files:
+        parser = ParseTrace(is_file=is_file)
+        futures[executor.submit(parser.start_parse_file, trace_file)] = trace_file
+    return futures
+
+
+def _report_intermediate_progress(count, completed):
+    if count > 0 and completed < count:
+        out_progress_bar(count, completed)
 
 
 class ParseTrace:
@@ -98,11 +275,11 @@ class ParseTrace:
         self.is_file = is_file
 
     def error(self, msg):
-        if self.is_file:
+        if getattr(self, "is_file", False):
             log_error(msg)
 
     def warning(self, msg):
-        if self.is_file:
+        if getattr(self, "is_file", False):
             log_warning(msg)
 
     @staticmethod
@@ -114,30 +291,17 @@ class ParseTrace:
     @staticmethod
     def get_struct_data(fp, num, num_type):
         try:
-            unpack_list = UNPACK.get(num_type)
-            data = struct.unpack(
-                f"{num}{unpack_list[0]}", fp.read(unpack_list[1] * num)
-            )
+            packer = _get_unpack_struct(num_type, num)
+            data = packer.unpack(fp.read(packer.size))
         except Exception as e:
-            raise ValueError(
-                "Unable to parse data, check whether the version matches "
-                "or whether the file content is complete."
-            ) from e
-        if num_type in [TRACE_STRUCT_FIELD_TYPE_CHAR, TRACE_STRUCT_ARRAY_TYPE_CHAR]:
+            raise ValueError(_DATA_PARSE_ERR) from e
+        if num_type in _CHAR_TYPES:
             return data[0].decode()
-        if num == 1:
-            return data[0]
-        return data
+        return data[0] if num == 1 else data
 
     @staticmethod
     def get_res_data(fp, byte_len):
-        try:
-            fp.read(byte_len)
-        except Exception as e:
-            raise ValueError(
-                "Unable to parse data, check whether the version matches "
-                "or whether the file content is complete."
-            ) from e
+        _read_bytes(fp, byte_len)
 
     def parse_ctrl_head(self, fp, trace_file):
         """
@@ -189,39 +353,30 @@ class ParseTrace:
             )
         return tz_offset, real_time, cpu_freq
 
+    @staticmethod
+    def _parse_struct_items(fp, item_num):
+        item_lists = []
+        for _ in range(item_num):
+            raw_name, item_type, item_mode, item_length = _unpack_exact(
+                fp, _STRUCT_ITEM_STRUCT
+            )
+            item_name = raw_name.decode().replace("\x00", "")
+            item_lists.append([item_name, item_type, item_mode, item_length])
+        return item_lists
+
     def parse_struct_segment(self, fp):
         """
         This is a parse data structure body information.
         """
-        struct_dict = dict()
-        # get struct count
+        struct_dict = {}
         struct_count = self.get_struct_data(fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT32)
-        # reserve 36byte
         self.get_res_data(fp, 36)
         for _ in range(struct_count):
-            # get struct segment information
-            struct_name = self.get_struct_data(
-                fp, 32, TRACE_STRUCT_FIELD_TYPE_CHAR
-            ).replace("\x00", "")
-            item_num = self.get_struct_data(fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT32)
-            struct_type = self.get_struct_data(fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT8)
-            self.get_res_data(fp, 3)
-            item_lists = []
-            for _ in range(item_num):
-                item_name = self.get_struct_data(
-                    fp, 32, TRACE_STRUCT_FIELD_TYPE_CHAR
-                ).replace("\x00", "")
-                item_type, item_mode = self.get_struct_data(
-                    fp, 2, TRACE_STRUCT_FIELD_TYPE_UINT8
-                )
-                item_length = self.get_struct_data(
-                    fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT16
-                )
-                self.get_res_data(fp, 4)
-                item_lists.append([item_name, item_type, item_mode, item_length])
+            raw_name, item_num, struct_type = _unpack_exact(fp, _STRUCT_DEF_STRUCT)
+            struct_name = raw_name.decode().replace("\x00", "")
             struct_dict[struct_type] = {
                 "struct_name": struct_name,
-                "item_lists": item_lists,
+                "item_lists": self._parse_struct_items(fp, item_num),
             }
         return struct_dict
 
@@ -230,34 +385,46 @@ class ParseTrace:
         Parse the data based on the item parameter.
         """
         item_name, item_type, item_mode, item_length = item_list
-        unpack_list = UNPACK.get(item_type)
-        if unpack_list is None:
-            raise ValueError(
-                f"The data type {item_name}(type {item_type}) is not supported, "
-                "check whether the version matches or whether the file content "
-                "is complete."
+        count, use_byte = _resolve_item_layout(
+            item_name, item_type, item_length, txt_size
+        )
+        if count == 0:
+            return f"{item_name}[], ", 0
+        raw = _read_bytes(fp, use_byte)
+        formatted = _unpack_and_format_item(
+            raw, 0, item_type, item_mode, count, use_byte
+        )
+        return f"{item_name}[{formatted}], ", use_byte
+
+    def _format_record_from_fp(self, fp, item_lists, txt_size, msg_txt_size):
+        fields = []
+        use_msg_data = 0
+        for item_list in item_lists:
+            item_txt, use_byte = self.parse_msg_data(
+                fp, item_list, txt_size - use_msg_data
             )
-        msg_byte = unpack_list[1]
-        data_list = ""
-        use_byte = 0
-        while item_length > 0 and txt_size > 0:
-            if item_length < msg_byte or txt_size < msg_byte:
-                raise ValueError(
-                    "The data type or data length is incorrect and cannot be parsed."
-                )
-            data = self.get_struct_data(fp, 1, item_type)
-            item_length -= msg_byte
-            txt_size -= msg_byte
-            use_byte += msg_byte
-            data = trace_show_mode(item_mode, data)
-            if item_type < TRACE_STRUCT_ARRAY_TYPE_CHAR:
-                return f"{item_name}[{data}], ", use_byte
-            else:
-                if data_list == "" or item_type == TRACE_STRUCT_ARRAY_TYPE_CHAR:
-                    data_list += f"{data}"
-                else:
-                    data_list += f", {data}"
-        return f"{item_name}[{data_list}], ", use_byte
+            fields.append(item_txt[:-2])
+            use_msg_data += use_byte
+        if msg_txt_size - use_msg_data > 0:
+            self.get_res_data(fp, msg_txt_size - use_msg_data)
+        return fields
+
+    def _parse_single_record(self, fp, struct_dict, msg_txt_size, trace_ctx):
+        cycle, txt_size, busy, struct_type = _unpack_exact(fp, _RECORD_HEAD_STRUCT)
+        struct_info = None if busy else struct_dict.get(struct_type)
+        if not struct_info:
+            self.get_res_data(fp, msg_txt_size)
+            return None
+        real_time, cpu_freq, trace_timezone, sec_cache = trace_ctx
+        timestamp_ns = _compute_timestamp_ns(real_time, cycle, cpu_freq)
+        time_str = _format_timestamp(timestamp_ns, trace_timezone, sec_cache)
+        item_lists = struct_info.get("item_lists")
+        if txt_size <= msg_txt_size:
+            payload = _read_bytes(fp, msg_txt_size)
+            fields = _format_record_from_buf(payload, item_lists, txt_size)
+        else:
+            fields = self._format_record_from_fp(fp, item_lists, txt_size, msg_txt_size)
+        return _build_record_line(time_str, struct_info.get("struct_name"), fields)
 
     def parse_data_segment(self, fp, trace_file):
         """
@@ -273,57 +440,24 @@ class ParseTrace:
         _, msg_txt_size, msg_num, _ = self.get_struct_data(
             fp, 4, TRACE_STRUCT_FIELD_TYPE_UINT32
         )
-        msg_txt = ""
+        # Keep the second-level timestamp cache local to each file parse to avoid
+        # cross-thread contention and state leakage across concurrent files.
+        trace_ctx = (real_time, cpu_freq, trace_timezone, {})
+        lines = []
         for _ in range(msg_num):
-            # data head
-            cycle = self.get_struct_data(fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT64)
-            txt_size = self.get_struct_data(fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT32)
-            busy = self.get_struct_data(fp, 1, TRACE_STRUCT_BOOL)
-            struct_type = self.get_struct_data(fp, 1, TRACE_STRUCT_FIELD_TYPE_UINT8)
-            self.get_res_data(fp, 2)
-            if busy:
-                self.get_res_data(fp, msg_txt_size)
-                continue
-            if cpu_freq != 0:
-                timestamp_ns = real_time + (cycle / cpu_freq) * FREQ_GHZ_TO_KHZ
-            else:
-                timestamp_ns = real_time + cycle
-            time_str = datetime.fromtimestamp(timestamp_ns / NS_TO_S, tz=trace_timezone)
-            time_str = time_str.strftime("%Y-%m-%d %H:%M:%S.%f")
-            # data
-            struct_info = struct_dict.get(struct_type)
-            if not struct_info:
-                self.get_res_data(fp, msg_txt_size)
-                continue
-            msg_txt += "%s %s: " % (
-                time_str[:-3],
-                struct_info.get("struct_name"),
-            )
-            use_msg_data = 0
-            for item_list in struct_info.get("item_lists"):
-                item_txt, use_byte = self.parse_msg_data(
-                    fp, item_list, txt_size - use_msg_data
-                )
-                msg_txt += item_txt
-                use_msg_data += use_byte
-            # txt_size not used up, skipping byte length
-            if msg_txt_size - use_msg_data > 0:
-                self.get_res_data(fp, msg_txt_size - use_msg_data)
-            # remove end of line ', '
-            msg_txt = msg_txt[:-2] + "\n"
-        return msg_txt
+            line = self._parse_single_record(fp, struct_dict, msg_txt_size, trace_ctx)
+            if line is not None:
+                lines.append(line)
+        return "".join(lines)
 
     def start_parse_file(self, trace_file, count=0, num=0):
-        out_progress_bar(count, num)
+        if count:
+            out_progress_bar(count, num)
         msg_txt = self.parse(trace_file)
         if msg_txt:
             self.write_res_txt(msg_txt, trace_file)
             # The result .txt is already on disk, so a failed cleanup must not
-            # fail the command. The batch path is unaffected either way: run()
-            # gives every .bin its own daemon thread, so a failing os.remove
-            # only leaves a traceback inside that thread. This guards the
-            # single-file path (asys analyze -r trace --file), which hands the
-            # return value of start_parse_file to the CLI.
+            # fail the command on the single-file path (asys analyze -r trace --file).
             try:
                 os.remove(trace_file)
             except OSError as err:
@@ -346,33 +480,32 @@ class ParseTrace:
             self.error(f"The {trace_file} cannot be read or cannot be found.")
         return msg_txt
 
+    @staticmethod
+    def _reap_future(future, trace_file):
+        try:
+            future.result()
+        except Exception as err:
+            log_warning(f"Parse {trace_file} failed: {err}")
+
+    def _run_batch(self, bin_files, count):
+        is_file = getattr(self, "is_file", False)
+        # Keep concurrency >= 2 for multi-file synchronization while bounding threads.
+        worker_count = min(MAX_PARSE_WORKERS, max(2, len(bin_files)))
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            futures = _submit_batch(executor, bin_files, is_file)
+            for completed, future in enumerate(as_completed(futures), 1):
+                self._reap_future(future, futures[future])
+                _report_intermediate_progress(count, completed)
+
     def run(self, trace_path, count=0):
         atrace_dirs = f.walk_dir(trace_path)
         if not atrace_dirs:
             return False
-        num = 0
-        threads = []
-        for dirs, _, files in atrace_dirs:
-            for file in files:
-                if not file.endswith(".bin"):
-                    # Skipped files must not advance the progress numerator,
-                    # otherwise 2 .bin + 3 others reports 200%.
-                    continue
-                trace_file = os.path.join(dirs, file)
-                num += 1
-                parser = ParseTrace(is_file=self.is_file)
-                t = Thread(
-                    target=parser.start_parse_file,
-                    args=(trace_file, count, num),
-                    daemon=True,
-                )
-                t.start()
-                threads.append(t)
-
+        bin_files = _collect_bin_files(atrace_dirs)
+        if bin_files:
+            self._run_batch(bin_files, count)
+        # Emit final 100% only after every worker future completes and is reaped.
         out_progress_bar(count, count)
-        # wait for all threads to end.
-        for t in threads:
-            t.join()
         return True
 
 
