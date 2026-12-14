@@ -61,7 +61,7 @@
     <br>Ascend 950PR&950DT系列产品场景下，支持同一个Device同时拉起多个task-time采集任务；当aic-mode取值为task-based时，支持同一个Device同时拉起多个aic-metrics采集任务。
     <!-- end id7 -->
     <!-- npu="960" id8 -->
-    <br>Ascend 960PR&960DT系列产品场景下，支持同一个Device同时拉起多个task-time采集任务；当aic-mode取值为task-based时，支持同一个Device同时拉起多个aic-metrics采集任务。
+    <br>Ascend 960DT系列产品场景下，支持同一个Device同时拉起多个task-time采集任务；当aic-mode取值为task-based时，支持同一个Device同时拉起多个aic-metrics采集任务。
     <!-- end id8 -->
   - 不建议性能数据的采集功能与Dump功能同时使用。Dump操作会影响系统性能，如果同时开启采集功能与Dump功能，会造成采集的性能数据指标不准确，启动采集前请关闭数据Dump。
 

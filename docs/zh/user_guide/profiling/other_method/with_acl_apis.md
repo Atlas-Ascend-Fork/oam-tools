@@ -376,7 +376,7 @@ aclprofFinalize();
   <!-- npu="960,950,A3,910b" id17 -->
   - msprof_\*.json中的Stars Chip Trans层级
   <!-- end id17 -->
-<!-- npu="960,950,A3,910b,910,310b" id18 -->
+<!-- npu="950,A3,910b,910,310b" id18 -->
 - ACL_PROF_DVPP_FREQ：dvpp_*.csv
 <!-- end id18 -->
 <!-- npu="960,950,A3,910b,910,310p,310b" id3 -->

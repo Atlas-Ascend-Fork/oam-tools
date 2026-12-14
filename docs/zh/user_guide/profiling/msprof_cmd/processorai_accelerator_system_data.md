@@ -36,7 +36,7 @@ msprof [options] <app>
   <!-- end id3 -->
 
   <!-- npu="960" id63 -->
-  - Ascend 960PR&960DT系列产品
+  - Ascend 960DT系列产品
   <!-- end id63 -->
 <!-- end id2 -->
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/processorai_accelerator_system_data_res.md#id00001 -->
@@ -98,7 +98,7 @@ msprof [options] <app>
   - Ascend 950PR&950DT系列产品：不支持
     <!-- end id10 -->
     <!-- npu="960" id64 -->
-  - Ascend 960PR&960DT系列产品：不支持
+  - Ascend 960DT系列产品：不支持
     <!-- end id64 -->
 
 - MemoryAccess：算子在核上访存的带宽数据量。
@@ -116,7 +116,7 @@ msprof [options] <app>
   - Ascend 950PR&950DT系列产品：不支持
     <!-- end id14 -->
     <!-- npu="960" id65 -->
-  - Ascend 960PR&960DT系列产品：不支持
+  - Ascend 960DT系列产品：不支持
     <!-- end id65 -->
   <!-- @ref: oam-tools/res/docs/zh/user_guide/profiling/msprof_cmd/processorai_accelerator_system_data_res.md#id5 -->
 
@@ -128,7 +128,7 @@ msprof [options] <app>
   Ascend 950PR&950DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
   <!-- end id68 -->
   <!-- npu="960" id67 -->
-  Ascend 960PR&960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  Ascend 960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
   <!-- end id67 -->
   <!-- end id66 -->
 
@@ -153,7 +153,7 @@ msprof [options] <app>
 - Ascend 950PR&950DT系列产品：PipeUtilization
 <!-- end id20 -->
 <!-- npu="960" id69 -->
-- Ascend 960PR&960DT系列产品：PipeUtilization
+- Ascend 960DT系列产品：PipeUtilization
 <!-- end id69 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/processorai_accelerator_system_data_res.md#id00002 -->
@@ -176,7 +176,7 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大支持配�
 <!-- end id21 -->
 
 <!-- npu="960" id70 -->
-Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
+Ascend 960DT系列产品，QoS和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
 <!-- end id70 -->
 
 设置该参数需要`--sys-hardware-mem`参数设置为on。
@@ -254,7 +254,7 @@ Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大支持配�
 - Ascend 950PR&950DT系列产品：支持采集UB带宽数据
 <!-- end id33 -->
 <!-- npu="960" id71 -->
-- Ascend 960PR&960DT系列产品：支持采集UB带宽数据
+- Ascend 960DT系列产品：支持采集UB带宽数据
 <!-- end id71 -->
 
 <!-- npu="960,950,A3,910b,910,310p,310b" id34 -->
@@ -294,7 +294,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 - Ascend 950PR&950DT系列产品：支持采集CCU带宽数据、PCIe数据、片间传输带宽信息、SIO数据、UB带宽数据。
 <!-- end id43 -->
 <!-- npu="960" id72 -->
-- Ascend 960PR&960DT系列产品：支持采集CCU带宽数据、PCIe数据、片间传输带宽信息、SIO数据、UB带宽数据。
+- Ascend 960DT系列产品：支持采集CCU带宽数据、PCIe数据、片间传输带宽信息、SIO数据、UB带宽数据。
 <!-- end id72 -->
 
 <!-- npu="960,950,A3,910b,910,310p,310b" id44 -->
@@ -325,11 +325,19 @@ Atlas 200I/500 A2推理产品不支持该参数。
 
 --dvpp-profiling=<dvpp-profiling-value\>：可选，DVPP采集开关，可选on或off，默认值为off。
 
+<!-- npu="960" id77 -->
+Ascend 960DT系列产品不支持该参数。
+<!-- end id77 -->
+
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/processorai_accelerator_system_data_res.md#id1 -->
 
 ### dvpp-freq
 
 --dvpp-freq=<dvpp-freq-value\>：可选，DVPP采集频率，范围\[1,100\]，默认值为50，单位Hz。设置该参数需要`--dvpp-profiling`参数设置为on。
+
+<!-- npu="960" id78 -->
+Ascend 960DT系列产品不支持该参数。
+<!-- end id78 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/processorai_accelerator_system_data_res.md#id2 -->
 
@@ -351,7 +359,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 - Ascend 950PR&950DT系列产品
 <!-- end id49 -->
 <!-- npu="960" id52 -->
-- Ascend 960PR&960DT系列产品
+- Ascend 960DT系列产品
 <!-- end id52 -->
 
 <!-- npu="960,950,A3,910b" id50 -->
@@ -361,7 +369,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 对于Ascend 950PR&950DT系列产品，可能会因最后一段指令的统计时间超长导致统计不准确，建议使用msprof op方式采集。
 <!-- end id51 -->
 <!-- npu="960" id62 -->
-对于Ascend 960PR&960DT系列产品，当`--instr-profiling=on`时，会将软件采集`instr-profiling`数据的耗时统计到task duration。
+对于Ascend 960DT系列产品，当`--instr-profiling=on`时，会将软件采集`instr-profiling`数据的耗时统计到task duration。
 <!-- end id62 -->
 
 <!-- npu="A3,910b" id53 -->
@@ -392,7 +400,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 - Ascend 950PR&950DT系列产品
 <!-- end id74 -->
 <!-- npu="960" id73 -->
-- Ascend 960PR&960DT系列产品
+- Ascend 960DT系列产品
 <!-- end id73 -->
 
 ### sys-lp-freq
@@ -403,7 +411,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 - Ascend 950PR&950DT系列产品
 <!-- end id76 -->
 <!-- npu="960" id75 -->
-- Ascend 960PR&960DT系列产品
+- Ascend 960DT系列产品
 <!-- end id75 -->
 <!-- end id61 -->
 
@@ -413,7 +421,7 @@ Atlas 200I/500 A2推理产品不支持该参数。
 登录运行环境，在任意路径下执行以下命令：
 
 ```sh
-msprof --output=/home/projects/output --sys-devices=<ID> --sys-period=<period> --ai-core=on --sys-hardware-mem=on --sys-cpu-profiling=on --sys-profiling=on --sys-pid-profiling=on --dvpp-profiling=on
+msprof --output=/home/projects/output --sys-devices=<ID> --sys-period=<period> --ai-core=on --sys-hardware-mem=on --sys-cpu-profiling=on --sys-profiling=on --sys-pid-profiling=on
 ```
 
 Ascend EP场景下，在--output指定的目录下生成PROF_XXX目录，存放自动解析后的性能数据，相关结果文件请参见[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)。

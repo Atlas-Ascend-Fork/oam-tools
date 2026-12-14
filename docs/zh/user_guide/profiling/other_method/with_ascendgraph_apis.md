@@ -23,7 +23,7 @@ Ascend Graph API是在构图过程中采集性能数据。
 - Ascend 950PR&950DT系列产品
 <!-- end id5 -->
 <!-- npu="960" id8 -->
-- Ascend 960PR&960DT系列产品
+- Ascend 960DT系列产品
 <!-- end id8 -->
 ## 启动方式介绍
 

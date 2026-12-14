@@ -52,7 +52,7 @@
     - Atlas训练系列产品不支持该参数。
     <!-- end id2 -->
     <!-- npu="960" id32 -->
-    - Ascend 960PR&960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
+    - Ascend 960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
     <!-- end id32 -->
 
   - MemoryAccess：算子在核上访存的带宽数据量。
@@ -67,7 +67,7 @@
     - Ascend 950PR&950DT系列产品：不支持该参数。
     <!-- end id5 -->
     <!-- npu="960" id35 -->
-    - Ascend 960PR&960DT系列产品：不支持该参数。
+    - Ascend 960DT系列产品：不支持该参数。
     <!-- end id35 -->
     <!-- @ref: oam-tools/res/docs/zh/user_guide/profiling/appendices/profiling_options_parameter_res.md#id1 -->
 
@@ -94,7 +94,7 @@
   - Ascend 950PR&950DT系列产品：支持采集L2 Cache和TLB页表缓存的命中率；分析AI Core命中L2次数推荐使用aic-metrics=L2Cache。
   <!-- end id10 -->
   <!-- npu="960" id33 -->
-  - Ascend 960PR&960DT系列产品：当`l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
+  - Ascend 960DT系列产品：当`l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
   <!-- end id33 -->
 
 - msproftx：控制msproftx用户和上层框架程序输出性能数据的开关，可选on或off，默认值为off。
@@ -109,7 +109,7 @@
     <!-- end id11 -->
 
     <!-- npu="960" id36 -->
-    Ascend 960PR&960DT系列产品，Qos和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
+    Ascend 960DT系列产品，Qos和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
     <!-- end id36 -->
 
     已知在安装有glibc<2.34的环境上采集memory数据，可能触发glibc的一个已知[Bug 19329](https://sourceware.org/bugzilla/show_bug.cgi?id=19329)，通过升级环境的glibc版本可解决此问题。
@@ -146,7 +146,7 @@
     - Ascend 950PR&950DT系列产品：支持采集UB带宽数据
     <!-- end id19 -->
     <!-- npu="960" id37 -->
-    - Ascend 960PR&960DT系列产品：支持采集UB带宽数据
+    - Ascend 960DT系列产品：支持采集UB带宽数据
     <!-- end id37 -->
 
 - sys\_interconnection\_freq：集合通信带宽数据（HCCS）、集合通信硬件加速单元（CCU）带宽数据、SIO数据、PCIe数据、UB带宽数据采集频率以及片间传输带宽信息采集频率。范围\[1,50\]，单位Hz。
@@ -164,10 +164,14 @@
   - Ascend 950PR&950DT系列产品：支持采集PCIe数据、片间传输带宽信息、CCU带宽数据、SIO数据、UB带宽数据。
   <!-- end id23 -->
   <!-- npu="960" id38 -->
-  - Ascend 960PR&960DT系列产品：支持采集PCIe数据、片间传输带宽信息、CCU带宽数据、SIO数据、UB带宽数据。
+  - Ascend 960DT系列产品：支持采集PCIe数据、片间传输带宽信息、CCU带宽数据、SIO数据、UB带宽数据。
   <!-- end id38 -->
 
 - dvpp\_freq：DVPP采集频率。范围\[1,100\]，单位Hz。
+
+  <!-- npu="960" id39 -->
+  Ascend 960DT系列产品不支持该参数。
+  <!-- end id39 -->
 - instr\_profiling：AI Core和AI Vector的带宽和延时采集开关。仅单算子场景支持。取值on/off，默认为off。
   <!-- npu="910" id24 -->
   - Atlas训练系列产品：不支持该功能。
@@ -181,7 +185,7 @@
   - Ascend 950PR&950DT系列产品：支持，但可能会因最后一段指令的统计时间超长导致统计不准确，建议使用msprof op方式采集。
   <!-- end id27 -->
   <!-- npu="960" id34 -->
-  - Ascend 960PR&960DT系列产品：支持，当`instr_profiling=on`时，会将软件采集`instr_profiling`数据的耗时统计到task duration。
+  - Ascend 960DT系列产品：支持，当`instr_profiling=on`时，会将软件采集`instr_profiling`数据的耗时统计到task duration。
   <!-- end id34 -->
 
 - instr\_profiling\_freq：AI Core和AI Vector的带宽和延时采集开关，配置了采集频率即开启相关采集能力。仅单算子场景支持。范围\[300,30000\]，单位Hz。

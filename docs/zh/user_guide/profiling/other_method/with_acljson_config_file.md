@@ -123,7 +123,7 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   - Atlas推理系列产品：不支持
   <!-- end id3 -->
   <!-- npu="960" id53 -->
-  - Ascend 960PR&960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
+  - Ascend 960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
   <!-- end id53 -->
 - PipelineExecuteUtilization：计算类和搬运类指令耗时和占比，统计`fixpipe_exe_ratio`时，需要使用该取值。
 
@@ -143,7 +143,7 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   - Ascend 950PR&950DT系列产品：不支持
   <!-- end id8 -->
   <!-- npu="960" id56 -->
-  - Ascend 960PR&960DT系列产品：不支持
+  - Ascend 960DT系列产品：不支持
   <!-- end id56 -->
 
 - MemoryAccess：算子在核上访存的带宽数据量。
@@ -161,7 +161,7 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   - Ascend 950PR&950DT系列产品：不支持
   <!-- end id12 -->
   <!-- npu="960" id57 -->
-  - Ascend 960PR&960DT系列产品：不支持
+  - Ascend 960DT系列产品：不支持
   <!-- end id57 -->
   <!-- @ref: oam-tools/res/docs/zh/user_guide/profiling/other_method/with_acljson_config_file_res.md#id1 -->
 
@@ -174,7 +174,7 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
   <!-- end id60 -->
 
   <!-- npu="960" id59 -->
-  Ascend 960PR&960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  Ascend 960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
   <!-- end id59 -->
 
   <!-- end id58 -->
@@ -200,7 +200,7 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
 - Ascend 950PR&950DT系列产品：PipeUtilization
 <!-- end id18 -->
 <!-- npu="960" id61 -->
-- Ascend 960PR&960DT系列产品：PipeUtilization
+- Ascend 960DT系列产品：PipeUtilization
 <!-- end id61 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/other_method/with_acljson_config_file_res.md#id00001 -->
@@ -228,7 +228,7 @@ AI Core性能指标采集项。task_time配置为on、l1或l2时，该参数生�
 - Ascend 950PR&950DT系列产品：支持采集L2 Cache和TLB页表缓存的命中率；分析AI Core命中L2次数推荐使用aic\_metrics=L2Cache。
 <!-- end id24 -->
 <!-- npu="960" id55 -->
-- Ascend 960PR&960DT系列产品：当`l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
+- Ascend 960DT系列产品：当`l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
 <!-- end id55 -->
 
 ### hccl
@@ -275,7 +275,7 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大支持配�
 <!-- end id25 -->
 
 <!-- npu="960" id62 -->
-Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
+Ascend 960DT系列产品，QoS和SoC支持的采集频率最大支持配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
 <!-- end id62 -->
 
 已知在安装有glibc<2.34的环境上采集memory数据，可能触发glibc的一个已知[Bug 19329](https://sourceware.org/bugzilla/show_bug.cgi?id=19329)，通过升级环境的glibc版本可解决此问题。
@@ -326,7 +326,7 @@ LLC Profiling采集事件。采集该数据需要设置sys\_hardware\_mem\_freq�
 - Ascend 950PR&950DT系列产品：UB带宽数据
 <!-- end id36 -->
 <!-- npu="960" id63 -->
-- Ascend 960PR&960DT系列产品：UB带宽数据
+- Ascend 960DT系列产品：UB带宽数据
 <!-- end id63 -->
 
 <!-- npu="960,950,A3,910b,910,310p" id37 -->
@@ -354,9 +354,9 @@ LLC Profiling采集事件。采集该数据需要设置sys\_hardware\_mem\_freq�
 - Ascend 950PR&950DT系列产品：支持采集PCIe数据、片间传输带宽信息、SIO数据、CCU带宽数据、UB带宽数据
 <!-- end id43 -->
 <!-- npu="960" id64 -->
-- Ascend 960PR&960DT系列产品：支持采集PCIe数据、片间传输带宽信息、SIO数据、CCU带宽数据、UB带宽数据
+- Ascend 960DT系列产品：支持采集PCIe数据、片间传输带宽信息、SIO数据、CCU带宽数据、UB带宽数据
 <!-- end id64 -->
-<!-- npu="960,950,A3,910b,910,310p,310b" id44 -->
+<!-- npu="950,A3,910b,910,310p,310b" id44 -->
 
 ### dvpp\_freq
 
@@ -376,10 +376,10 @@ AI Core和AI Vector的带宽和延时采集频率开关。
 - Ascend 950PR&950DT系列产品
 <!-- end id65 -->
 <!-- npu="960" id66 -->
-- Ascend 960PR&960DT系列产品
+- Ascend 960DT系列产品
 <!-- end id66 -->
 <!-- npu="960" id54 -->
-<br>对于Ascend 960PR&960DT系列产品，当`instr_profiling=on`时，会将软件采集`instr_profiling`数据的耗时统计到task duration。
+<br>对于Ascend 960DT系列产品，当`instr_profiling=on`时，会将软件采集`instr_profiling`数据的耗时统计到task duration。
 <!-- end id54 -->
 <!-- end id45 -->
 

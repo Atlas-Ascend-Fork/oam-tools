@@ -87,7 +87,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
   - Atlas推理系列产品：不支持
     <!-- end id3 -->
     <!-- npu="960" id31 -->
-  - Ascend 960PR&960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
+  - Ascend 960DT系列产品：当算子包含大量atomic写操作时，aic_metrics统计出的写命中率可能偏低。此时可结合`l2`开关进一步确认命中率是否确实较低。
     <!-- end id31 -->
 - PipelineExecuteUtilization：计算类和搬运类指令耗时和占比，统计`fixpipe_exe_ratio`时，需要使用该取值。
 
@@ -107,7 +107,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
   - Ascend 950PR&950DT系列产品：不支持
     <!-- end id8 -->
     <!-- npu="960" id37 -->
-  - Ascend 960PR&960DT系列产品：不支持
+  - Ascend 960DT系列产品：不支持
     <!-- end id37 -->
 
 - MemoryAccess：算子在核上访存的带宽数据量。
@@ -125,7 +125,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
   - Ascend 950PR&950DT系列产品：不支持
     <!-- end id12 -->
     <!-- npu="960" id38 -->
-  - Ascend 960PR&960DT系列产品：不支持
+  - Ascend 960DT系列产品：不支持
     <!-- end id38 -->
   <!-- @ref: oam-tools/res/docs/zh/user_guide/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id2 -->
 
@@ -139,7 +139,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
   <!-- end id39 -->
 
   <!-- npu="960" id40 -->
-  Ascend 960PR&960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
+  Ascend 960DT系列产品配置的寄存器数最多不能超过10个，取值范围是[0x0, 0x7FFFFFFF]。
   <!-- end id40 -->
   <!-- end id36 -->
 
@@ -164,7 +164,7 @@ app为必选，相关参数说明请参见[app参数说明](general_collect_comm
 - Ascend 950PR&950DT系列产品：PipeUtilization
 <!-- end id18 -->
 <!-- npu="960" id41 -->
-- Ascend 960PR&960DT系列产品：PipeUtilization
+- Ascend 960DT系列产品：PipeUtilization
 <!-- end id41 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id00002 -->
@@ -188,7 +188,7 @@ Ascend 950PR&950DT系列产品，QoS和SoC支持的采集频率最大可配置10
 <!-- end id19 -->
 
 <!-- npu="960" id42 -->
-Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大可配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
+Ascend 960DT系列产品，QoS和SoC支持的采集频率最大可配置10000，其他采集项支持的最大采集频率仍为100，若配置超出范围，其他采集项则按照最大采集频率100进行采集。
 <!-- end id42 -->
 
 设置该参数需要`--sys-hardware-mem`参数设置为on。
@@ -218,7 +218,7 @@ Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大可配置10
 - Atlas A3系列产品：分析AI Core命中L2次数推荐使用--aic-metrics=L2Cache。
 <!-- end id25 -->
 <!-- npu="960" id32 -->
-- Ascend 960PR&960DT系列产品：当`--l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
+- Ascend 960DT系列产品：当`--l2=on`时，会将软件采集L2Cache指标的耗时统计到task duration。
 <!-- end id32 -->
 
 ### ge-api
@@ -257,7 +257,7 @@ Ascend 960PR&960DT系列产品，QoS和SoC支持的采集频率最大可配置10
 - Ascend 950PR&950DT系列产品：可选on或off，默认值为off。
 <!-- end id33 -->
 <!-- npu="960" id34 -->
-- Ascend 960PR&960DT系列产品：可选on或off，默认值为off。用户使能`--task-block=all`采集block pmu时，每条流第一个采集Profiling的算子会引入额外的调度开销，每个核10-15ns，后续算子不受影响。
+- Ascend 960DT系列产品：可选on或off，默认值为off。用户使能`--task-block=all`采集block pmu时，每条流第一个采集Profiling的算子会引入额外的调度开销，每个核10-15ns，后续算子不受影响。
 <!-- end id34 -->
 
 <!-- end id26 -->
