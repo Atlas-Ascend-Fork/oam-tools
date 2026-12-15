@@ -367,22 +367,30 @@ def _build_instructions(info):
     }
 
 
-def _kernel_io_counts(info):
-    """kernel json supportInfo 的输入/输出数量，读不到返回 (None, None)。
+def read_kernel_io_counts(info):
+    """读取 kernel JSON 的输入/输出数量，缺失或异常时返回 (None, None)。
 
-    供 UT 与独立调用兜底使用；主流程由 aicore_error_parser.
-    _load_kernel_io_counts 在 Step 4 读一次并缓存到 info.kernel_io_counts，
-    构建阶段只读内存字段、不再访问文件。
+    解析阶段和报告构建通过 get_kernel_io_counts 共享缓存。
     """
     if not info.json_file or not os.path.exists(info.json_file):
         return None, None
     try:
         with open(info.json_file, "r", encoding="utf-8") as f:
             data = json.load(f)
+        if not isinstance(data, dict):
+            return None, None
+        support = data.get("supportInfo", {})
+        if not isinstance(support, dict):
+            return None, None
+        inputs = support.get("inputs")
+        outputs = support.get("outputs")
+        if (inputs is not None and not isinstance(inputs, list)) or (
+            outputs is not None and not isinstance(outputs, list)
+        ):
+            return None, None
+        return len(inputs or []), len(outputs or [])
     except (OSError, ValueError):
         return None, None
-    support = data.get("supportInfo", {})
-    return len(support.get("inputs") or []), len(support.get("outputs") or [])
 
 
 def _shape_inline(shape):
@@ -475,11 +483,7 @@ def _match_tensor_meta(info, arg_type, arg_index, num_inputs):
 
 
 def _build_args_section(info):
-    # 解析阶段已缓存的 kernel json 输入/输出数量；未缓存（独立调用/UT 场景）
-    # 时兜底读取一次。主流程不走到兜底分支。
-    num_inputs, num_outputs = info.kernel_io_counts
-    if num_inputs is None:
-        num_inputs, num_outputs = _kernel_io_counts(info)
+    num_inputs, num_outputs = get_kernel_io_counts(info)
     section = {}
     for key, args in (
         ("before_execute", info.args_before_list),
@@ -503,7 +507,7 @@ def _dump_arg_index(info, meta):
     parse_type = meta.get("parse_type")
     index = meta.get("index")
     if parse_type == "output":
-        num_inputs, _ = _args_io_counts(info)
+        num_inputs, _ = get_kernel_io_counts(info)
         # 带全局 arg_index 时 index >= num_inputs；内部序号则 < num_inputs
         if num_inputs is not None and index < num_inputs:
             return index + num_inputs
@@ -524,12 +528,12 @@ def _dump_arg_index(info, meta):
     return index
 
 
-def _args_io_counts(info):
-    """args 语义化用的 kernel json 输入/输出数量（解析阶段缓存优先）。"""
-    num_inputs, num_outputs = info.kernel_io_counts
-    if num_inputs is None:
-        num_inputs, num_outputs = _kernel_io_counts(info)
-    return num_inputs, num_outputs
+def get_kernel_io_counts(info):
+    """读取并缓存 I/O 数量，读取结果为未知时也只尝试一次。"""
+    if info.kernel_io_counts == (None, None) and not info.kernel_io_counts_loaded:
+        info.kernel_io_counts = read_kernel_io_counts(info)
+        info.kernel_io_counts_loaded = True
+    return info.kernel_io_counts
 
 
 def _build_dump_info(info, collection_dir):

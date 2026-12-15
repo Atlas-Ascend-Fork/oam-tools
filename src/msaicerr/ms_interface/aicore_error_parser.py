@@ -64,24 +64,7 @@ def _load_kernel_io_counts(info: AicErrorInfo) -> None:
     json_file 由文件名匹配得到、不校验内容结构，故对非 dict 根/非 dict
     supportInfo 一并兜底，异常输入退化为"数量未取到"而不中断 parse()。
     """
-    if info.kernel_io_counts != (None, None):
-        return
-    if not info.json_file or not os.path.exists(info.json_file):
-        return
-    try:
-        with open(info.json_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            return
-        support = data.get("supportInfo", {})
-        if not isinstance(support, dict):
-            return
-        info.kernel_io_counts = (
-            len(support.get("inputs") or []),
-            len(support.get("outputs") or []),
-        )
-    except (OSError, ValueError, AttributeError, TypeError):
-        return
+    json_report_builder.get_kernel_io_counts(info)
 
 
 def _refine_normal_marks(info: AicErrorInfo) -> None:

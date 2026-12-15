@@ -21,6 +21,7 @@ info.json 结构化报告构建（json_report_builder）的单元测试。
 """
 
 import json
+from builtins import open as builtin_open
 
 
 from ms_interface import json_report_builder as jrb
@@ -499,18 +500,72 @@ def test_write_json_report_no_partial_file(tmp_path):
     assert not (err_dir / "info.json").exists()
 
 
-def test_load_kernel_io_counts_non_dict_json(tmp_path):
-    """非 dict 根/非 dict supportInfo 的 kernel json 不中断，退化为未取到。"""
+def test_load_kernel_io_counts_invalid_json_shape(tmp_path):
+    """非对象结构或非列表的 I/O 字段不会中断报告或误计参数数量。"""
 
     from ms_interface.aicore_error_parser import _load_kernel_io_counts
 
     kj = tmp_path / "kernel.json"
-    for content in ("[1, 2, 3]", '{"supportInfo": [1, 2]}'):
-        kj.write_text(content)
+    samples = (
+        "[1, 2, 3]",
+        '{"supportInfo": [1, 2]}',
+        '{"supportInfo": {"inputs": "abc", "outputs": "de"}}',
+        '{"supportInfo": {"inputs": 3, "outputs": []}}',
+        '{"supportInfo": {"inputs": [], "outputs": {"name": "output"}}}',
+        '{"supportInfo": {"inputs": 0, "outputs": []}}',
+    )
+    for content in samples:
+        kj.write_text(content, encoding="utf-8")
         info = AicErrorInfo()
         info.json_file = str(kj)
-        _load_kernel_io_counts(info)  # 不应抛异常
+        _load_kernel_io_counts(info)
+        assert info.kernel_io_counts == (None, None), content
+        report = jrb.build_report(info, str(tmp_path))
+        assert report["report_type"] == "aicore_error_analysis"
+
+
+def test_load_kernel_io_counts_keeps_optional_lists(tmp_path):
+    from ms_interface.aicore_error_parser import _load_kernel_io_counts
+
+    kj = tmp_path / "kernel.json"
+    info = AicErrorInfo()
+    info.json_file = str(kj)
+    kj.write_text(
+        '{"supportInfo": {"inputs": [{}, {}], "outputs": null}}', encoding="utf-8"
+    )
+    _load_kernel_io_counts(info)
+    assert info.kernel_io_counts == (2, 0)
+
+
+def test_kernel_io_counts_reads_malformed_metadata_once_per_info(tmp_path, monkeypatch):
+    from ms_interface.aicore_error_parser import _load_kernel_io_counts
+
+    kernel = tmp_path / "kernel.json"
+    kernel.write_text(
+        '{"supportInfo": {"inputs": "abc", "outputs": []}}', encoding="utf-8"
+    )
+    reads = []
+
+    def count_reads(file, *args, **kwargs):
+        if file == str(kernel):
+            reads.append(file)
+        return builtin_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(jrb, "open", count_reads, raising=False)
+
+    for parsed_first in (True, False):
+        info = _make_info(json_file=str(kernel))
+        info.dump_tensor_meta = [
+            {"parse_type": "output", "index": index} for index in range(5)
+        ]
+        reads.clear()
+        if parsed_first:
+            _load_kernel_io_counts(info)
+
+        report = jrb.build_report(info, str(tmp_path))
+        assert report["report_type"] == "aicore_error_analysis"
         assert info.kernel_io_counts == (None, None)
+        assert reads == [str(kernel)]
 
 
 def test_root_cause_fallback_branch(tmp_path):

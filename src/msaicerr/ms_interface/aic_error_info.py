@@ -171,9 +171,9 @@ class AicErrorInfo:
         # args_type_marks：plog IDEDD 标记出的 arg 序号 -> input/output/workspace/tiling_data
         self.dump_tensor_meta = []
         self.args_type_marks = {}
-        # kernel json 的输入/输出数量（Step 4 解析阶段读一次缓存，
-        # 构建阶段不再回读文件）；(None, None) 表示未读取
+        # 缓存 kernel JSON 的 I/O 数量，已读取但未知时也保留 (None, None)。
         self.kernel_io_counts = (None, None)
+        self.kernel_io_counts_loaded = False
         self.err_time_obj = None
         self.ifu_err_type = ""
         self.mte_err_type = ""
