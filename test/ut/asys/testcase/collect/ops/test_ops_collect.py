@@ -362,11 +362,20 @@ class TestOpsCollect(AssertTest):
     def test_ops_collect_collect_fault_kernel_name_files(self, mocker):
         from collect.ops.ops_collect import collect_ops_files_env_var
 
-        mocker.patch("common.FileOperate.collect_file_to_dir", return_value=True)
-        mocker.patch(
-            "collect.ops.ops_collect.get_fault_kernel_name_files", return_value=["./"]
+        mock_collect = mocker.patch(
+            "common.FileOperate.collect_file_to_dir", return_value=True
         )
-        self.assertTrue(collect_ops_files_env_var("./", "./"))
+        mocker.patch(
+            "collect.ops.ops_collect.get_fault_kernel_names",
+            return_value=["fault_kernel"],
+        )
+        mock_search = mocker.patch(
+            "collect.ops.ops_collect._collect_from_search_roots",
+            return_value=(["./fault_kernel.json", "./fault_kernel.o"], []),
+        )
+        self.assertTrue(collect_ops_files_env_var("./", "./ops_out"))
+        self.assertTrue(mock_search.call_count == 1)
+        self.assertTrue(mock_collect.call_count == 2)
 
     def test_ops_collect_collect_ops_from_exception_dump(self, mocker):
         from collect.ops.ops_collect import collect_ops_from_dump

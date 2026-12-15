@@ -17,7 +17,7 @@
 # ----------------------------------------------------------------------------
 
 import json
-import os.path
+import os
 import re
 import shutil
 import subprocess
@@ -33,6 +33,23 @@ from drv import EnvVarName
 __all__ = ["collect_ops"]
 
 GREP = shutil.which("grep") or "/bin/grep"
+
+_ERROR_MSG_PATTERN = (
+    "Aicore kernel execute failed|AI Core kernel execution failed|"
+    "fftsplus task execute failed"
+)
+_STATIC_KERNEL_RE = re.compile(
+    r" stream_id=\d+,.*?task_id=\d+,.*?fault kernel_name=.*?,.*?"
+    r" fault kernel info ext=(.*?),"
+)
+_DYNAMIC_KERNEL_RE = re.compile(
+    r" stream_id=\d+,.*?task_id=\d+,.*?fault kernel_name=(.*?),"
+)
+_IGNORED_SCAN_DIRS = frozenset((".git", ".svn", ".hg", "__pycache__"))
+_OPP_SKIP_DIRS = _IGNORED_SCAN_DIRS | frozenset(
+    "config debug_kernel docs framework fusion_pass "
+    "include lib64 op_proto op_tiling script".split()
+)
 
 
 def _grep_lines(pattern, path):
@@ -94,95 +111,236 @@ def is_sk_scenario(output_root_path):
     return False
 
 
+def _append_unique(items, seen, value):
+    if value and value not in seen:
+        seen.add(value)
+        items.append(value)
+
+
+def _normalize_path(path):
+    return os.path.normcase(os.path.realpath(path)) if path else ""
+
+
+def _is_same_or_subpath(child_path, parent_path):
+    if not child_path or not parent_path:
+        return False
+    try:
+        return os.path.commonpath([parent_path, child_path]) == parent_path
+    except ValueError:
+        return False
+
+
+def _is_excluded_path(norm_path, excluded_norms):
+    return any(_is_same_or_subpath(norm_path, ex) for ex in excluded_norms)
+
+
+def _keep_walk_dir(path_norm, dir_name, excluded_norms, skip_names):
+    if dir_name in skip_names:
+        return False
+    subdir_norm = os.path.normpath(os.path.join(path_norm, os.path.normcase(dir_name)))
+    return not _is_excluded_path(subdir_norm, excluded_norms)
+
+
+def _prune_walk_dirs(path, dirs, excluded_norms, skip_names):
+    if not dirs:
+        return
+    path_norm = _normalize_path(path)
+    dirs[:] = [
+        d for d in dirs if _keep_walk_dir(path_norm, d, excluded_norms, skip_names)
+    ]
+
+
+def _match_kernel_candidate(regexp, line):
+    match = regexp.search(line)
+    if not match:
+        return None
+    candidate = match.group(1).strip()
+    if not candidate or candidate.lower() == "none":
+        return None
+    return candidate.replace("_mix_aic", "").replace("_mix_aiv", "")
+
+
+def _extract_kernel_name_from_line(line):
+    for regexp in (_STATIC_KERNEL_RE, _DYNAMIC_KERNEL_RE):
+        kernel_name = _match_kernel_candidate(regexp, line)
+        if kernel_name:
+            return kernel_name
+    return None
+
+
+def _collect_plog_kernel_names(plog):
+    sk_kernel_name = get_sk_kernel_name(plog)
+    if sk_kernel_name:
+        return [sk_kernel_name]
+    names = []
+    seen = set()
+    for line in _grep_lines(_ERROR_MSG_PATTERN, plog):
+        _append_unique(names, seen, _extract_kernel_name_from_line(line))
+    return names
+
+
+def get_fault_kernel_names(output_root_path):
+    """
+    Obtain all fault kernel names from plog in order without duplicates.
+    """
+    plog_dirs = (
+        os.path.join(output_root_path, "dfx", "log", "host", "cann", "run", "plog"),
+        os.path.join(output_root_path, "dfx", "log", "host", "cann", "debug", "plog"),
+    )
+    names = []
+    seen = set()
+    for plog in plog_dirs:
+        if not f.check_dir(plog):
+            continue
+        for kernel_name in _collect_plog_kernel_names(plog):
+            _append_unique(names, seen, kernel_name)
+    return names
+
+
 def get_fault_kernel_name(output_root_path):
     """
     Obtains fault_kernel_name from plog.
     """
-    error_msg = [
-        "Aicore kernel execute failed|AI Core kernel execution failed",
-        "fftsplus task execute failed",
+    names = get_fault_kernel_names(output_root_path)
+    return names[0] if names else None
+
+
+_DEFAULT_GET_FAULT_KERNEL_NAME = get_fault_kernel_name
+
+
+def _read_json_text(file_path):
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="replace") as json_file:
+            return json_file.read()
+    except OSError as error:
+        log_debug(f"Failed to load the '{file_path}', {error}")
+        return None
+
+
+def _extract_kernel_list_names(kernel_list):
+    if not isinstance(kernel_list, list):
+        return []
+    return [
+        kernel.get("kernelName") for kernel in kernel_list if isinstance(kernel, dict)
     ]
-    run_plog = os.path.join(
-        output_root_path, "dfx", "log", "host", "cann", "run", "plog"
-    )
-    debug_plog = os.path.join(
-        output_root_path, "dfx", "log", "host", "cann", "debug", "plog"
-    )
-    plog_files = [run_plog, debug_plog]
-    for plog in plog_files:
-        if not f.check_dir(plog):
-            continue
-        # 优先查找SK场景标志性打印，命中则该打印中的kernelName才是正确的算子名
-        sk_kernel_name = get_sk_kernel_name(plog)
-        if sk_kernel_name:
-            return sk_kernel_name
-        plog_lines = []
-        for msg in error_msg:
-            plog_lines += _grep_lines(msg, plog)
-        if len(plog_lines) == 0:
-            continue
 
-        static_regexp = (
-            r" stream_id=\d+,.*?task_id=\d+,.*?fault kernel_name=.*?,.*?"
-            r" fault kernel info ext=(.*?),"
-        )
-        dynamic_regexp = r" stream_id=\d+,.*?task_id=\d+,.*?fault kernel_name=(.*?),"
 
-        for regexp in [static_regexp, dynamic_regexp]:
-            kernel_name_ret = re.findall(regexp, plog_lines[0])
-            if not kernel_name_ret or kernel_name_ret[0] == "none":
-                continue
-            kernel_name = kernel_name_ret[0]
-            return kernel_name.replace("_mix_aic", "").replace("_mix_aiv", "")
-    return None
+def _nonempty_str_names(raw_names):
+    return [name for name in raw_names if isinstance(name, str) and name]
+
+
+def _parse_kernel_names_from_text(raw_text, file_path):
+    try:
+        dict_obj = json.loads(raw_text)
+    except (ValueError, TypeError) as error:
+        log_debug(f"Failed to load the '{file_path}', {error}")
+        return []
+    if not isinstance(dict_obj, dict):
+        return []
+    raw_names = [
+        dict_obj.get("binFileName"),
+        dict_obj.get("kernelName"),
+    ] + _extract_kernel_list_names(dict_obj.get("kernelList"))
+    return _nonempty_str_names(raw_names)
 
 
 def get_all_kernel_name_from_file(file_path):
     """
     read JSON file and check whether they contain kernel_name.
     """
-    all_kernel_name = []
-    try:
-        with open(file_path, "r", encoding="utf-8") as json_file:
-            dict_obj = json.load(json_file)
-        all_kernel_name.append(dict_obj.get("binFileName"))
-        all_kernel_name.append(dict_obj.get("kernelName"))
-        all_kernel_name += [
-            kernel.get("kernelName") for kernel in dict_obj.get("kernelList", [])
-        ]
-    except (OSError, ValueError, AttributeError, TypeError) as e:
-        log_debug(f"Failed to load the '{file_path}', {e}")
-        return all_kernel_name
+    raw_text = _read_json_text(file_path)
+    if raw_text is None:
+        return []
+    return _parse_kernel_names_from_text(raw_text, file_path)
 
-    # remove its 'None' elements
-    return list(filter(None, all_kernel_name))
+
+def _match_kernels_in_json_file(file_path, kernel_names):
+    # Pre-filter raw text to skip JSON deserialization for unrelated files.
+    raw_text = _read_json_text(file_path)
+    if not raw_text or not any(name in raw_text for name in kernel_names):
+        return []
+    file_kernels = set(_parse_kernel_names_from_text(raw_text, file_path))
+    return list(file_kernels.intersection(kernel_names))
+
+
+def _collect_matched_file_pair(file_path, collect_files, seen_files):
+    _append_unique(collect_files, seen_files, file_path)
+    o_file_path = file_path[:-5] + ".o" if file_path.endswith(".json") else ""
+    if o_file_path and os.path.isfile(o_file_path):
+        _append_unique(collect_files, seen_files, o_file_path)
+
+
+def _scan_dir_json_files(path, files, kernel_names, collect_files, seen_files):
+    matched = set()
+    for file_name in files:
+        if not file_name.endswith(".json"):
+            continue
+        file_path = os.path.join(path, file_name)
+        file_matches = _match_kernels_in_json_file(file_path, kernel_names)
+        if file_matches:
+            matched.update(file_matches)
+            _collect_matched_file_pair(file_path, collect_files, seen_files)
+    return matched
+
+
+def _valid_dirs_from_parts(raw_path):
+    return [part for part in raw_path.split(os.pathsep) if part and f.check_dir(part)]
+
+
+def _split_raw_candidate(raw_path):
+    if not isinstance(raw_path, str):
+        return []
+    if f.check_dir(raw_path):
+        return [raw_path]
+    if os.pathsep in raw_path:
+        return _valid_dirs_from_parts(raw_path)
+    return []
+
+
+def _resolve_opp_roots(env_var):
+    if env_var.opp_path:
+        return [env_var.opp_path]
+    raw_opp = os.getenv("ASCEND_OPP_PATH", "")
+    return _valid_dirs_from_parts(raw_opp) if os.pathsep in raw_opp else []
+
+
+def _is_opp_root_path(collect_path, opp_norms=None):
+    if opp_norms is None:
+        opp_norms = frozenset(map(_normalize_path, _resolve_opp_roots(EnvVarName())))
+    return _normalize_path(collect_path) in opp_norms
+
+
+def _kernel_dir_policy(is_opp_root, path):
+    skip_dir = is_opp_root and "kernel" not in path.replace("\\", "/").split("/")
+    return skip_dir, (_OPP_SKIP_DIRS if skip_dir else _IGNORED_SCAN_DIRS)
+
+
+def _scan_kernel_files_with_matches(
+    collect_path, kernel_names, excluded_norms=(), opp_norms=None
+):
+    collect_files = []
+    matched_kernels = set()
+    seen_files = set()
+    is_opp_root = _is_opp_root_path(collect_path, opp_norms)
+    for path, dirs, files in os.walk(collect_path):
+        skip_dir, skip_names = _kernel_dir_policy(is_opp_root, path)
+        _prune_walk_dirs(path, dirs, excluded_norms, skip_names)
+        if not skip_dir:
+            matched_kernels.update(
+                _scan_dir_json_files(
+                    path, files, kernel_names, collect_files, seen_files
+                )
+            )
+    return collect_files, matched_kernels
 
 
 def get_fault_kernel_name_files(collect_path, kernel_name):
     """
     Obtain the .o.json file corresponding to fault_kernel_name.
     """
-    collect_files = []
-    if not kernel_name:
-        return collect_files
-    opp_path = EnvVarName().opp_path
-    for path, _, files in os.walk(collect_path):
-        for file in files:
-            file_path = os.path.join(path, file)
-            # ASCEND_OPP_PATH only needs to read files in the '/kernel/'.
-            if not file.endswith(".json") or (
-                collect_path == opp_path and "kernel" not in path.split("/")
-            ):
-                continue
-            # read all JSON files and check whether they contain kernel_name.
-            if kernel_name not in get_all_kernel_name_from_file(file_path):
-                continue
-            # collect the .json file and .o file that contain kernel_name.
-            collect_files.append(file_path)
-            o_file_path = os.path.join(path, file.replace(".json", ".o"))
-            if os.path.isfile(o_file_path):
-                collect_files.append(o_file_path)
-
+    if not isinstance(kernel_name, str) or not kernel_name:
+        return []
+    collect_files, _ = _scan_kernel_files_with_matches(collect_path, (kernel_name,))
     return collect_files
 
 
@@ -216,46 +374,127 @@ def collect_ops_from_dump(output_root_path):
     return False
 
 
-def collect_ops_files_env_var(output_root_path, ops_target_dir):
-    collect_path_list = []
-    task_dir = ParamDict().get_arg("task_dir")
-    # ops files priority: NPU_COLLECT_PATH > ASCEND_CACHE_PATH > ASCEND_WORK_PATH > $HOME/atc_data >
-    # ASCEND_CUSTOM_OPP_PATH > ASCEND_OPP_PATH > ./
-    env_var = EnvVarName()
-    for collect_path in [
-        task_dir,
-        env_var.npu_collect_path,
-        env_var.cache_path,
-        env_var.work_path,
-        os.path.join(env_var.home_path, "atc_data"),
-        *env_var.custom_opp_paths,
-        env_var.opp_path,
-        env_var.current_path,
-    ]:
-        if collect_path and f.check_dir(collect_path):
-            collect_path_list.append(collect_path)
+def _is_disjoint_target(output_norm, target_norm):
+    if not target_norm:
+        return False
+    return not _is_same_or_subpath(
+        output_norm, target_norm
+    ) and not _is_same_or_subpath(target_norm, output_norm)
 
-    kernel_name = get_fault_kernel_name(output_root_path)
+
+def _build_excluded_paths(output_root_path, ops_target_dir):
+    output_norm = _normalize_path(output_root_path)
+    target_norm = _normalize_path(ops_target_dir)
+    excluded = [output_norm] if output_norm else []
+    if _is_disjoint_target(output_norm, target_norm):
+        excluded.append(target_norm)
+    return excluded
+
+
+def _root_covers_path(kept_norm, cand_norm, opp_norms):
+    if cand_norm == kept_norm:
+        return True
+    if not _is_same_or_subpath(cand_norm, kept_norm):
+        return False
+    return kept_norm not in opp_norms or "kernel" in cand_norm.replace("\\", "/").split(
+        "/"
+    )
+
+
+def _add_candidate_root(path, kept_paths, kept_norms, excluded_norms, opp_norms):
+    norm_path = _normalize_path(path)
+    if _is_excluded_path(norm_path, excluded_norms):
+        return
+    if any(_root_covers_path(kept, norm_path, opp_norms) for kept in kept_norms):
+        return
+    kept_paths.append(path)
+    kept_norms.append(norm_path)
+
+
+def _dedupe_search_roots(raw_paths, excluded_norms=(), opp_norms=frozenset()):
+    kept_paths = []
+    kept_norms = []
+    for raw_path in raw_paths:
+        for candidate in _split_raw_candidate(raw_path):
+            _add_candidate_root(
+                candidate, kept_paths, kept_norms, excluded_norms, opp_norms
+            )
+    return kept_paths
+
+
+def _merge_found_files(collected_files, seen_files, files, remaining, matched):
+    for file_path in files:
+        _append_unique(collected_files, seen_files, file_path)
+    return [name for name in remaining if name not in matched]
+
+
+def _collect_from_search_roots(
+    collect_path_list, kernel_names, excluded_norms, opp_norms
+):
+    collected_files = []
+    seen_files = set()
+    remaining = list(kernel_names)
+    scan_excluded = list(excluded_norms)
     for path in collect_path_list:
-        collect_files = get_fault_kernel_name_files(path, kernel_name)
-        if collect_files:
-            return collect_op_files(collect_files, ops_target_dir, COPY_MODE)
+        files, matched = _scan_kernel_files_with_matches(
+            path, remaining, scan_excluded, opp_norms
+        )
+        remaining = _merge_found_files(
+            collected_files, seen_files, files, remaining, matched
+        )
+        if not remaining:
+            break
+        norm_path = _normalize_path(path)
+        if norm_path not in opp_norms:
+            scan_excluded.append(norm_path)
+    return collected_files, remaining
 
-    if not kernel_name:
-        # No fault kernel in plog means no fault to locate, nothing to collect.
-        # This is an expected empty state, not a collect failure.
+
+def _resolve_fault_kernel_names(output_root_path):
+    if get_fault_kernel_name is _DEFAULT_GET_FAULT_KERNEL_NAME:
+        return get_fault_kernel_names(output_root_path)
+    kernel_name = get_fault_kernel_name(output_root_path)
+    if isinstance(kernel_name, str) and kernel_name:
+        return [kernel_name]
+    return []
+
+
+def collect_ops_files_env_var(output_root_path, ops_target_dir):
+    kernel_names = _resolve_fault_kernel_names(output_root_path)
+    if not kernel_names:
         log_info(
             "No fault operator file to collect, this is normal when no fault occurred."
         )
         return True
 
-    # A fault kernel exists but its operator file is not found in any candidate
-    # path, the collection is incomplete.
-    log_warning(
-        "The operator file of the fault kernel_name {} is not found.".format(
-            kernel_name
-        )
+    env_var = EnvVarName()
+    opp_roots = _resolve_opp_roots(env_var)
+    opp_norms = frozenset(map(_normalize_path, opp_roots))
+    excluded_norms = _build_excluded_paths(output_root_path, ops_target_dir)
+    # Priority: NPU_COLLECT_PATH > ASCEND_CACHE_PATH > ASCEND_WORK_PATH >
+    # $HOME/atc_data > ASCEND_CUSTOM_OPP_PATH > ASCEND_OPP_PATH > ./
+    raw_paths = [
+        ParamDict().get_arg("task_dir"),
+        env_var.npu_collect_path,
+        env_var.cache_path,
+        env_var.work_path,
+        os.path.join(env_var.home_path, "atc_data"),
+        *env_var.custom_opp_paths,
+        *opp_roots,
+        env_var.current_path,
+    ]
+    collect_path_list = _dedupe_search_roots(raw_paths, excluded_norms, opp_norms)
+    collect_files, missing_kernels = _collect_from_search_roots(
+        collect_path_list, kernel_names, excluded_norms, opp_norms
     )
+    if missing_kernels:
+        log_warning(
+            "The operator file of the fault kernel_name {} is not found.".format(
+                ", ".join(missing_kernels)
+            )
+        )
+    if collect_files:
+        return collect_op_files(collect_files, ops_target_dir, COPY_MODE)
     return False
 
 
