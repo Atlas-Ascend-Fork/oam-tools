@@ -67,6 +67,10 @@ STATE_FILE_NAME = 'state.json'
 TRACE_INVENTORY_FILE_NAME = 'fault-trace-inventory.json'
 TRACE_FILE_NAME = 'fault-trace.json'
 REPORT_DATA_FILE_NAME = 'report-data.json'
+REPORT_INCIDENT_LIMIT = 96
+REPORT_ERROR_CODE = re.compile(r'\b(?:E[A-Z0-9]\d{4}|ERR\d{5})\b', re.I | re.ASCII)
+LOG_LEVEL_PREFIX = re.compile(r'^\[(?:ERROR|ERR|FATAL|CRITICAL)\]\s*', re.I)
+LOG_MODULE_PREFIX = re.compile(r'^[\w.-]+\([^()\n]*\):\s*')
 CHECKS_FILE_NAME = 'checks.json'
 CONFIDENCE_FILE_NAME = 'confidence.json'
 DIAGNOSIS_FILE_NAME = 'diagnosis.md'
@@ -732,6 +736,49 @@ def _report_component_name(node):
     return catalog
 
 
+def _report_source(first):
+    entities = first.get('entities') or {}
+    location = '、'.join(
+        '{} {}'.format(key, entities[key])
+        for key in ('device', 'rank', 'pid')
+        if entities.get(key) is not None
+    )
+    return location or Path(first.get('file') or '日志').name
+
+
+def _report_problem(first, incident):
+    if not first:
+        return '未发现可定位的错误行。'
+    timestamp = first.get('timestamp')
+    when = '（{}）'.format(timestamp) if timestamp else ''
+    symptom = re.sub(r'^(?:(?:device_id|rank|pid)=\d+\s+)+', '', incident, flags=re.I)
+    finding = '，报告“{}”'.format(symptom) if symptom != incident else ''
+    return '当前日志中首条可见错误来自 {}{}{}。'.format(_report_source(first), when, finding)
+
+
+def _report_message(text, timestamp):
+    message = LOG_LEVEL_PREFIX.sub('', text.strip())
+    if timestamp:
+        body = LOG_MODULE_PREFIX.sub('', message)
+        if body.startswith(timestamp):
+            message = LOG_LEVEL_PREFIX.sub('', body[len(timestamp):].lstrip())
+    return ' '.join(message.split()) or '证据不足'
+
+
+def _report_incident(first):
+    message = _report_message(first.get('text') or '', first.get('timestamp'))
+    if len(message) <= REPORT_INCIDENT_LIMIT:
+        return message
+    middle = '…'
+    half = REPORT_INCIDENT_LIMIT // 2
+    code = REPORT_ERROR_CODE.search(message)
+    if code and code.end() > half - 1 and code.start() < len(message) - half:
+        middle = '…' + code.group() + '…'
+    available = REPORT_INCIDENT_LIMIT - len(middle)
+    head = available // 2
+    return message[:head] + middle + message[-(available - head):]
+
+
 def _build_report_data(plan, state, diagnosis, confidence, detect, trace, work):
     report_work = work / 'report-work'
     run_command([sys.executable, str(HTML_SCRIPT), '--init', str(report_work)],
@@ -742,13 +789,14 @@ def _build_report_data(plan, state, diagnosis, confidence, detect, trace, work):
     cresult = confidence.get('result', {})
     sresult = detect.get('result', {})
     first = dresult.get('first_error') or {}
+    incident = _report_incident(first)
     scenario = sresult.get('primary') or 'unknown'
     data['report'] = {'title': 'CANN 故障诊断报告 - ' + scenario, 'version': '自动生成'}
     data['overview'] = {
-        'problem': first.get('text') or '未发现可定位的错误行',
+        'problem': _report_problem(first, incident),
         'scene': {'label': '运行场景', 'value': scenario,
                   'detail': sresult.get('recognition_confidence', 'UNKNOWN')},
-        'incident': {'label': '发生问题', 'value': first.get('text') or '证据不足'},
+        'incident': {'label': '发生问题', 'value': incident},
         'impact': {'label': '业务影响', 'value': '当前材料未提供可量化业务影响。'},
         'first_error_note': (str(first.get('file')) + ':' + str(first.get('line'))
                              if first else '首错未确认'),
@@ -781,7 +829,7 @@ def _build_report_data(plan, state, diagnosis, confidence, detect, trace, work):
             {'label': '首报', 'value': data['overview']['first_error_note']},
             {'label': '根因主体', 'value': dresult.get('root_cause', {}).get('description', '未提供')},
             {'label': '源卡证据', 'value': '；'.join(dresult.get('evidence_gaps', [])[:2]) or '未提供'},
-            {'label': '客户可做', 'value': (dresult.get('recommendations') or [{}])[0].get('action', '未提供')},
+            {'label': '用户可做', 'value': (dresult.get('recommendations') or [{}])[0].get('action', '未提供')},
         ],
     }
     data['evidence_chain'] = [
@@ -869,21 +917,11 @@ def _build_report_data(plan, state, diagnosis, confidence, detect, trace, work):
     data['remedies'] = [
         {'name': item.get('name', '修复建议 {}'.format(index + 1)),
          'layer': item.get('layer', '组件层'), 'component': item.get('component', component_name),
-         'owner': item.get('owner', '客户方'), 'owner_detail': item.get('precondition', '执行方；责任归属未确认，适用前提见诊断结论'),
+         'owner': item.get('owner', '用户方'), 'owner_detail': item.get('precondition', '执行方；责任归属未确认，适用前提见诊断结论'),
          'action': item.get('action', ''), 'timing': item.get('timing', '定位后 / 候选修复'),
          'timing_detail': item.get('expected_impact', '未提供验证结果')}
-        for index, item in enumerate(dresult.get('recommendations', []))
+        for index, item in enumerate(dresult.get('recommendations', [])[:4])
     ]
-    # The existing HTML template has four fixed rows; do not invent remedies to fill them.
-    if len(data['remedies']) > 4:
-        data['remedies'] = data['remedies'][:4]
-    while len(data['remedies']) < 4:
-        data['remedies'].append({
-            'name': '无其他已支持方案', 'layer': '组件层', 'component': component_name,
-            'owner': '客户方', 'owner_detail': '无新增执行事项',
-            'action': '当前证据未支持额外处置措施。', 'timing': '补证后 / 诊断',
-            'timing_detail': '不据此推断需要更换硬件、升级或重启。',
-        })
     root_status = dresult.get('root_cause', {}).get('status', 'undetermined')
     verified = dresult.get('checks', {}).get('fix_verified', {}).get('value', False)
     data['notices'] = {

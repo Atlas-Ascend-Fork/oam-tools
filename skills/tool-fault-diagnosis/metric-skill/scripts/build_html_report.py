@@ -41,6 +41,10 @@ CSS_URL_RE = re.compile(
     r"(?P<prefix>\burl\(\s*['\"]?)(?P<path>(?!data:|https?://|#)[^)'\"\s]+)(?P<suffix>['\"]?\s*\))",
     flags=re.IGNORECASE,
 )
+KEYWORDS_MARKER = "<!-- REPORT_KEYWORDS -->"
+REMEDIES_START = "<!-- REPORT_REMEDIES_START -->"
+REMEDIES_END = "<!-- REPORT_REMEDIES_END -->"
+REMEDY_ROW = "<!-- REPORT_REMEDY -->"
 REQUIRED_MARKERS = (
     'id="environment-title"',
     'id="overview-title"',
@@ -49,6 +53,9 @@ REQUIRED_MARKERS = (
     'id="map-title"',
     'id="architecture-wires"',
     'id="report-data-template"',
+    KEYWORDS_MARKER,
+    REMEDIES_START,
+    REMEDIES_END,
     "<!-- REPORT_TIMELINE_START -->",
     "<!-- REPORT_TIMELINE_END -->",
     "<!-- REPORT_COMPONENT_CHAIN_START -->",
@@ -75,6 +82,7 @@ VISUAL_CONTRACT_MARKERS = (
     ".hardware-empty { min-height: 126px;",
     "border-radius: 16px;",
     ".model-layer { min-height: 0;",
+    '<summary class="layer-heading">',
     ".component-layer { min-height: 0;",
     ".hardware-layer { min-height: 0; padding: 63px 43px 31px; }",
     ".timeline { box-shadow: inset 0 1px var(--line); }",
@@ -185,6 +193,15 @@ ARCHITECTURE_BLOCK_RE = re.compile(
 COMPONENT_CHAIN_BLOCK_RE = re.compile(
     r"<!-- REPORT_COMPONENT_CHAIN_START -->.*?<!-- REPORT_COMPONENT_CHAIN_END -->",
     flags=re.DOTALL,
+)
+KEYWORD_LIMIT = 6
+ERROR_CODE_RE = re.compile(r"\b(?:E[A-Z0-9]\d{4}|ERR\d{5})\b", re.IGNORECASE | re.ASCII)
+KEYWORD_RE = re.compile(
+    r"\b(?:(?:device|rank|stream|task)(?:[ _]?id)?[ :=]+\d+"
+    r"|HCCL|HBM|OOM|AI\s*Core|AICPU|Runtime|AllReduce|AllGather|ReduceScatter"
+    r"|timeout|timed out|out of memory|SIGSEGV|SIGABRT|acl(?:nn|rt)[a-z0-9_]+)\b"
+    r"|超时|内存不足|掉卡|卡住",
+    re.IGNORECASE | re.ASCII,
 )
 NODE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,63}$")
 LAYER_KINDS = ("model", "component", "hardware")
@@ -413,7 +430,10 @@ def prepare_diagnosis_display(data: object, confidence: str) -> None:
         "首报": {"首报"},
         "根因主体": {"根因主体", "根因", "故障主体"},
         "源卡证据": {"源卡证据", "证据边界", "源卡"},
-        "客户可做": {"客户可做", "客户动作", "客户侧动作", "处置建议"},
+        "用户可做": {
+            "用户可做", "用户动作", "用户侧动作", "处置建议",
+            "客户可做", "客户动作", "客户侧动作",
+        },
     }
     normalized: list[dict[str, str]] = []
     matched = False
@@ -592,12 +612,16 @@ def render_timeline(data: object, confidence: str) -> str:
     return "".join(rendered_rows)
 
 
+def user_wording(text: str) -> str:
+    return re.sub(r"客户(?!端)", "用户", text)
+
+
 def render_architecture(data: object, confidence: str) -> str:
     root = require_mapping(data, "report-data")
     architecture = require_mapping(root.get("architecture"), "architecture")
     layers = require_list(architecture.get("layers"), "architecture.layers")
     edges = require_list(architecture.get("edges"), "architecture.edges")
-    note = require_text(architecture, "hardware_note", "architecture")
+    note = user_wording(require_text(architecture, "hardware_note", "architecture"))
 
     seen_layer_kinds: set[str] = set()
     seen_node_ids: set[str] = set()
@@ -623,7 +647,7 @@ def render_architecture(data: object, confidence: str) -> str:
             raise ReportBuildError(f"{layer_path}.label 必须是组件层")
         if kind == "hardware" and label != "硬件层":
             raise ReportBuildError(f"{layer_path}.label 必须是硬件层")
-        caption = require_text(layer, "caption", layer_path)
+        caption = user_wording(require_text(layer, "caption", layer_path))
         nodes = require_list(layer.get("nodes"), f"{layer_path}.nodes")
         if kind != "hardware" and not nodes:
             raise ReportBuildError(f"{layer_path}.nodes 不得为空")
@@ -680,7 +704,7 @@ def render_architecture(data: object, confidence: str) -> str:
                     f"{node_path}.title 必须填写具体算子、接口或故障动作，"
                     "不能重复 catalog_name"
                 )
-            detail = require_text(node, "detail", node_path)
+            detail = user_wording(require_text(node, "detail", node_path))
             tag = require_text(node, "tag", node_path)
             status_label, _ = NODE_STATUS_META[status]
             node_statuses[node_id] = status
@@ -726,7 +750,7 @@ def render_architecture(data: object, confidence: str) -> str:
                         html.escape(status, quote=True),
                         tag_style,
                         html.escape(display_tag),
-                        html.escape(title),
+                        html.escape(user_wording(title)),
                         html.escape(meta),
                     )
                 )
@@ -779,7 +803,7 @@ def render_architecture(data: object, confidence: str) -> str:
             raise ReportBuildError(
                 f"{edge_path}: root_cause 连线必须连接已证实根因或故障源节点"
             )
-        label = require_text(edge, "label", edge_path)
+        label = user_wording(require_text(edge, "label", edge_path))
         visual = EDGE_VISUAL_META.get(kind)
         if visual:
             _, wire_style = visual
@@ -840,10 +864,11 @@ def render_architecture(data: object, confidence: str) -> str:
             content_html = f'<div class="flow-stack">{"".join(stack_parts)}</div>'
         layer_icon, layer_icon_class = LAYER_PRESENTATION[kind]
         rendered_layers.append(
-            '<div class="layer {}-layer" data-layer-kind="{}">'
-            '<div class="layer-label"><img class="{}" data-report-icon="{}" alt="">{}</div>'
-            '<div class="layer-caption">{}</div>{}'
-            '</div>'.format(
+            '<details class="layer {}-layer" data-layer-kind="{}" open>'
+            '<summary class="layer-heading">'
+            '<span class="layer-label"><img class="{}" data-report-icon="{}" alt="">{}</span>'
+            '<span class="layer-caption">{}</span></summary>{}'
+            '</details>'.format(
                 html.escape(kind, quote=True),
                 html.escape(kind, quote=True),
                 html.escape(layer_icon_class, quote=True),
@@ -1160,9 +1185,96 @@ def render_component_chain(data: object, trace_events: object = None) -> str:
     )
 
 
+def report_keywords(root: dict, overview: dict):
+    keywords = require_list(overview.get("keywords", []), "overview.keywords")
+    for index, term in enumerate(keywords):
+        if not isinstance(term, str):
+            raise ReportBuildError(
+                f"overview.keywords[{index}] must be a string, got {type(term).__name__}"
+            )
+    yield from (user_wording(term.strip()) for term in keywords)
+
+    incident = require_mapping(overview.get("incident"), "overview.incident")
+    sources = root.get("critical_log"), incident.get("value"), overview.get("problem")
+    evidence = "\n".join(map(str, sources))
+    yield from (match.group() for match in ERROR_CODE_RE.finditer(evidence))
+    yield from (match.group() for match in KEYWORD_RE.finditer(evidence))
+
+
+def render_keywords(root: dict, overview: dict) -> str:
+    terms = {}
+    for term in report_keywords(root, overview):
+        if not is_display_keyword(term):
+            continue
+        terms.setdefault(term.casefold(), term)
+        if len(terms) == KEYWORD_LIMIT:
+            break
+    if not terms:
+        return ""
+    marks = "".join(f"<mark>{html.escape(term)}</mark>" for term in terms.values())
+    return f'<div class="keywords"><span>关键词</span>{marks}</div>'
+
+
+def is_display_keyword(term: str) -> bool:
+    return term.casefold() not in {"", "未提供", "unknown"} and len(term) <= 32
+
+
+def remedy_section(template: str) -> tuple[str, str, str]:
+    if template.count(REMEDIES_START) != 1 or template.count(REMEDIES_END) != 1:
+        raise ReportBuildError(
+            f"Expected exactly one {REMEDIES_START} and one {REMEDIES_END}"
+        )
+    before, _, section = template.partition(REMEDIES_START)
+    body, _, after = section.partition(REMEDIES_END)
+    if not after.strip():
+        raise ReportBuildError(
+            f"Expected {REMEDIES_START} before {REMEDIES_END} and a template suffix"
+        )
+    return before, body, after
+
+
+def select_remedy_rows(template: str, count: int) -> str:
+    before, body, after = remedy_section(template)
+    header, *rows = body.split(REMEDY_ROW)
+    if len(rows) != 4 or not all(row.strip() for row in rows):
+        raise ReportBuildError(
+            f"Expected 4 non-empty {REMEDY_ROW} blocks, found {len(rows)} markers"
+        )
+    if count > len(rows):
+        raise ReportBuildError(
+            f"remedies contains {count} entries, expected 0 to {len(rows)}"
+        )
+    if count == 0:
+        return before + '<p class="body-copy">暂无证据支持具体处置方案。</p>' + after
+    return before + header + "".join(rows[:count]) + after
+
+
+def normalize_remedy_owner(remedy: dict, path: str) -> None:
+    owner = require_text(remedy, "owner", path)
+    if owner == "客户方":
+        remedy["owner"] = "用户方"
+    elif owner not in {"用户方", "华为方为主", "华为方"}:
+        raise ReportBuildError(
+            f"{path}.owner must identify the user, Huawei as lead, or Huawei"
+        )
+
+
+def display_text(path: str, value: str) -> str:
+    narrative = ("overview.", "diagnosis.", "notices.", "evidence_chain.")
+    if path == "overview.first_error_note":
+        return value
+    if path == "report.title" or path.startswith(narrative) or re.fullmatch(
+        r"remedies\.\d+\.(?:name|action|owner_detail|timing_detail)", path
+    ):
+        return user_wording(value)
+    return value
+
+
 def render_report_data(template: str, data: object, trace_events: object = None) -> str:
     missing: set[str] = set()
 
+    if template.count(KEYWORDS_MARKER) != 1:
+        raise ReportBuildError(f"Expected exactly one {KEYWORDS_MARKER} marker")
     if not TIMELINE_BLOCK_RE.search(template):
         raise ReportBuildError("报告模板缺少动态首错预览替换块")
     if not ARCHITECTURE_BLOCK_RE.search(template):
@@ -1188,6 +1300,7 @@ def render_report_data(template: str, data: object, trace_events: object = None)
             )
 
     overview = require_mapping(root.get("overview"), "overview")
+    keywords = render_keywords(root, overview)
     for key, expected_label in (
         ("scene", "运行场景"),
         ("incident", "发生问题"),
@@ -1198,9 +1311,7 @@ def render_report_data(template: str, data: object, trace_events: object = None)
             raise ReportBuildError(f"overview.{key}.label 必须是 {expected_label}")
 
     remedies = require_list(root.get("remedies"), "remedies")
-    if len(remedies) != 4:
-        raise ReportBuildError("remedies 必须包含 4 条处置方案")
-    allowed_owners = {"客户方", "华为方为主", "华为方"}
+    template = select_remedy_rows(template, len(remedies))
     allowed_remedy_layers = {"模型层", "组件层", "硬件层"}
     architecture = require_mapping(root.get("architecture"), "architecture")
     architecture_layers = require_list(architecture.get("layers"), "architecture.layers")
@@ -1235,11 +1346,7 @@ def render_report_data(template: str, data: object, trace_events: object = None)
     for index, raw_remedy in enumerate(remedies):
         remedy_path = f"remedies.{index}"
         remedy = require_mapping(raw_remedy, remedy_path)
-        owner = require_text(remedy, "owner", remedy_path)
-        if owner not in allowed_owners:
-            raise ReportBuildError(
-                f"{remedy_path}.owner 只能是客户方、华为方为主或华为方"
-            )
+        normalize_remedy_owner(remedy, remedy_path)
         layer = require_text(remedy, "layer", remedy_path)
         if layer not in allowed_remedy_layers:
             raise ReportBuildError(
@@ -1274,6 +1381,10 @@ def render_report_data(template: str, data: object, trace_events: object = None)
     reject_status_tag_reuse(data)
     synchronize_architecture_edges(root)
     timeline = render_timeline(data, confidence)
+    if len(root["timeline"]) > 6 or len(str(root.get("critical_log"))) > 600:
+        template = template.replace(
+            '<details class="first-evidence" open>', '<details class="first-evidence">', 1
+        )
     architecture_graph = render_architecture(data, confidence)
     component_chain = render_component_chain(data, trace_events)
     template = TIMELINE_BLOCK_RE.sub(timeline, template, count=1)
@@ -1291,12 +1402,12 @@ def render_report_data(template: str, data: object, trace_events: object = None)
             value = "未提供"
         if isinstance(value, (dict, list)):
             raise ReportBuildError(f"占位字段必须是标量值: {path}")
-        return html.escape(str(value), quote=True)
+        return html.escape(display_text(path, str(value)), quote=True)
 
     rendered = PLACEHOLDER_RE.sub(replace, template)
     if missing:
         raise ReportBuildError(f"报告数据缺少字段: {', '.join(sorted(missing))}")
-    return rendered
+    return rendered.replace(KEYWORDS_MARKER, keywords, 1)
 
 
 def load_icon_data(html_text: str, source: Path) -> dict[str, str]:
