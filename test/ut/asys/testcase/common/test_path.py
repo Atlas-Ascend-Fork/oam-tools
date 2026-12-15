@@ -39,6 +39,16 @@ class TestPath(AssertTest):
         mocker.patch("os.path.abspath", return_value="./")
         self.assertTrue(get_project_conf() == CONF_SRC_PATH + "conf")
 
+    def test_get_project_conf_skips_regular_file(self, mocker, tmp_path):
+        (tmp_path / "conf").write_text("unrelated file", encoding="utf-8")
+        expected = tmp_path / "layout" / "conf"
+        expected.mkdir(parents=True)
+        mocker.patch("sys.argv", [str(tmp_path / "asys")])
+        mocker.patch(
+            "common.path.__file__", str(expected.parent / "asys/common/path.py")
+        )
+        self.assertTrue(get_project_conf() == str(expected))
+
     def test_get_ascend_home(self, mocker):
         mocker.patch("os.getenv", return_value=None)
         self.assertTrue(get_ascend_home() == "/usr/local/Ascend")

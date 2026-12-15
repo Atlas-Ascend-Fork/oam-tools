@@ -45,7 +45,7 @@ def get_project_conf():
         ),
     ]
     for project_conf_path in candidate_paths:
-        if os.path.exists(project_conf_path):
+        if os.path.isdir(project_conf_path):
             return project_conf_path
     # All candidates missing: keep the historical return value (the last
     # candidate) so the callers' "read failed" path reports a concrete path.
