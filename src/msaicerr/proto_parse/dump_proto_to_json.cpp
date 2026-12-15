@@ -15,6 +15,7 @@
  */
 
 #include "dump_proto_to_json.h"
+#include "dump_proto_output_path.h"
 #include <stdlib.h>
 #include <cstring>
 #include <fstream>
@@ -43,14 +44,16 @@ const char* GetLastParseErrorMsg(void) { return g_lastErrorMsg.c_str(); }
 
 static int32_t SaveToFile(std::string& jsonData, std::string path)
 {
-    auto index = path.find_last_of("/");
-    std::string filename = path.substr(index + 1, -1);
-    std::string directory = path.substr(0, index);
+    std::string directory;
+    std::string filename;
+    if (!SplitDumpOutputPath(path, directory, filename)) {
+        return ReportError("Failed to split output path, path: ", path);
+    }
     char* canonicalPath = realpath(directory.c_str(), nullptr);
     if (canonicalPath == nullptr) {
         return ReportError("Failed to get canonical path, directory: ", directory, ", ", strerror(errno));
     }
-    std::string jsonPath = std::string(canonicalPath) + "/" + filename;
+    std::string jsonPath = JoinCanonicalOutputPath(canonicalPath, filename);
     free(canonicalPath);
     std::ofstream jsonFile(jsonPath);
     if (!jsonFile.is_open()) {
