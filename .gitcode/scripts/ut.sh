@@ -48,9 +48,12 @@ source /home/jenkins/Ascend/cann/bin/setenv.bash
 set +e
 
 CANN_3RD_LIB_PATH="${CANN_3RD_LIB_PATH:-/home/jenkins/opensource}"
-UT_ALLOWED_BRANCHES="master 9.2.0"
+# 黑名单：目标分支的 build.sh / scripts/run_tests.sh 不支持下方按组件执行 UT 所用的参数
+# （--component、--cov、安装/升级/卸载 ST 等），或不产出覆盖率上报所需的 coverage.info 等
+# 文件时列入此处，改走全量兜底路径；其余分支默认按组件执行，新增发布分支无需再改本脚本。
+UT_FALLBACK_BRANCHES="8.5.0 8.5.0-beta.1 9.0.0 9.0.0-beta.1 9.0.0-beta.2 9.1.0 9.1.0-beta.1 9.1.0-beta.2 9.1.0-beta.3 exp/task-book"
 
-if [ -n "${TARGET_BRANCH}" ] && echo " ${UT_ALLOWED_BRANCHES} " | grep -q " ${TARGET_BRANCH} "; then
+if [ -n "${TARGET_BRANCH}" ] && ! echo " ${UT_FALLBACK_BRANCHES} " | grep -q " ${TARGET_BRANCH} "; then
     case "${ut_type}" in
         asys)
             bash build.sh -u --component asys --cann_3rd_lib_path="${CANN_3RD_LIB_PATH}" --cov
