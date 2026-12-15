@@ -58,6 +58,7 @@ set(src_file
     ${MSPROF_SOURCE_DIR}/dvvp/msprofbin/src/running_mode_tool.cpp
     ${MSPROF_SOURCE_DIR}/dvvp/msprofbin/src/prof_api_loader.cpp
     ${MSPROF_SOURCE_DIR}/dvvp/msprofbin/src/msopprof_manager_tool.cpp
+    ${MSPROF_SOURCE_DIR}/dvvp/msprofbin/src/win/msprof_bin_tool.cpp
 )
 
 add_executable(msprof_bin_utest
@@ -163,6 +164,7 @@ target_compile_options(msprof_bin_utest PRIVATE
     -fno-inline
     -Wfloat-equal
     -Wextra
+    -Wno-unused-parameter
 )
 
 target_compile_definitions(msprof_bin_utest PRIVATE

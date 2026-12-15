@@ -26,6 +26,9 @@
 
 #include "../../../../../src/msprof/collector/dvvp/msprofbin/src/msprof_bin_tool.cpp"
 
+// 编译自 Windows 平台入口（见本目录 CMakeLists.txt），声明须与 __PROF_LLT 分支实现同步。
+int WlltMain(int argc, const char** argv, const char** envp);
+
 using namespace analysis::dvvp::common::error;
 using namespace Analysis::Dvvp::Msprof;
 using namespace Analysis::Dvvp::Common::Platform;
@@ -126,6 +129,14 @@ TEST_F(MSPROF_BIN_UTEST, SetEnvList)
     if (envpList.size() == MAX_ENVP_LEN) {
         EXPECT_EQ(envpList[0], "a=a");
     }
+}
+
+// 编译/链接守卫（#518）：确保 Windows 入口纳入 UT，并用最小真实参数验证成功退出码。
+TEST_F(MSPROF_BIN_UTEST, WindowsEntryReturnsSuccess)
+{
+    const char* argv[] = {"msprof", nullptr};
+    const char* envp[] = {"a=b", nullptr};
+    EXPECT_EQ(PROFILING_SUCCESS, WlltMain(1, argv, envp));
 }
 
 } // namespace
