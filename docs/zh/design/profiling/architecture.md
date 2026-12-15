@@ -2,7 +2,7 @@
 
 ## 系统架构总览
 
-**功能概述**：msprof 是昇腾 的整网性能优化工具，为模型和集群性能分析提供数据采集和解析能力。支持通过多种使能方式使能profiling采集，把用户开关配置映射为内部的采集开关；运行期一方面接收 runtime/GE/HCCL 等软件组件主动上报的 Host 侧数据，另一方面通过驱动提供的profiilng channel采集 Device侧的软件（AICPU）和硬件数据（stars任务调度、AICore metrics等）。芯片形态差异通过 Platform 抽象隔离，各模块基于Platform提供的接口判断开关在各芯片的支持情况以及内部映射为哪些数据采集项。
+**功能概述**：msprof 是昇腾的整网性能优化工具，为模型和集群性能分析提供数据采集和解析能力。支持通过多种使能方式使能profiling采集，把用户开关配置映射为内部的采集开关；运行期一方面接收 runtime/GE/HCCL 等软件组件主动上报的 Host 侧数据，另一方面通过驱动提供的profiling channel采集 Device侧的软件（AICPU）和硬件数据（stars任务调度、AICore metrics等）。芯片形态差异通过 Platform 抽象隔离，各模块基于Platform提供的接口判断开关在各芯片的支持情况以及内部映射为哪些数据采集项。
 
 ### 架构图
 
@@ -37,7 +37,7 @@
 ### ⑤ Device 驱动数据采集
 
 **组件职责**：通过驱动通道采集NPU硬件性能数据，包括算子执行性能、AICore PMU等。
-**核心流程**：Runtime通知setdevice→调 用`prof_drv_start` 打开驱动通道 →  后台线程`ChannelPoll` 轮询数据 。
+**核心流程**：Runtime通知setdevice→调用`prof_drv_start` 打开驱动通道 → 后台线程`ChannelPoll` 轮询数据。
 **设计考量**：将不同类型的数据封装到不同的profiling channel，由profiling driver屏蔽不同类型数据采集方式的差异。
 
 ### ⑥ 数据处理
@@ -68,7 +68,7 @@
 
 ### 动态 Profiling
 
-**功能说明**：区别与默认参数下在启动msprof命令行后就立刻打开性能数据采集，动态profiling允许开发者在程序执行过程中打开profiling。
+**功能说明**：区别于默认参数下在启动msprof命令行后就立刻打开性能数据采集，动态profiling允许开发者在程序执行过程中打开profiling。
 
 ### acl接口性能
 
@@ -88,7 +88,7 @@
 
 ### l2
 
-**功能说明**：采集算子的l2命中、miss、victime rate和tlb miss rate。打开此开关后，runtime下发AICore算子时，会给AICore算子自动设置postp中断标志。NPU硬件调度单元执行完算子后会基于这个标志触发postp中断给tsfw，tsfw会读取相关的寄存器。所以打开此开关后，对调度性能会有较大的影响。
+**功能说明**：采集算子的l2命中、miss、victim rate和tlb miss rate。打开此开关后，runtime下发AICore算子时，会给AICore算子自动设置postp中断标志。NPU硬件调度单元执行完算子后会基于这个标志触发postp中断给tsfw，tsfw会读取相关的寄存器。所以打开此开关后，对调度性能会有较大的影响。
 
 ### Sample based AICore metrics
 

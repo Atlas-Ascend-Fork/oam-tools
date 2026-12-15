@@ -28,7 +28,7 @@ python3 msaicerr.py -e
 [INFO] Valid device_id 0
 [INFO] Get soc_version: xxxxxxx
 [INFO] Start to test env with golden op.
-[INFO] The build-in sample operator runs successfully, The environment is normal.
+[INFO] The built-in sample operator runs successfully, The environment is normal.
 ```
 
 在执行msaicerr.py工具后，在执行msaicerr.py工具的同级目录下，会生成debug\_info.txt文件，用于记录工具执行过程中的日志信息。
