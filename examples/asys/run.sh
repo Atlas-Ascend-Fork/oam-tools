@@ -15,6 +15,5 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
-#!/bin/bash
 set -e
 asys health
