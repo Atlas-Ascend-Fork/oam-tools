@@ -26,7 +26,7 @@ asys profiling -r=aicore -p=time -d=deviceId --output=./ --aic_metrics=PipeUtili
     - **link**: collecting bandwidth data, such as collective communication bandwidth and PCIe bandwidth.
     - **power**: low-power data profiling.
 
-- **p**: This parameter is mandatory. It specifies the collection interval, in seconds. The value ranges from 1 to 30 x 24 x 3600.
+- **p**: This parameter is mandatory. It specifies the total collection duration, in seconds. The value ranges from 1 to 30 x 24 x 3600.
 - **d**: This parameter is optional. It specifies the ID of the device to be operated. Only one device ID can be entered. The default value is 0.
 - **output**: This parameter is optional. Its value is used as the prefix of the result output directory of the asys tool. That is, the final output directory is  **\{_output_\}/asys\_profiling\_result\__timestamp_**. If the command does not contain the  **output**  parameter, the output is stored in the command execution directory. If the value of  **output**  is empty or invalid, the specified directory does not have the write permission, or the directory fails to be created, the asys tool exits and an error is reported.
 

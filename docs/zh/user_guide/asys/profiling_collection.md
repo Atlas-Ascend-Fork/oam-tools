@@ -26,7 +26,7 @@ asys profiling -r=aicore -p=time -d=deviceId --output=./ --aic_metrics=PipeUtili
     - link：采集带宽数据，例如集合通信带宽、PCIe带宽等。
     - power：采集低功耗数据。
 
-- **p**：必选参数，采集间隔，单位为秒，最小值为1，最大值30\*24\*3600。
+- **p**：必选参数，指定采集总时长，单位为秒，最小值为1，最大值30\*24\*3600。
 - **d**：可选参数，指定待操作的deviceId，仅支持输入单个deviceId，默认值为0。
 - **output**：可选参数，其值作为asys工具的结果输出目录的路径前缀，即最终输出目录为\{output\}/asys\_profiling\_result\__timestamp_。命令行中不带output参数时，输出结果存放在命令行执行目录下。若output指定值为空、无效字符串、或指定路径目录无写权限、或创建目录失败，则asys工具退出执行并报错。
 
