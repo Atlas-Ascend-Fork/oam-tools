@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -1445,8 +1446,8 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(encoding='utf-8', errors='replace')
-    if args.retry_delay < 0:
-        raise ValueError('Retry values must be nonnegative')
+    if not math.isfinite(args.retry_delay) or args.retry_delay < 0:
+        raise ValueError(f'--retry-delay must be finite and nonnegative, got {args.retry_delay!r}')
     state_dir = args.state_dir.resolve()
     if args.status:
         if not (state_dir / STATE_FILE_NAME).exists():
