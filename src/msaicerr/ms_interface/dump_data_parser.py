@@ -38,6 +38,8 @@ from ms_interface import utils
 from ms_interface.constant import Constant
 from ms_interface.aic_error_info import AicErrorInfo
 
+_CUSTOM_DUMP_FILE_RE = re.compile(r"\.custom\.\d+$")
+
 
 class ConstManager:
     UINT64_SIZE = 8
@@ -826,7 +828,7 @@ class DumpDataParser:
                     if match_name in name:
                         full_path = os.path.join(top, name)
                         if (
-                            re.search(r"\.custom\.\d+$", name)
+                            _CUSTOM_DUMP_FILE_RE.search(name)
                             and full_path not in self.custom_dump_files
                         ):
                             # 未被日志登记进custom_dump_files的自定义dump不作为报错
