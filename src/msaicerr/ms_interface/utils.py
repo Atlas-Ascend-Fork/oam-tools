@@ -279,7 +279,9 @@ def execute_command(cmd: list, file_out: str = None) -> tuple:
             process.wait()
             status = process.returncode
             out_temp.seek(0)
-            data = out_temp.read().decode("utf-8")
+            # 外部工具在非 UTF-8 locale 或输出二进制片段时可能产生非法字节，
+            # 结果仅用于日志与正则匹配，容错解码避免整次分析中断。
+            data = out_temp.read().decode("utf-8", errors="replace")
         return status, data
     except FileNotFoundError as error:
         print_error_log("Failed to execute cmd %s. %s" % (cmd, error))
