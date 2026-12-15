@@ -8,7 +8,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Check the documented L3 contract through the public regression CLI."""
+"""Check stage instances and leaf overlap through the public regression CLI."""
 
 from copy import deepcopy
 import json
@@ -28,7 +28,7 @@ FIXTURE = (
 )
 
 
-def _run_check(tmp_path, baseline, updated, mode="A", report=False):
+def _run_check(tmp_path, baseline, updated, mode="A", report=False, strict_soft=False):
     baseline_path = tmp_path / "baseline.json"
     updated_path = tmp_path / "updated.json"
     baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
@@ -44,6 +44,8 @@ def _run_check(tmp_path, baseline, updated, mode="A", report=False):
         mode,
         "--json",
     ]
+    if strict_soft:
+        args.append("--strict-soft")
     if report:
         args += ["--report", str(tmp_path / "report.md")]
     result = subprocess.run(
@@ -135,3 +137,32 @@ def test_removing_repetition_field_cannot_hide_lost_instance(tmp_path, config):
     assert result.returncode == 1
     finding = next(item for item in data["findings"] if item["id"] == "L3")
     assert finding["pass"] is False
+
+
+def _leaf_config(count, renamed):
+    children = [
+        {"name": f"changed{i}" if i < renamed else str(i), "op_indices": [i]}
+        for i in range(count)
+    ]
+    return {
+        "layer_types": {"A": {"layer_indices": [0]}},
+        "layer_structure": {"A": {"name": "block", "children": children}},
+    }
+
+
+@pytest.mark.parametrize(
+    "count, renamed, passed",
+    [
+        (155, 4, False),  # 151/159 rounds to 0.950 but falls below the threshold.
+        (39, 1, True),  # 38/40 is exactly 0.950.
+    ],
+)
+def test_leaf_overlap_strict_threshold(tmp_path, count, renamed, passed):
+    result, data = _run_check(
+        tmp_path, _leaf_config(count, 0), _leaf_config(count, renamed), strict_soft=True
+    )
+    finding = next(item for item in data["findings"] if item["id"] == "L5")
+    assert finding["detail"][0]["jaccard"] == 0.95
+    assert finding["pass"] is passed
+    assert all(item["pass"] for item in data["findings"] if item["id"] != "L5")
+    assert result.returncode == (0 if passed else 1)

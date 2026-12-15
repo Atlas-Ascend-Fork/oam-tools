@@ -186,17 +186,18 @@ def check_regression(baseline, new, l5_threshold=0.95, l6_threshold=0.90):
 
     # L5: per-layer_type leaf path Jaccard
     l5_results = []
+    l5_pass = True
     for k in bl_set & new_set:
         bl_paths = set(collect_leaves(bl_lt and (baseline['layer_structure'].get(k, {}))).keys())
         new_paths = set(collect_leaves(new and (new['layer_structure'].get(k, {}))).keys())
         j = jaccard(bl_paths, new_paths)
+        l5_pass = l5_pass and j >= l5_threshold
         l5_results.append({
             'layer_type': k,
             'jaccard': round(j, 3),
             'baseline_only': sorted(list(bl_paths - new_paths))[:10],
             'new_only': sorted(list(new_paths - bl_paths))[:10],
         })
-    l5_pass = all(r['jaccard'] >= l5_threshold for r in l5_results) if l5_results else True
     findings.append({'id': 'L5', 'pass': l5_pass, 'threshold': l5_threshold, 'detail': l5_results})
 
     # L6: per-leaf op_indices Jaccard
