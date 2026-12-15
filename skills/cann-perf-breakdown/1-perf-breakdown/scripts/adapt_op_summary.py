@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import statistics
+from pathlib import Path
 
 
 ALIASES = {
@@ -50,6 +51,27 @@ def clean(value):
     return (value or "").strip().rstrip("\t")
 
 
+def paths_alias(first, second):
+    if first.resolve() == second.resolve():
+        return True
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
+
+
+def require_distinct_paths(parser, paths, first, second):
+    first_flag = first.replace("_", "-")
+    second_flag = second.replace("_", "-")
+    first_path, second_path = paths[first], paths[second]
+    try:
+        aliased = paths_alias(first_path, second_path)
+    except (OSError, RuntimeError, ValueError) as error:
+        parser.error(f"cannot compare --{first_flag} {first_path} with --{second_flag} {second_path}: {error}")
+    if aliased:
+        parser.error(f"--{first_flag} {first_path} conflicts with --{second_flag} {second_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Assign op_summary kernels to workload steps for perf breakdown"
@@ -64,6 +86,11 @@ def main():
         help="unique model-entry op used to correct the exported task-clock offset",
     )
     args = parser.parse_args()
+    paths = {name: Path(getattr(args, name)) for name in ("op_summary", "step_marks", "output", "metadata")}
+    for output, other in (("output", "op_summary"), ("output", "step_marks"),
+                          ("metadata", "op_summary"), ("metadata", "step_marks"),
+                          ("metadata", "output")):
+        require_distinct_paths(parser, paths, output, other)
 
     with open(args.step_marks, encoding="utf-8") as source:
         marks = json.load(source)
@@ -138,6 +165,9 @@ def main():
                 writer.writerow(adapted)
                 counts[step_id] += 1
                 durations[step_id] += float(clean(row["Task Duration(us)"]) or 0.0)
+
+    # The filesystem can resolve case-only aliases once the CSV exists.
+    require_distinct_paths(parser, paths, "metadata", "output")
 
     empty_steps = [step_id for step_id, count in counts.items() if count == 0]
     metadata = {
