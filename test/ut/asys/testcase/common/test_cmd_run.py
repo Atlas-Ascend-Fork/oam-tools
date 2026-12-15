@@ -42,6 +42,7 @@ from common import (
     run_linux_cmd,
 )
 from common import cmd_run
+from common.log import MAX_LOG_MSG_BYTES
 from ..conftest import AssertTest
 
 
@@ -369,6 +370,44 @@ class TestCmdRunTimeout(AssertTest):
             real_time_output("echo hi", output=True, timeout=2)
 
     INVALID_UTF8 = "printf 'ok\\200tail\\n'"
+
+    def test_run_linux_cmd_logs_invalid_utf8_in_exact_comparison(self, mocker):
+        debug = mocker.patch("common.cmd_run.log_debug")
+
+        self.assertTrue(run_linux_cmd(self.INVALID_UTF8, "none") is False)
+        self.assertTrue(run_linux_cmd(self.INVALID_UTF8) is True)
+        self.assertTrue(run_linux_cmd("echo none", "none") is True)
+
+        debug.assert_called_once()
+        message = debug.call_args.args[0]
+        self.assertTrue("invalid UTF-8" in message)
+        self.assertTrue(repr(self.INVALID_UTF8) in message)
+        self.assertTrue("cmp_str='none'" in message)
+        self.assertTrue(repr(b"ok\x80tail\n") in message)
+        self.assertTrue("truncated=False" in message)
+
+    @pytest.mark.parametrize(
+        "command, expected, output",
+        [
+            ("cmd", "none", b"\xff" + b"x" * 1023),
+            ("cmd", "none", b"\x80" * 1024),
+            ("\U0001f600" * 2048, "\u6d4b" * 2048, b"\xff" * 1024),
+        ],
+    )
+    def test_invalid_utf8_preview_fits_log_record(
+        self, mocker, command, expected, output
+    ):
+        debug = mocker.patch("common.cmd_run.log_debug")
+        result = subprocess.CompletedProcess(["cmd"], 0, stdout=output + b"excluded")
+        mocker.patch("common.cmd_run.run_timed", return_value=result)
+
+        self.assertTrue(run_linux_cmd(command, expected) is False)
+        debug.assert_called_once()
+        message = debug.call_args.args[0]
+        self.assertTrue(len(message.encode("utf-8")) <= MAX_LOG_MSG_BYTES)
+        self.assertTrue(repr(output[:128]) in message)
+        self.assertTrue("truncated=True" in message)
+        self.assertTrue("excluded" not in message)
 
     def test_invalid_utf8_without_timeout_matches_base_contract(self):
         # 检视意见 C：timeout=None 时必须逐字节还原基线行为——encoding 为纯

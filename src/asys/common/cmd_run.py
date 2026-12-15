@@ -128,6 +128,16 @@ def _log_timeout(command, timeout):
     )
 
 
+def _log_argument(value):
+    # Bound the escaped representation even for non-ASCII arguments.
+    limit = 160
+    text = ascii(value[:limit] if isinstance(value, (str, bytes)) else value)
+    if len(text) <= limit:
+        return text
+    end = limit - 3
+    return text[:end] + "..."
+
+
 def run_linux_cmd(cmd, cmp_str="", timeout=None) -> bool:
     if not isinstance(cmd, str):
         return False
@@ -143,7 +153,21 @@ def run_linux_cmd(cmd, cmp_str="", timeout=None) -> bool:
         _log_timeout(cmd, timeout)
         return False
     if cmp_str:
-        return ret.stdout.strip().decode() == cmp_str
+        try:
+            return ret.stdout.strip().decode() == cmp_str
+        except UnicodeDecodeError:
+            # A byte can expand to four ASCII characters in the log.
+            preview = ret.stdout[:128]
+            log_debug(
+                "Run command: {0} output contains invalid UTF-8 bytes, "
+                "cmp_str={1}, stdout={2!r}, truncated={3}".format(
+                    _log_argument(cmd),
+                    _log_argument(cmp_str),
+                    preview,
+                    len(ret.stdout) > len(preview),
+                )
+            )
+            return False
     if ret.returncode == 0:
         return True
     return False
