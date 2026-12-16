@@ -1568,3 +1568,120 @@ class TestUtilsMethods(CommonAssert):
         collection = Collection(input_path, output_path)
         collection.collect_ge_graph()
         self.assertEqual(bool(list(output_path.rglob(graph_name))), expected)
+
+    def test_collect_plog_file_sorts_deduplicated_files(self, monkeypatch):
+        """验证 collect_plog_file 传给 copy_src_to_dest 的去重文件列表按字典序排列。"""
+        input_path = self.temp.joinpath("input_plog_order")
+        input_path.mkdir(parents=True, exist_ok=True)
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        raw_files = [
+            "/fake/plog/z_err.log",
+            "/fake/plog/a_err.log",
+            "/fake/plog/m_err.log",
+            "/fake/plog/a_err.log",
+        ]
+        copied = []
+
+        def fake_inquire(cmd, regexp):
+            if r"\[Dump\]\[Exception\]" in cmd[1]:
+                return list(raw_files)
+            return []
+
+        monkeypatch.setattr(utils, "get_inquire_result", fake_inquire)
+        monkeypatch.setattr(
+            utils, "copy_src_to_dest", lambda src, dst: copied.append((list(src), dst))
+        )
+
+        collection = Collection(input_path, output_path)
+        collection.collect_plog_file()
+
+        expected_dest = os.path.join(output_path, "collection", "plog", "aicore_error")
+        self.assertEqual(
+            copied,
+            [
+                (
+                    [
+                        "/fake/plog/a_err.log",
+                        "/fake/plog/m_err.log",
+                        "/fake/plog/z_err.log",
+                    ],
+                    expected_dest,
+                )
+            ],
+        )
+
+    def test_collect_kernel_file_sorts_deduplicated_files(self, monkeypatch):
+        """验证 collect_kernel_file 遍历及传给 copy_src_to_dest 的列表均按字典序排列。"""
+        import ms_interface.collection as collection_mod
+
+        input_path = self.temp.joinpath("input_kernel_order")
+        input_path.mkdir(parents=True, exist_ok=True)
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        a_o = str(input_path.joinpath("a_op.o"))
+        b_o = str(input_path.joinpath("b_op.o"))
+        m_json = str(input_path.joinpath("m_op.json"))
+        z_cce = str(input_path.joinpath("z_op.cce"))
+        for file_path in (a_o, b_o, m_json, z_cce):
+            with open(file_path, "w", encoding="utf-8"):
+                pass
+
+        raw_files = [z_cce, a_o, m_json, a_o, b_o]
+        seen_order = []
+        copied = []
+        orig_is_sub_path = collection_mod.is_sub_path
+
+        def spy_is_sub_path(path, parent):
+            seen_order.append(path)
+            return orig_is_sub_path(path, parent)
+
+        monkeypatch.setattr(
+            utils, "get_inquire_result", lambda cmd, reg: list(raw_files)
+        )
+        monkeypatch.setattr(collection_mod, "is_sub_path", spy_is_sub_path)
+        monkeypatch.setattr(
+            utils, "copy_src_to_dest", lambda src, dst: copied.append((list(src), dst))
+        )
+
+        collection = Collection(input_path, output_path)
+        collection.collect_kernel_file("test_op")
+
+        expected_order = [a_o, b_o, m_json, z_cce]
+        expected_dest = os.path.join(output_path, "collection", "compile")
+        self.assertEqual(seen_order, expected_order)
+        self.assertEqual(copied, [(expected_order, expected_dest)])
+
+    def test_collect_custom_dump_sorts_and_pins_first_match(self, monkeypatch):
+        """验证 collect_custom_dump 对候选去重排序并固定 matched_files[:1] 选中项。"""
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        input_path = self.temp.joinpath("input_custom_order")
+        input_path.mkdir(parents=True, exist_ok=True)
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        plog_dir = output_path.joinpath("collection/plog")
+        plog_dir.mkdir(parents=True, exist_ok=True)
+        plog_dir.joinpath("dump_exception.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE, encoding="utf-8"
+        )
+
+        a_match = f"/fake/a_dir/data-dump/0/{custom_name}"
+        m_match = f"/fake/m_dir/data-dump/0/{custom_name}"
+        z_match = f"/fake/z_dir/data-dump/0/{custom_name}"
+        other_dev = f"/fake/b_dir/data-dump/1/{custom_name}"
+        raw_files = [z_match, m_match, other_dev, a_match, m_match]
+        copied = []
+        orig_inquire = utils.get_inquire_result
+
+        def fake_inquire(cmd, reg):
+            if cmd and cmd[0] == "find":
+                return list(raw_files)
+            return orig_inquire(cmd, reg)
+
+        monkeypatch.setattr(utils, "get_inquire_result", fake_inquire)
+        monkeypatch.setattr(
+            utils, "copy_src_to_dest", lambda src, dst: copied.append((list(src), dst))
+        )
+
+        collection = Collection(input_path, output_path)
+        collection.collect_custom_dump("0")
+
+        expected_dest = os.path.join(output_path, "collection", "dump")
+        self.assertEqual(copied, [([a_match], expected_dest)])

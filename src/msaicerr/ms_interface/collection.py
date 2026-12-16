@@ -294,7 +294,7 @@ class Collection:
         if sk_check_path_ret:
             self.is_sk = True
 
-        original_files = list(set(plog_path_ret))
+        original_files = sorted(set(plog_path_ret))
         dest_path = os.path.join(self.output_path, "collection", "plog")
         utils.check_path_valid(dest_path, isdir=True, output=True)
         utils.copy_src_to_dest(original_files, os.path.join(dest_path, "aicore_error"))
@@ -357,7 +357,7 @@ class Collection:
             return ""
 
         original_files = []
-        for kernel_file in list(set(kernel_file_list)):
+        for kernel_file in sorted(set(kernel_file_list)):
             if os.path.exists(kernel_file) and is_sub_path(
                 kernel_file, self.report_path
             ):
@@ -385,7 +385,7 @@ class Collection:
                 f"The {kernel_name}'s related file cannot be found in {self.report_path}."
             )
 
-        original_files = list(set(original_files))
+        original_files = sorted(set(original_files))
         dest_path = os.path.join(self.output_path, "collection", "compile")
         utils.check_path_valid(dest_path, isdir=True, output=True)
         utils.copy_src_to_dest(original_files, dest_path)
@@ -514,7 +514,9 @@ class Collection:
                     )
             find_path_cmd = ["find", self.report_path, "-name", rename or data_name]
             regexp = r"[_\.\-/0-9a-zA-Z.]{1,}"
-            original_files = list(set(utils.get_inquire_result(find_path_cmd, regexp)))
+            original_files = sorted(
+                set(utils.get_inquire_result(find_path_cmd, regexp))
+            )
             if not original_files:
                 utils.print_warn_log(
                     f"Custom dump file {data_name} cannot be found in "
