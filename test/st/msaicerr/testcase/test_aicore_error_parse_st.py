@@ -127,16 +127,19 @@ class TestUtilsMethods(CommonAssert):
         aic_info = parser.collect_driver_aicore_number()
         self.assertEqual(aic_info, 0)
 
-    def test_collect_driver_aicore_number(self, mocker):
+    def test_collect_driver_aicore_number(self, mocker, monkeypatch, tmp_path):
         info = AicErrorInfo()
         info.kernel_name = "kernel_name"
         info.node_name = "node_name"
-        os.environ["LD_LIBRARY_PATH"] += "/runtime"
+        runtime = tmp_path / "libruntime.so"
+        runtime.touch()
+        monkeypatch.setenv("LD_LIBRARY_PATH", str(tmp_path))
         parser = AicoreErrorParser(
             os.path.join(cur_abspath, "../res/ori_data/collect/ffts1/")
         )
-        mocker.patch("ctypes.cdll.LoadLibrary", return_value=Selflib())
+        load = mocker.patch("ctypes.cdll.LoadLibrary", return_value=Selflib())
         aic_info = parser.collect_driver_aicore_number()
+        load.assert_called_once_with(str(runtime))
         self.assertEqual(aic_info, 0)
 
     def test_get_atomic_err_log(self):
@@ -430,7 +433,6 @@ class TestUtilsMethods(CommonAssert):
         self.assertEqual(res, result)
 
     def test_get_op_info(self, mocker):
-        os.environ["LD_LIBRARY_PATH"] += "./"
         parser = AicoreErrorParser(
             os.path.join(cur_abspath, "../res/ori_data/collect_milan")
         )

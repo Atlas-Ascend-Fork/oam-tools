@@ -324,6 +324,73 @@ def test_enter_exit(mocker):
     assert device.reset.called
 
 
+def test_runner_releases_each_registration_once_and_invalidates_stub(mocker):
+    kernel = _build_kernel(mocker)
+    for _ in range(2):
+        runner, device = make_runner(mocker)
+        handle = device.register_device_binary_kernel.return_value
+        with runner:
+            runner._execute_kernel(kernel, [16], 8, 0)
+            runner._execute_kernel(kernel, [16], 8, 0)
+            assert kernel.is_registered_to_device()
+            device.unregister_device_binary_kernel.assert_not_called()
+        device.register_device_binary_kernel.assert_called_once()
+        device.unregister_device_binary_kernel.assert_called_once_with(handle)
+        assert not kernel.is_registered_to_device()
+
+
+def test_runner_releases_binary_after_function_registration_failure(mocker):
+    runner, device = make_runner(mocker)
+    device.register_function.side_effect = RuntimeError("no function")
+    handle = device.register_device_binary_kernel.return_value
+    with pytest.raises(RuntimeError, match="no function"), runner:
+        runner._execute_kernel(make_kernel_obj(), [16], 8, 0)
+    device.unregister_device_binary_kernel.assert_called_once_with(handle)
+    device.reset.assert_called_once()
+
+
+def test_runner_continues_cleanup_after_unregister_error(mocker):
+    runner, device = make_runner(mocker)
+    handles = [ctypes.c_void_p(1), ctypes.c_void_p(2)]
+    device.register_device_binary_kernel.side_effect = handles
+    device.unregister_device_binary_kernel.side_effect = [OSError("busy"), None]
+    warn = mocker.patch.object(utils, "print_warn_log")
+    with pytest.raises(RuntimeError, match="launch failed"), runner:
+        runner._execute_kernel(make_kernel_obj(bin_path="first.o"), [1], 8, 0)
+        runner._execute_kernel(make_kernel_obj(bin_path="second.o"), [2], 8, 0)
+        raise RuntimeError("launch failed")
+    assert device.unregister_device_binary_kernel.call_args_list == [
+        mocker.call(handle) for handle in handles
+    ]
+    warn.assert_called_once()
+    assert "first.o" in warn.call_args[0][0] and "busy" in warn.call_args[0][0]
+    device.destroy_stream.assert_called_once()
+    device.reset.assert_called_once()
+
+
+def test_runner_cleans_up_with_incomplete_runtime_mock(mocker):
+    runner, device = make_runner(mocker)
+    del device.unregister_device_binary_kernel
+    kernel = _build_kernel(mocker)
+    warn = mocker.patch.object(utils, "print_warn_log")
+    with runner:
+        runner._execute_kernel(kernel, [16], 8, 0)
+    warn.assert_called_once()
+    assert "unregister_device_binary_kernel" in warn.call_args[0][0]
+    assert not kernel.is_registered_to_device()
+    device.destroy_stream.assert_called_once()
+    device.reset.assert_called_once()
+
+
+@pytest.mark.parametrize("handle", [None, ctypes.c_void_p()])
+def test_runner_skips_null_handles(mocker, handle):
+    runner, device = make_runner(mocker)
+    device.register_device_binary_kernel.return_value = handle
+    with runner:
+        runner._execute_kernel(make_kernel_obj(), [16], 8, 0)
+    device.unregister_device_binary_kernel.assert_not_called()
+
+
 def test_build_kernel_param_npy(mocker):
     runner, _ = make_runner(mocker)
     mocker.patch("numpy.load", return_value=np.ones(4, dtype=np.int8))
@@ -445,18 +512,36 @@ def test_fill_outputs_skip_none(mocker):
 
 def test_check_magic_true(mocker):
     runner, device = make_runner(mocker)
-    device.get_data_from_hbm.return_value = (np.zeros(4, dtype=np.int8).tobytes(), 0)
-    assert getattr(runner, "_check_magic")(ctypes.c_void_p(16), "head") is True
+    ptr = ctypes.c_void_p(32)
+    device.get_data_from_hbm.return_value = (bytes(4), ptr)
+    assert runner._check_magic(ctypes.c_void_p(16), "head") is True
+    device.host_free.assert_called_once_with(ptr)
 
 
-def test_check_magic_false(mocker):
+@pytest.mark.parametrize("size", [128, 8193])
+def test_check_magic_false(mocker, size):
     runner, device = make_runner(mocker)
-    magic_bytes = (
-        np.ones(AscendOpKernel.MagicMemorySize, dtype=np.int8)
-        * AscendOpKernel.MagicData
-    ).tobytes()
-    device.get_data_from_hbm.return_value = (magic_bytes, 0)
-    assert getattr(runner, "_check_magic")(ctypes.c_void_p(16), "head") is False
+    mocker.patch.object(AscendOpKernel, "MagicMemorySize", size)
+    buffer = ctypes.create_string_buffer(bytes([AscendOpKernel.MagicData]) * size, size)
+    ptr = ctypes.c_void_p(ctypes.addressof(buffer))
+
+    def invalidate_buffer(_ptr):
+        buffer[0] = b"\x00"
+
+    device.get_data_from_hbm.return_value = (buffer, ptr)
+    device.host_free.side_effect = invalidate_buffer
+    assert runner._check_magic(ctypes.c_void_p(16), "head") is False
+    device.host_free.assert_called_once_with(ptr)
+
+
+def test_check_magic_frees_host_on_decode_failure(mocker):
+    runner, device = make_runner(mocker)
+    ptr = ctypes.c_void_p(32)
+    device.get_data_from_hbm.return_value = (b"U", ptr)
+    mocker.patch.object(np, "frombuffer", side_effect=ValueError("bad buffer"))
+    with pytest.raises(ValueError, match="bad buffer"):
+        runner._check_magic(ctypes.c_void_p(16), "head")
+    device.host_free.assert_called_once_with(ptr)
 
 
 def test_check_magic_memory_clean(mocker):
@@ -690,8 +775,15 @@ def test_execute_kernel_register_fallback(mocker):
         RuntimeError("fail"),
         ctypes.c_void_p(16384),
     ]
-    ret = getattr(runner, "_execute_kernel")(kernel, [16], 8, 0)
+    with runner:
+        ret = getattr(runner, "_execute_kernel")(kernel, [16], 8, 0)
     assert ret == [0, 0]
+    handle = device.register_device_binary_kernel.return_value
+    assert device.register_function.call_args_list == [
+        mocker.call(handle, "op_0", 0),
+        mocker.call(handle, "op__kernel0", 0),
+    ]
+    device.unregister_device_binary_kernel.assert_called_once_with(handle)
 
 
 def test_execute_kernel_profiling(mocker):
@@ -701,6 +793,19 @@ def test_execute_kernel_profiling(mocker):
     ret = getattr(runner, "_execute_kernel")(kernel, [16], 8, 0)
     assert ret == [0, 0]
     assert device.start_online_profiling.called
+    assert device.launch_kernel.call_count == 2
+    assert device.synchronize_with_stream.call_count == 2
+
+
+def test_profiling_keeps_first_failure_for_each_operation(mocker):
+    runner, device = make_runner(mocker, profiling=True, profiling_times=3)
+    device.launch_kernel.side_effect = [1, 0, 2]
+    device.synchronize_with_stream.side_effect = [0, 3, 4]
+    kernel = make_kernel_obj()
+    kernel.is_registered_to_device.return_value = True
+    with runner:
+        assert runner._execute_kernel(kernel, [16], 8, 0) == [1, 3]
+    device.unregister_device_binary_kernel.assert_not_called()
 
 
 def _exec_param(**overrides):

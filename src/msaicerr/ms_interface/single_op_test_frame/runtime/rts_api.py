@@ -24,7 +24,7 @@ import time
 import math
 import ctypes
 import secrets
-from typing import Union, Optional
+from typing import Dict, List, Optional, Union
 from ms_interface.single_op_test_frame.utils import file_util
 from ms_interface.single_op_test_frame.common import logger
 from ms_interface import utils
@@ -32,6 +32,9 @@ from . import rts_info
 
 # 无法映射到 rts_info.RT_ERROR_CODE_DICT 的错误码时返回的占位名。
 INVALID_VALUE = "INVALID_VALUE"
+DEFAULT_RUNTIME_SO_PATH = "/usr/local/Ascend/latest/runtime/lib64/libruntime.so"
+UINT32_MAX = 0xFFFFFFFF
+UINT64_MAX = (1 << 64) - 1
 
 
 # 'pylint: disable=too-few-public-methods,too-many-instance-attributes
@@ -91,9 +94,6 @@ _MODEL_SO_LIST = {
     "esl": ("libnpu_drv_camodel.so", "libruntime_camodel.so"),
 }
 
-# to avoid release kernel name pointer
-kernel_name_cache = []
-
 
 class AscendRTSApi:
     """
@@ -127,10 +127,11 @@ class AscendRTSApi:
         logger.log_info("Load RTS shared library...")
         self.rtsdll = None
         self._simulator_mode = simulator_mode
+        self._simulator_dlls = []
+        self._saved_env: Optional[Dict[str, Optional[str]]] = None
         if simulator_mode is None:
             self._load_runtime_so()
         else:
-            self._simulator_dlls = []
             self._load_simulator_so(
                 simulator_mode, soc_version, simulator_lib_path, simulator_dump_path
             )
@@ -142,32 +143,50 @@ class AscendRTSApi:
         self.context_storage = []
         self.update_op_system_run_cfg_callback = None
 
-    def _clear_env(self):
-        if self._simulator_mode:
-            all_ld_path = os.environ["LD_LIBRARY_PATH"]
-            all_ld_paths = all_ld_path.split(":")
-            if len(all_ld_paths) > 2:
-                all_ld_paths = all_ld_paths[:-2]
-            os.environ["LD_LIBRARY_PATH"] = ":".join(all_ld_paths)
+    @staticmethod
+    def _split_env_paths(env_value: str) -> List[str]:
+        return [entry for entry in env_value.split(":") if entry]
+
+    @staticmethod
+    def _restore_env_snapshot(env_snapshot: Dict[str, Optional[str]]) -> None:
+        for env_key, original_value in env_snapshot.items():
+            if original_value is None:
+                os.environ.pop(env_key, None)
+            else:
+                os.environ[env_key] = original_value
+
+    @staticmethod
+    def _apply_simulator_env(
+        addition_ld_lib_paths: str, simulator_dump_path: str
+    ) -> None:
+        existing_ld_path = os.environ.get("LD_LIBRARY_PATH", "")
+        parts = [part for part in (existing_ld_path, addition_ld_lib_paths) if part]
+        os.environ["LD_LIBRARY_PATH"] = ":".join(parts)
+        os.environ["CAMODEL_LOG_PATH"] = simulator_dump_path
+
+    def _clear_env(self) -> None:
+        saved_env = self._saved_env
+        if saved_env is None:
+            return
+        self._restore_env_snapshot(saved_env)
+        self._saved_env = None
+
+    @classmethod
+    def _find_runtime_so(cls) -> Optional[str]:
+        ld_entries = cls._split_env_paths(os.environ.get("LD_LIBRARY_PATH", ""))
+        for ld_lib_path in ld_entries:
+            runtime_so_path_tmp = os.path.join(ld_lib_path, "libruntime.so")
+            if os.path.exists(runtime_so_path_tmp):
+                return runtime_so_path_tmp
+        if os.path.exists(DEFAULT_RUNTIME_SO_PATH):
+            return DEFAULT_RUNTIME_SO_PATH
+        return None
 
     def _load_runtime_so(self):
-        def _find_runtime_so():
-            ld_lib_paths = os.environ["LD_LIBRARY_PATH"]
-            if not ld_lib_paths:
-                raise RuntimeError("LD_LIBRARY_PATH is empty can't find runtime.so")
-            ld_lib_path_list = ld_lib_paths.split(":")
-            for ld_lib_path in ld_lib_path_list:
-                runtime_so_path_tmp = os.path.join(ld_lib_path, "libruntime.so")
-                if os.path.exists(runtime_so_path_tmp):
-                    return runtime_so_path_tmp
-                elif os.path.exists(
-                    "/usr/local/Ascend/latest/runtime/lib64/libruntime.so"
-                ):
-                    return "/usr/local/Ascend/latest/runtime/lib64/libruntime.so"
-            return None
-
-        rts_so_path = _find_runtime_so()
+        rts_so_path = self._find_runtime_so()
         if not rts_so_path:
+            if not self._split_env_paths(os.environ.get("LD_LIBRARY_PATH", "")):
+                raise RuntimeError("LD_LIBRARY_PATH is empty can't find runtime.so")
             raise RuntimeError(
                 "Not found libruntime.so, please check your LD_LIBRARY_PATH"
             )
@@ -183,13 +202,10 @@ class AscendRTSApi:
                 % simulator_lib_dir
             )
 
-        simulator_so_list = _MODEL_SO_LIST[simulator_mode]
-        so_full_path_list = []
-        for so_name in simulator_so_list:
-            so_path = os.path.join(simulator_lib_dir, so_name)
-            if not os.path.exists(so_path):
-                raise RuntimeError("Simulator so is not exist, path: %s" % so_path)
-            so_full_path_list.append(so_path)
+        so_full_path_list = [
+            self._simulator_library_path(simulator_lib_dir, name)
+            for name in _MODEL_SO_LIST[simulator_mode]
+        ]
         common_data_path = os.path.join(simulator_lib_realpath, "common", "data")
         if not os.path.exists(common_data_path):
             raise RuntimeError(
@@ -198,26 +214,42 @@ class AscendRTSApi:
         addition_ld_lib_path = simulator_lib_dir + ":" + common_data_path
         return so_full_path_list, addition_ld_lib_path
 
+    @staticmethod
+    def _simulator_library_path(directory: str, name: str) -> str:
+        so_path = os.path.join(directory, name)
+        if not os.path.exists(so_path):
+            raise RuntimeError("Simulator library not found: %s" % so_path)
+        return so_path
+
+    @staticmethod
+    def _load_single_cdll(so_path: str):
+        try:
+            return ctypes.CDLL(so_path, mode=ctypes.RTLD_GLOBAL)
+        except OSError as cdll_err:
+            raise RuntimeError("CDLL so failed, so_path: %s" % so_path) from cdll_err
+
+    def _load_simulator_dll_list(self, so_path_list: List[str]):
+        for so_path in so_path_list[:-1]:
+            self._simulator_dlls.append(self._load_single_cdll(so_path))
+        self.rtsdll = self._load_single_cdll(so_path_list[-1])
+
     def _dll_simulator_so(
         self, so_path_list, addition_ld_lib_paths, simulator_dump_path
     ):
-        os.environ["LD_LIBRARY_PATH"] += ":" + addition_ld_lib_paths
-        os.environ["CAMODEL_LOG_PATH"] = simulator_dump_path
-        so_path = ""
-        for so_path in so_path_list[:-1]:
-            try:
-                so_handler = ctypes.CDLL(so_path, mode=ctypes.RTLD_GLOBAL)
-            except BaseException as cdll_err:
-                raise RuntimeError(
-                    "CDLL so failed, so_path: %s" % so_path
-                ) from cdll_err
-            self._simulator_dlls.append(so_handler)
-
+        if not so_path_list:
+            raise ValueError("Simulator shared library list cannot be empty")
+        env_snapshot = {
+            "LD_LIBRARY_PATH": os.environ.get("LD_LIBRARY_PATH"),
+            "CAMODEL_LOG_PATH": os.environ.get("CAMODEL_LOG_PATH"),
+        }
         try:
-            so_handler = ctypes.CDLL(so_path_list[-1], mode=ctypes.RTLD_GLOBAL)
-        except BaseException as cdll_err:
-            raise RuntimeError("CDLL so failed, so_path: %s" % so_path) from cdll_err
-        self.rtsdll = so_handler
+            self._apply_simulator_env(addition_ld_lib_paths, simulator_dump_path)
+            self._load_simulator_dll_list(so_path_list)
+        except BaseException:
+            self._restore_env_snapshot(env_snapshot)
+            raise
+        if self._saved_env is None:
+            self._saved_env = env_snapshot
 
     def _load_simulator_so(
         self,
@@ -288,6 +320,29 @@ class AscendRTSApi:
                 return info_dict[result]
         return result
 
+    @staticmethod
+    def _context_addr(c_context: Optional[ctypes.c_void_p]) -> Optional[int]:
+        return c_context.value if isinstance(c_context, ctypes.c_void_p) else None
+
+    def _find_stored_context(
+        self, c_context: Optional[ctypes.c_void_p]
+    ) -> Optional[ctypes.c_void_p]:
+        if c_context is None:
+            return None
+        for stored_ctx in self.context_storage:
+            if self._is_same_context(stored_ctx, c_context):
+                return stored_ctx
+        return None
+
+    @classmethod
+    def _is_same_context(
+        cls, left_ctx: Optional[ctypes.c_void_p], right_ctx: Optional[ctypes.c_void_p]
+    ) -> bool:
+        if left_ctx is right_ctx:
+            return True
+        left_addr = cls._context_addr(left_ctx)
+        return left_addr is not None and left_addr == cls._context_addr(right_ctx)
+
     def create_context(self, context_mode: str) -> ctypes.c_void_p:
         """
         Create a context and bind it with current thread
@@ -299,7 +354,7 @@ class AscendRTSApi:
 
         Returns
         -------
-        None
+        ctypes.c_void_p
         """
         c_context = ctypes.c_void_p()
         c_context_p = ctypes.c_void_p(ctypes.addressof(c_context))
@@ -309,7 +364,7 @@ class AscendRTSApi:
             ctypes.c_uint32(rts_info.RT_CONTEXT_MODE[context_mode]),
             ctypes.c_int32(self.device_id),
         )
-        self.parse_error(rt_error, "rtCtxCreate")
+        self._check_rt_error(rt_error, "rtCtxCreate")
         self.context = c_context
         self.context_storage.append(c_context)
         return c_context
@@ -327,21 +382,18 @@ class AscendRTSApi:
         -------
         None
         """
+        target_context = self.context if c_context is None else c_context
+        stored_context = self._find_stored_context(target_context)
+        if stored_context is None:
+            raise ValueError(
+                "Input context does not exist in current interface's context storage"
+            )
         self.rtsdll.rtCtxDestroy.restype = ctypes.c_uint64
-        if c_context is None:
-            if self.context not in self.context_storage:
-                raise ValueError(
-                    "Input context does not exist in current interface's context storage"
-                )
-            rt_error = self.rtsdll.rtCtxDestroy(self.context)
-        else:
-            if c_context not in self.context_storage:
-                raise ValueError(
-                    "Input context does not exist in current interface's context storage"
-                )
-            rt_error = self.rtsdll.rtCtxDestroy(c_context)
-        self.parse_error(rt_error, "rtCtxDestroy")
-        self.context = None
+        rt_error = self.rtsdll.rtCtxDestroy(stored_context)
+        self._check_rt_error(rt_error, "rtCtxDestroy")
+        self.context_storage.remove(stored_context)
+        if self._is_same_context(self.context, stored_context):
+            self.context = None
 
     def set_context(self, c_context: ctypes.c_void_p):
         """
@@ -356,14 +408,15 @@ class AscendRTSApi:
         -------
         None
         """
-        if c_context not in self.context_storage:
+        stored_context = self._find_stored_context(c_context)
+        if stored_context is None:
             raise ValueError(
                 "Input context does not exist in current interface's context storage"
             )
         self.rtsdll.rtCtxSetCurrent.restype = ctypes.c_uint64
-        rt_error = self.rtsdll.rtCtxSetCurrent(c_context)
-        self.parse_error(rt_error, "rtCtxSetCurrent")
-        self.context = c_context
+        rt_error = self.rtsdll.rtCtxSetCurrent(stored_context)
+        self._check_rt_error(rt_error, "rtCtxSetCurrent")
+        self.context = stored_context
 
     def create_stream(self, priority: int = 0) -> ctypes.c_void_p:
         """
@@ -402,6 +455,22 @@ class AscendRTSApi:
         rt_error = self.rtsdll.rtStreamDestroy(stream)
         self.parse_error(rt_error, "rtStreamDestroy")
 
+    def _registered_binary_key(
+        self, rts_binary_handle: ctypes.c_void_p
+    ) -> Optional[int]:
+        if not isinstance(rts_binary_handle, ctypes.c_void_p):
+            raise ValueError(
+                "Input binary handle must be a ctypes.c_void_p, got %s"
+                % type(rts_binary_handle)
+            )
+        handle_key = rts_binary_handle.value
+        if handle_key not in self.kernel_binary_storage:
+            raise ValueError(
+                "Input binary handle does not exist in current interface's "
+                "kernel binary storage"
+            )
+        return handle_key
+
     def register_device_binary_kernel(
         self, kernel_path: str, magic="RT_DEV_BINARY_MAGIC_ELF"
     ):
@@ -435,7 +504,7 @@ class AscendRTSApi:
             ctypes.c_void_p(ctypes.addressof(rts_device_binary)),
             ctypes.c_void_p(ctypes.addressof(rts_binary_handle)),
         )
-        self.parse_error(rt_error, "rtDevBinaryRegister")
+        self._check_rt_error(rt_error, "rtDevBinaryRegister")
         self.kernel_binary_storage[rts_binary_handle.value] = kernel
         return rts_binary_handle
 
@@ -452,13 +521,12 @@ class AscendRTSApi:
         -------
         None
         """
+        handle_key = self._registered_binary_key(rts_binary_handle)
         self.rtsdll.rtDevBinaryUnRegister.restype = ctypes.c_uint64
         rt_error = self.rtsdll.rtDevBinaryUnRegister(rts_binary_handle)
-        self.parse_error(rt_error, "rtDevBinaryUnRegister")
-        del self.kernel_binary_storage[rts_binary_handle.value]
-        if rts_binary_handle.value in self.kernel_name_storage:
-            self.kernel_name_storage[rts_binary_handle.value].clear()
-            del self.kernel_name_storage[rts_binary_handle.value]
+        self._raise_for_rt_error(rt_error, "rtDevBinaryUnRegister")
+        del self.kernel_binary_storage[handle_key]
+        self.kernel_name_storage.pop(handle_key, None)
 
     def register_function(
         self, rts_binary_handle: ctypes.c_void_p, kernel_name: str, func_mode: int
@@ -479,13 +547,11 @@ class AscendRTSApi:
         -------
         function pointer
         """
-        if rts_binary_handle.value not in self.kernel_name_storage:
-            self.kernel_name_storage[rts_binary_handle.value] = []
+        handle_key = self._registered_binary_key(rts_binary_handle)
         kernel_name_bytes = kernel_name.encode("UTF-8")
         c_kernel_name_p = ctypes.c_char_p(kernel_name_bytes)
         c_func_mode = ctypes.c_uint32(func_mode)
         self.rtsdll.rtFunctionRegister.restype = ctypes.c_uint64
-        kernel_name_cache.append(c_kernel_name_p)
         rt_error = self.rtsdll.rtFunctionRegister(
             rts_binary_handle,
             c_kernel_name_p,
@@ -493,10 +559,10 @@ class AscendRTSApi:
             c_kernel_name_p,
             c_func_mode,
         )
-        self.parse_error(
+        self._check_rt_error(
             rt_error, "rtFunctionRegister", ", kernel_name is: %s" % kernel_name
         )
-        self.kernel_name_storage[rts_binary_handle.value].append(kernel_name_bytes)
+        self.kernel_name_storage.setdefault(handle_key, []).append(c_kernel_name_p)
         return c_kernel_name_p
 
     def copy_bin_file_to_hbm(self, bin_path: str) -> ctypes.c_void_p:
@@ -514,6 +580,26 @@ class AscendRTSApi:
         """
         data = file_util.read_file(bin_path, 34359738368)
         return self.copy_bin_to_hbm(data)
+
+    def _free_memory(self, rt_api_name: str, c_memory_p: ctypes.c_void_p) -> int:
+        free_fn = getattr(self.rtsdll, rt_api_name)
+        free_fn.restype = ctypes.c_uint64
+        return self._normalize_rt_error(free_fn(c_memory_p))
+
+    def _safe_free(
+        self, rt_api_name: str, c_memory_p: ctypes.c_void_p, operation: str
+    ) -> None:
+        try:
+            rt_error = self._free_memory(rt_api_name, c_memory_p)
+        except Exception as free_err:
+            detail = f"{type(free_err).__name__}: {free_err}"
+        else:
+            if not rt_error:
+                return
+            detail = f"rt_error={rt_error:#x}"
+        utils.print_warn_log(
+            f"Memory cleanup failed in {operation} ({rt_api_name}): {detail}"
+        )
 
     def copy_bin_to_hbm(self, data: bytes) -> ctypes.c_void_p:
         """
@@ -536,7 +622,6 @@ class AscendRTSApi:
 
         real_mem_len = int(math.ceil(len(data) / 32) * 32 + 32)
         pad_len = real_mem_len - len(data)
-        # dirty data
         random_bytes = secrets.token_bytes(pad_len)
         data = data + random_bytes
         try:
@@ -551,9 +636,13 @@ class AscendRTSApi:
                 )
             )
             raise
-        self.memcpy(
-            c_memory_p, real_mem_len, data, len(data), "RT_MEMCPY_HOST_TO_DEVICE"
-        )
+        try:
+            self.memcpy(
+                c_memory_p, real_mem_len, data, len(data), "RT_MEMCPY_HOST_TO_DEVICE"
+            )
+        except BaseException:
+            self._safe_free("rtFree", c_memory_p, "copy_bin_to_hbm")
+            raise
         return c_memory_p
 
     def get_data_from_hbm(self, c_memory_p: ctypes.c_void_p, data_size: int):
@@ -569,22 +658,34 @@ class AscendRTSApi:
 
         Returns
         -------
-        data: bytes
-            binary data
+        data: bytes or ctypes.Array
+            Above 8192 bytes this is a view valid only until host_free.
         pointer: ctypes.c_void_p
-            hbm buffer pointer
+            Host allocation owned by the caller. Release it with host_free.
         """
         if not isinstance(c_memory_p, ctypes.c_void_p):
             c_memory_p = ctypes.c_void_p(c_memory_p)
         c_buffer_p = self.host_malloc(data_size)
-        self.memcpy(
-            c_buffer_p, data_size, c_memory_p, data_size, "RT_MEMCPY_DEVICE_TO_HOST"
-        )
-        if data_size > 8192:
-            c_buffer = (ctypes.c_char * data_size).from_address(c_buffer_p.value)
-        else:
-            c_buffer = ctypes.string_at(c_buffer_p, data_size)
+        try:
+            self.memcpy(
+                c_buffer_p, data_size, c_memory_p, data_size, "RT_MEMCPY_DEVICE_TO_HOST"
+            )
+            if data_size > 8192:
+                c_buffer = (ctypes.c_char * data_size).from_address(c_buffer_p.value)
+            else:
+                c_buffer = ctypes.string_at(c_buffer_p, data_size)
+        except BaseException:
+            self._safe_free("rtFreeHost", c_buffer_p, "get_data_from_hbm")
+            raise
         return c_buffer, c_buffer_p
+
+    @staticmethod
+    def _to_memcpy_src_ptr(data: Union[bytes, ctypes.c_void_p]):
+        if isinstance(data, bytes):
+            return ctypes.c_char_p(data)
+        if isinstance(data, ctypes.c_void_p):
+            return data
+        raise TypeError("Runtime function memcpy supports bytes or c_void_p only!")
 
     # 'pylint: disable=unused-argument
     def memcpy(
@@ -613,61 +714,78 @@ class AscendRTSApi:
             memcpy_kind default is "RT_MEMCPY_HOST_TO_HOST", see rts_info.rt_memcpy_kind
         retry_count: int, optional
             retry count, don't set it, if failed will retry 3 times
-        Returns
-        -------
-
         """
-        if isinstance(data, bytes):
-            c_data_p = ctypes.c_char_p(data)
-        elif isinstance(data, ctypes.c_void_p):
-            c_data_p = data
-        else:
-            raise TypeError("Runtime function memcpy supports bytes or c_void_p only!")
-        c_data_size = ctypes.c_uint64(data_size)
-        c_memory_size = ctypes.c_uint64(memory_size)
+        self._validate_uint64_size(memory_size, "memcpy memory_size")
+        self._validate_uint64_size(data_size, "memcpy data_size")
+        c_data_p = self._to_memcpy_src_ptr(data)
         self.rtsdll.rtMemcpy.restype = ctypes.c_uint64
         rt_error = self.rtsdll.rtMemcpy(
             c_memory_p,
-            c_memory_size,
+            ctypes.c_uint64(memory_size),
             c_data_p,
-            c_data_size,
+            ctypes.c_uint64(data_size),
             rts_info.RT_MEMCPY_KIND[memcpy_kind],
         )
         try:
-            self.parse_error(rt_error, "rtMemcpy")
+            self._check_rt_error(rt_error, "rtMemcpy")
         except RuntimeError as err:
-            if retry_count < 3:
-                retry_count += 1
-                time.sleep(1)
-                self.memcpy(
-                    c_memory_p, memory_size, data, data_size, memcpy_kind, retry_count
-                )
-            else:
+            if retry_count >= 3:
                 raise RuntimeError("After three retries, memcpy still fails") from err
+            time.sleep(1)
+            self.memcpy(
+                c_memory_p, memory_size, data, data_size, memcpy_kind, retry_count + 1
+            )
+
+    @staticmethod
+    def _validate_uint32(value: int, field_name: str) -> None:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(
+                "Invalid %s value type, expected int: %s" % (field_name, type(value))
+            )
+        if not 0 <= value <= UINT32_MAX:
+            raise RuntimeError(
+                "Invalid %s value, out of uint32_t range: %d" % (field_name, value)
+            )
+
+    @staticmethod
+    def _validate_uint64_size(value: int, field_name: str) -> None:
+        if type(value) is not int:
+            raise TypeError(f"Invalid {field_name}, expected int")
+        if not 0 <= value <= UINT64_MAX:
+            raise ValueError(
+                f"Invalid {field_name} value {value}, "
+                f"out of uint64_t range [0, {UINT64_MAX}]"
+            )
 
     def memset(
         self, c_memory_p: ctypes.c_void_p, memory_size: int, data: int, count: int
     ):
         """
-        Set memory value with uint32_t value
+        Fill memory with rtMemset
 
         Parameters
         ----------
         c_memory_p: ctypes.c_void_p
             a void* to the memory
         memory_size: int
-            size of the memory
+            destination capacity in bytes
         data: int
             uint32_t value used to fill the memory
         count: int
-            number of values you want to fill
+            number of bytes to fill
 
         Returns
         -------
         None
         """
-        if 0xFFFFFFFF < data < 0:
-            raise RuntimeError("Invalid memset value, out of uint32_t range: %d" % data)
+        self._validate_uint32(data, "memset")
+        self._validate_uint64_size(memory_size, "memset memory_size")
+        self._validate_uint64_size(count, "memset count")
+        if count > memory_size:
+            raise ValueError(
+                f"memset count {count} exceeds memory_size {memory_size} in bytes; "
+                "expected 0 <= count <= memory_size"
+            )
         c_data_size = ctypes.c_uint64(count)
         c_data = ctypes.c_uint32(data)
         c_memory_size = ctypes.c_uint64(memory_size)
@@ -715,6 +833,7 @@ class AscendRTSApi:
         -------
         hbm buffer pointer
         """
+        self._validate_uint64_size(memory_size, "malloc memory_size")
         c_memory_p = ctypes.c_void_p()
         c_memory_size = ctypes.c_uint64(memory_size)
         self.rtsdll.rtMalloc.restype = ctypes.c_uint64
@@ -724,17 +843,20 @@ class AscendRTSApi:
             rts_info.RT_MEMORY_TYPE[memory_type]
             | rts_info.RT_MEMORY_POLICY[memory_policy],
         )
-        self.parse_error(
+        self._check_rt_error(
             rt_error, "rtMalloc", ", trying to allocate %d bytes" % memory_size
         )
-        # dirty data
-        self.memcpy(
-            c_memory_p,
-            memory_size,
-            secrets.token_bytes(memory_size),
-            memory_size,
-            "RT_MEMCPY_HOST_TO_DEVICE",
-        )
+        try:
+            self.memcpy(
+                c_memory_p,
+                memory_size,
+                secrets.token_bytes(memory_size),
+                memory_size,
+                "RT_MEMCPY_HOST_TO_DEVICE",
+            )
+        except BaseException:
+            self._safe_free("rtFree", c_memory_p, "malloc")
+            raise
         return c_memory_p
 
     def host_malloc(self, memory_size: int) -> ctypes.c_void_p:
@@ -751,14 +873,15 @@ class AscendRTSApi:
         -------
         hbm buffer pointer
         """
+        self._validate_uint64_size(memory_size, "host_malloc memory_size")
         c_memory_p = ctypes.c_void_p()
         c_memory_size = ctypes.c_uint64(memory_size)
         self.rtsdll.rtMallocHost.restype = ctypes.c_uint64
         rt_error = self.rtsdll.rtMallocHost(
             ctypes.c_void_p(ctypes.addressof(c_memory_p)), c_memory_size
         )
-        self.parse_error(
-            rt_error, "rtMallocHost", ", try to  allocate %d bytes" % memory_size
+        self._check_rt_error(
+            rt_error, "rtMallocHost", ", trying to allocate %d bytes" % memory_size
         )
         return c_memory_p
 
@@ -766,16 +889,14 @@ class AscendRTSApi:
         """
         free
         """
-        self.rtsdll.rtFree.restype = ctypes.c_uint64
-        rt_error = self.rtsdll.rtFree(c_memory_p)
+        rt_error = self._free_memory("rtFree", c_memory_p)
         self.parse_error(rt_error, "rtFree")
 
     def host_free(self, c_memory_p: ctypes.c_void_p):
         """
         host free
         """
-        self.rtsdll.rtFreeHost.restype = ctypes.c_uint64
-        rt_error = self.rtsdll.rtFreeHost(c_memory_p)
+        rt_error = self._free_memory("rtFreeHost", c_memory_p)
         self.parse_error(rt_error, "rtFreeHost")
 
     def launch_kernel(
@@ -826,10 +947,12 @@ class AscendRTSApi:
         """
         if device_id is None:
             device_id = self.device_id
-        self.rtsdll.rtDeviceReset.restype = ctypes.c_uint64
-        rt_error = self.rtsdll.rtDeviceReset(ctypes.c_int32(device_id))
-        self.parse_error(rt_error, "rtDeviceReset")
-        self._clear_env()
+        try:
+            self.rtsdll.rtDeviceReset.restype = ctypes.c_uint64
+            rt_error = self.rtsdll.rtDeviceReset(ctypes.c_int32(device_id))
+            self.parse_error(rt_error, "rtDeviceReset")
+        finally:
+            self._clear_env()
 
     def start_online_profiling(self, stream: ctypes.c_uint64, profiling_count: int):
         """
@@ -868,12 +991,29 @@ class AscendRTSApi:
             else:
                 return INVALID_VALUE
         if error_code >= len(rts_info.RT_ERROR_CODE_DICT[error_type]):
-            utils.print_error_log(
-                "Received invalid runtime error code: "
-                + hex(0x07000000 + error_type + error_code)
-            )
             return INVALID_VALUE
         return rts_info.RT_ERROR_CODE_DICT[error_type][error_code]
+
+    @staticmethod
+    def _normalize_rt_error(rt_error) -> int:
+        if isinstance(rt_error, ctypes.c_uint64):
+            return rt_error.value
+        if isinstance(rt_error, int) and not isinstance(rt_error, bool):
+            return rt_error
+        raise TypeError("Invalid rt_error type %s" % str(type(rt_error)))
+
+    def _check_rt_error(self, rt_error, rt_api_name: str, extra_info: str = "") -> None:
+        self.parse_error(rt_error, rt_api_name, extra_info)
+        self._raise_for_rt_error(rt_error, rt_api_name, extra_info)
+
+    def _raise_for_rt_error(
+        self, rt_error, rt_api_name: str, extra_info: str = ""
+    ) -> None:
+        error_code = self._normalize_rt_error(rt_error)
+        if error_code:
+            raise RuntimeError(
+                f"Runtime API call {rt_api_name}() failed with error code: {error_code:#x}{extra_info}"
+            )
 
     def parse_error(
         self, rt_error: ctypes.c_uint64, rt_api_name: str, extra_info: str = ""
@@ -881,26 +1021,25 @@ class AscendRTSApi:
         """
         parse error
         """
-        if isinstance(rt_error, ctypes.c_uint64):
-            rt_error = rt_error.value
-        elif isinstance(rt_error, int):
-            pass
-        else:
-            raise TypeError("Invalid rt_error type %s" % str(type(rt_error)))
+        rt_error = self._normalize_rt_error(rt_error)
         if rt_error == 0x00:
             logger.log_info("Runtime API call %s() success." % rt_api_name)
             return
 
         rt_error_magic = rt_error & 0xFF000000
         if rt_error_magic != 0x07000000 and not self.camodel:
+            extra_info = f" from {rt_api_name}(){extra_info}"
             utils.print_error_log(
                 "Received invalid runtime error code: " + hex(rt_error) + extra_info
             )
             return
+        self._log_runtime_error(rt_error, rt_api_name, extra_info)
+
+    def _log_runtime_error(self, rt_error: int, rt_api_name: str, extra_info: str):
         rt_error_type = rt_error & 0x00FF0000
         if rt_error_type not in rts_info.RT_ERROR_CODE_DICT and not self.camodel:
             utils.print_error_log(
-                "Received invalid runtime error type: " + hex(rt_error) + extra_info
+                f"Invalid runtime error type from {rt_api_name}(): {rt_error:#x}{extra_info}"
             )
             return
         rt_error_code = rt_error & 0x0000FFFF
@@ -909,7 +1048,7 @@ class AscendRTSApi:
             + rt_api_name
             + "() failed: "
             + self._parse_error_code(rt_error_type, rt_error_code)
-            + extra_info
+            + f" ({rt_error:#x}){extra_info}"
         )
         return
 
@@ -928,7 +1067,7 @@ class AscendRTSApi:
         self.parse_error(rt_error, "rtMemGetInfoEx")
         return _free[0], _total[0]
 
-    def register_kernel_launch_fill_func(self):
+    def _make_kernel_launch_callback(self):
         def update_op_system_run_cfg(
             cfg_addr_ptr: ctypes.c_void_p, cfg_len: ctypes.c_uint32
         ):
@@ -940,15 +1079,21 @@ class AscendRTSApi:
                     f"expected length >= {ctypes.sizeof(ctypes.c_size_t)}"
                 )
                 return rts_info.ACL_ERROR_RT_PARAM_INVALID
-            dev_id = ctypes.c_int32(0)
-            self.rtsdll.rtGetDevice.restype = ctypes.c_int32
-            rt_err = self.rtsdll.rtGetDevice(ctypes.byref(dev_id))
-            if rt_err != rts_info.RT_ERROR_NONE:
-                utils.print_error_log(
-                    f"Can not get device id, runtime errorCode is {rt_err}"
-                )
-                return rt_err
-            offset = ctypes.c_uint64(0)
+            return self._fill_kernel_config(cfg_addr_ptr)
+
+        callback_type = ctypes.CFUNCTYPE(
+            ctypes.c_int32, ctypes.c_void_p, ctypes.c_uint32
+        )
+        return callback_type(update_op_system_run_cfg)
+
+    def _fill_kernel_config(self, cfg_addr_ptr):
+        dev_id = ctypes.c_int32(0)
+        offset = ctypes.c_uint64(0)
+        self.rtsdll.rtGetDevice.restype = ctypes.c_int32
+        rt_err = self.rtsdll.rtGetDevice(ctypes.byref(dev_id))
+        if rt_err != rts_info.RT_ERROR_NONE:
+            utils.print_error_log(f"rtGetDevice failed with error code {rt_err}")
+        else:
             self.rtsdll.rtGetL2CacheOffset.restype = ctypes.c_int32
             rt_err = self.rtsdll.rtGetL2CacheOffset(dev_id, ctypes.byref(offset))
             if rt_err != rts_info.RT_ERROR_NONE:
@@ -958,24 +1103,21 @@ class AscendRTSApi:
                     )
                 else:
                     utils.print_error_log(
-                        f"Can not get l2 cache offset, runtime errorCode is {rt_err}, device id = {dev_id.value}"
+                        f"rtGetL2CacheOffset failed for device {dev_id.value} "
+                        f"with error code {rt_err}"
                     )
-                return rt_err
-            addr_ptr = ctypes.cast(cfg_addr_ptr, ctypes.POINTER(ctypes.c_uint64))
-            addr_ptr[0] = offset
-            utils.print_info_log(
-                f"Execute UpdateOpSystemRunCfg successfully, l2 cache offset is {offset.value}, "
-                f"device id = {dev_id.value}"
-            )
-            return rts_info.ACL_RT_SUCCESS
+            else:
+                addr_ptr = ctypes.cast(cfg_addr_ptr, ctypes.POINTER(ctypes.c_uint64))
+                addr_ptr[0] = offset
+                utils.print_info_log(
+                    f"Execute UpdateOpSystemRunCfg successfully, l2 cache offset is {offset.value}, "
+                    f"device id = {dev_id.value}"
+                )
+        return rt_err
 
-        callback_type = ctypes.CFUNCTYPE(
-            ctypes.c_int32, ctypes.c_void_p, ctypes.c_uint32
-        )
-        self.update_op_system_run_cfg_callback = callback_type(update_op_system_run_cfg)
-        auto_uc_memory = os.getenv("AUTO_USE_UC_MEMORY")
-        auto_uc_memory_value_one = "1"
-        if not auto_uc_memory or auto_uc_memory == auto_uc_memory_value_one:
+    def register_kernel_launch_fill_func(self):
+        self.update_op_system_run_cfg_callback = self._make_kernel_launch_callback()
+        if os.getenv("AUTO_USE_UC_MEMORY") in (None, "", "1"):
             self.rtsdll.rtRegKernelLaunchFillFunc.restype = ctypes.c_uint64
             g_op_system_run_cfg = "g_opSystemRunCfg".encode("UTF-8")
             g_op_system_run_cfg_p = ctypes.c_char_p(g_op_system_run_cfg)

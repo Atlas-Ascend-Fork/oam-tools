@@ -392,6 +392,7 @@ class AscendOpKernelRunner:
         self.ascend_device.set_device(device_id=device_id)
         self._stream = self.ascend_device.create_stream()
         self._kernel_params = []
+        self._registered_binaries = []
         self.profiling = profiling
         self.profiling_times = profiling_times
         self.has_subptr = None
@@ -412,9 +413,32 @@ class AscendOpKernelRunner:
 
     def __exit__(self, exc_type, exc_value, exc_traceback):
         for kernel_param in self._kernel_params:
-            kernel_param.release_device()
-        self.ascend_device.destroy_stream(self._stream)
-        self.ascend_device.reset(self.device_id)
+            self._cleanup("release_device", kernel_param.release_device)
+        for kernel, handle in self._registered_binaries:
+            self._cleanup(
+                f"unregister_device_binary_kernel ({kernel.bin_path})",
+                self._unregister_binary,
+                kernel,
+                handle,
+            )
+        self._registered_binaries.clear()
+        self._cleanup("destroy_stream", self.ascend_device.destroy_stream, self._stream)
+        self._cleanup("reset", self.ascend_device.reset, self.device_id)
+
+    def _unregister_binary(self, kernel, handle):
+        try:
+            self.ascend_device.unregister_device_binary_kernel(handle)
+        finally:
+            kernel.set_stub_func_p(None)
+
+    @staticmethod
+    def _cleanup(operation, release, *args):
+        try:
+            release(*args)
+        except Exception as err:
+            utils.print_warn_log(
+                f"Runner cleanup failed in {operation}: {type(err).__name__}: {err}"
+            )
 
     def build_kernel_param(
         self, data, shape=None, dtype=None, mode="magic"
@@ -736,37 +760,36 @@ class AscendOpKernelRunner:
             )
         kernel_args.append(out_hbm_pointer)
 
+    def _register_kernel(self, kernel: AscendOpKernel, tiling_key):
+        handle = self.ascend_device.register_device_binary_kernel(
+            kernel.bin_path, magic=kernel.magic
+        )
+        if handle:
+            self._registered_binaries.append((kernel, handle))
+        name = kernel.stub_func_name
+        function_name = name if name.endswith("kernel0") else f"{name}_{tiling_key}"
+        try:
+            stub = self.ascend_device.register_function(handle, function_name, 0)
+        except RuntimeError:
+            stub = self.ascend_device.register_function(handle, f"{name}__kernel0", 0)
+        kernel.set_stub_func_p(stub)
+
     def _execute_kernel(
         self, kernel: AscendOpKernel, kernel_args, block_dim, tiling_key
     ) -> [int, int]:
+        iterations = 1
         if self.profiling:
-            self.ascend_device.start_online_profiling(
-                self._stream, self.profiling_times
-            )
+            iterations = self.profiling_times
+            self.ascend_device.start_online_profiling(self._stream, iterations)
         if not kernel.is_registered_to_device():
-            registered_binary = self.ascend_device.register_device_binary_kernel(
-                kernel.bin_path, magic=kernel.magic
-            )
-            try:
-                if kernel.stub_func_name.endswith("kernel0"):
-                    stub_func_p = self.ascend_device.register_function(
-                        registered_binary, f"{kernel.stub_func_name}", 0
-                    )
-                else:
-                    stub_func_p = self.ascend_device.register_function(
-                        registered_binary, f"{kernel.stub_func_name}_{tiling_key}", 0
-                    )
-            except RuntimeError:
-                stub_func_p = self.ascend_device.register_function(
-                    registered_binary, f"{kernel.stub_func_name}__kernel0", 0
-                )
-            kernel.set_stub_func_p(stub_func_p)
+            self._register_kernel(kernel, tiling_key)
+        return self._launch_kernel(kernel, kernel_args, block_dim, iterations)
 
-        def _execute_kernel() -> [int, int]:
-            _hex_knl_args = []
-            for _args in kernel_args:
-                _hex_knl_args.append(hex(_args))
-            l_ret = self.ascend_device.launch_kernel(
+    def _launch_kernel(self, kernel, kernel_args, block_dim, iterations):
+        launch_ret = 0
+        sync_ret = 0
+        for _ in range(iterations):
+            launch = self.ascend_device.launch_kernel(
                 kernel.stub_func_p,
                 block_dim,
                 kernel_args,
@@ -774,26 +797,20 @@ class AscendOpKernelRunner:
                 None,
                 self._stream,
             )
-            s_ret = self.ascend_device.synchronize_with_stream(self._stream)
-            return l_ret, s_ret
-
-        launch_ret = 0
-        sync_ret = 0
-        if self.profiling:
-            for _ in range(self.profiling_times):
-                _l_ret, _s_ret = _execute_kernel()
-                launch_ret = launch_ret if launch_ret != 0 else _l_ret
-                sync_ret = sync_ret if sync_ret != 0 else _s_ret
-        else:
-            launch_ret, sync_ret = _execute_kernel()
+            sync = self.ascend_device.synchronize_with_stream(self._stream)
+            launch_ret = launch_ret or launch
+            sync_ret = sync_ret or sync
         return [launch_ret, sync_ret]
 
     def _check_magic(self, pointer, position) -> bool:
-        c_buffer, _ = self.ascend_device.get_data_from_hbm(
+        c_buffer, host_ptr = self.ascend_device.get_data_from_hbm(
             pointer, AscendOpKernel.MagicMemorySize
         )
-        magic = np.frombuffer(c_buffer, dtype=np.int8)
-        if np.any(np.any(magic != AscendOpKernel.MagicData)):
+        try:
+            magic = np.frombuffer(bytes(c_buffer), dtype=np.int8)
+        finally:
+            self.ascend_device.host_free(host_ptr)
+        if np.any(magic != AscendOpKernel.MagicData):
             utils.print_info_log(f"{position} magic memory: {magic}")
             return True
         return False

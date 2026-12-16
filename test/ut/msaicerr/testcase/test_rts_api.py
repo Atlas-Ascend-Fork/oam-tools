@@ -137,12 +137,10 @@ class TestClassAscendOpKernelRunner:
     def test_memcpy_failed(self, mocker, rts_api):
         mocker.patch.object(rts_api, "parse_error", side_effect=RuntimeError("test"))
         mocker.patch.object(rts_api.rtsdll, "rtMemcpy", return_value=0)
-        try:
+        mocker.patch("time.sleep")
+        with pytest.raises(RuntimeError, match="After three retries"):
             rts_api.memcpy(ctypes.c_void_p(0), 1, b"0x00", 1)
-        except RuntimeError:
-            assert True
-        else:
-            assert False
+        assert rts_api.rtsdll.rtMemcpy.call_count == 4
 
     def test_init_simulator_so_path(self, mocker, rts_api):
         with pytest.raises(RuntimeError):
@@ -155,10 +153,8 @@ class TestClassAscendOpKernelRunner:
             rts_api, "_init_simulator_so_path"
         )("pv", "soc_version", "/lib/path")
         assert len(so_full_path_list) == 4
-        assert (
-            addition_ld_lib_path
-            == "/usr/lib/path/soc_version/lib:/usr/lib/path/common/data"
-        )
+        root = os.path.realpath("/lib/path")
+        assert addition_ld_lib_path == f"{root}/soc_version/lib:{root}/common/data"
 
         with pytest.raises(RuntimeError):
             mocker.patch("os.path.exists", side_effect=[True, False, False])
@@ -270,11 +266,11 @@ class TestClassAscendOpKernelRunner:
     def test_register_function(self, mocker, rts_api):
         mocker.patch.object(rts_api.rtsdll, "rtFunctionRegister", return_value=0)
 
-        ptr = ctypes.c_void_p(0)
-        rts_api.register_function(ptr, "kernel_name", 0)
-
-        rts_api.kernel_name_storage = {ptr.value: Mock()}
-        rts_api.register_function(ptr, "kernel_name", 0)
+        ptr = ctypes.c_void_p(0x4000)
+        rts_api.kernel_binary_storage[ptr.value] = b"kernel"
+        first = rts_api.register_function(ptr, "kernel_name", 0)
+        second = rts_api.register_function(ptr, "kernel_name", 0)
+        assert rts_api.kernel_name_storage[ptr.value] == [first, second]
 
     def test_copy_bin_file_to_hbm(self, mocker, rts_api):
         with pytest.raises(TypeError):
@@ -299,17 +295,19 @@ class TestClassAscendOpKernelRunner:
             mocker.patch.object(rts_api, "malloc", side_effect=[OSError])
             res = rts_api.copy_bin_file_to_hbm("/bin/path")
 
-    def test_get_data_from_hbm(self, mocker, rts_api):
-        mocker.patch.object(rts_api.rtsdll, "rtMallocHost", return_value=0)
-        ptr = ctypes.c_void_p(0)
-        mocker.patch.object(rts_api, "memcpy", return_value=1)
-
-        res = rts_api.get_data_from_hbm(0, 10)
-        assert len(res) == 2
-
-        ptr = ctypes.c_void_p(0)
-        res = rts_api.get_data_from_hbm(ptr, 10)
-        assert len(res) == 2
+    @pytest.mark.parametrize("src", [0x1000, ctypes.c_void_p(0x1000)])
+    @pytest.mark.parametrize("size", [10, 8193])
+    def test_get_data_from_hbm(self, mocker, rts_api, src, size):
+        payload = bytes(i % 256 for i in range(size))
+        buffer = ctypes.create_string_buffer(payload)
+        ptr = ctypes.c_void_p(ctypes.addressof(buffer))
+        mocker.patch.object(rts_api, "host_malloc", return_value=ptr)
+        copy = mocker.patch.object(rts_api, "memcpy")
+        data, host_ptr = rts_api.get_data_from_hbm(src, size)
+        assert host_ptr is ptr
+        assert isinstance(data, bytes if size <= 8192 else ctypes.Array)
+        assert bytes(data) == payload
+        assert copy.call_args[0][2].value == 0x1000
 
     def test_memset(self, mocker, rts_api):
         mocker.patch.object(rts_api.rtsdll, "rtMemset", return_value=0)

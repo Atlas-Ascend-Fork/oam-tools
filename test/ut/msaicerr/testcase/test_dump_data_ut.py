@@ -195,15 +195,16 @@ class TestUtilsMethods(CommonAssert):
             big_dump_parser.check_argument_valid()
         self.assertEqual(str(exc_info.value), "[2] invalid input path")
 
-    def test_parse_dump_to_json_load_so_failed(self):
+    def test_parse_dump_to_json_load_so_failed(self, capsys):
         big_dump_parser = BigDumpDataParser(dump_file)
+        big_dump_parser.parse_dump_so = str(self.temp / "missing_parser.so")
         create_dump_file(dump_file, 10, 200)
         with pytest.raises(AicErrException) as exc_info:
             getattr(big_dump_parser, "_parse_dump_to_json")()
-        # 本机装有 CANN 时 so 可正常加载，此用例实际走到 proto 解析失败分支，
-        # 错误码须是 dump 数据非法(4)而非库加载失败(3)；so 加载失败分支由
-        # test_parse_dump_to_json_check_path / load_func_failed 覆盖
-        self.assertEqual(str(exc_info.value), "[4] invalid or corrupted dump file")
+        self.assertEqual(
+            str(exc_info.value), "[3] failed to load the parser or runtime library"
+        )
+        assert big_dump_parser.parse_dump_so in capsys.readouterr().out
 
     def test_parse_dump_to_json_check_path(self, mocker):
         big_dump_parser = BigDumpDataParser(dump_file)
