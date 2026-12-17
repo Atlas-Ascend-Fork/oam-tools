@@ -27,10 +27,16 @@ ADD_SUB = " +-"
 SUB_ADD = "-+ "
 
 
+def _char_width(char):
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
 def display_width(text):
-    """Terminal columns a string occupies: CJK glyphs are two columns wide."""
-    return sum(
-        2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text
+    """Terminal columns the widest physical line of a string occupies: CJK
+    glyphs are two columns wide, and an embedded newline starts a new line."""
+    return max(
+        (sum(_char_width(ch) for ch in line) for line in str(text).splitlines()),
+        default=0,
     )
 
 
@@ -40,21 +46,29 @@ def format_cell(cell, width, fillchar=" "):
 
 
 def _split_cell(cell, width):
+    """Wrap a cell into one entry per physical line, honouring display width.
+
+    A newline inside the value starts a new table row (like a wrapped line), so
+    the caller keeps every printed line at the same display width; without this
+    the extra text is printed past the border and the column widths are
+    computed from the newline-joined string.
+    """
     cell = str(cell)
     if not cell:
         return [""]
     chunks = []
-    current = ""
-    current_width = 0
-    for char in cell:
-        char_width = 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
-        if current_width + char_width > width and current:
-            chunks.append(current)
-            current = ""
-            current_width = 0
-        current += char
-        current_width += char_width
-    chunks.append(current)
+    for line in cell.splitlines():
+        current = ""
+        current_width = 0
+        for char in line:
+            char_width = _char_width(char)
+            if current_width + char_width > width and current:
+                chunks.append(current)
+                current = ""
+                current_width = 0
+            current += char
+            current_width += char_width
+        chunks.append(current)
     return chunks
 
 

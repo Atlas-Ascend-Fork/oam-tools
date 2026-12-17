@@ -55,6 +55,44 @@ class TestTableWidth(AssertTest):
         assert display_width("ab") == 2
         assert display_width("中文") == 4
 
+    def test_display_width_uses_the_widest_physical_line(self):
+        assert display_width("a\nbb") == 2
+        assert display_width("中文\nab") == 4
+        assert display_width("") == 0
+
+    def test_newline_in_cell_starts_a_new_aligned_row(self):
+        # Driver and error strings may carry newlines. Counting them as one
+        # column printed the tail past the border, and the column width was
+        # taken from the newline-joined text, so the report lost alignment.
+        report = generate_report(
+            [["Key", "Value"]],
+            {"none": [["status", "line1\nline2"], ["ok", "fine"]]},
+            split_line=True,
+        )
+        widths = {display_width(line) for line in report.splitlines() if line.strip()}
+        assert len(widths) == 1, sorted(widths)
+        rows = [ln for ln in report.splitlines() if "line1" in ln or "line2" in ln]
+        assert len(rows) == 2, rows
+        assert all(ln.startswith(" | ") and ln.endswith(" |") for ln in rows), rows
+
+    def test_crlf_and_cr_in_cell_start_a_new_aligned_row(self):
+        # A stray carriage return moves the cursor to the start of the line and
+        # lets the rest of the row overwrite the table prefix.
+        for value in ("line1\r\nline2", "line1\rline2"):
+            report = generate_report(
+                [["Key", "Value"]],
+                {"none": [["status", value], ["ok", "fine"]]},
+                split_line=True,
+            )
+            assert "\r" not in report
+            widths = {
+                display_width(line) for line in report.splitlines() if line.strip()
+            }
+            assert len(widths) == 1, sorted(widths)
+            rows = [ln for ln in report.splitlines() if "line1" in ln or "line2" in ln]
+            assert len(rows) == 2, rows
+            assert all(ln.startswith(" | ") and ln.endswith(" |") for ln in rows), rows
+
 
 class TestTraceShowMode(AssertTest):
     def test_binary_and_hex_still_convert_numbers(self):
