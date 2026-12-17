@@ -576,19 +576,22 @@ def collect_trace_op_multiset(config: dict):
 
 def expand_raw_op_indices(raw_ops: dict) -> set:
     """Full set of op indices present in a raw_ops.json (handles compact repeat folding)."""
-    indices = set()
+    return set(iter_raw_op_indices(raw_ops))
+
+
+def iter_raw_op_indices(raw_ops: dict):
+    """Yield captured indices before overlapping rows or repeat ranges collapse."""
     for op in raw_ops.get("operators", []) or []:
         if op.get("repeat"):
             first = op.get("first_index")
             count = op.get("count", 0)
             if first is not None:
                 for k in range(count):
-                    indices.add(first + k)
+                    yield first + k
         else:
             idx = op.get("index")
             if idx is not None:
-                indices.add(idx)
-    return indices
+                yield idx
 
 
 def raw_op_kind_by_index(raw_ops: dict) -> dict:

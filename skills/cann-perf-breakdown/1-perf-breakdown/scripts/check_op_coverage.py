@@ -28,6 +28,8 @@ Reports (never lets missing and duplicate cancel out):
   C4 unmapped-without-reason: unmapped_ops entry missing reason      -> error
   C5 optional shape_semantic missing on a registered kernel          -> info
 
+  C8 duplicate raw index: ambiguous identity in the captured operators -> error
+
 Legacy v1 configs: emits a single info issue and computes best-effort union of
 leaf op_indices (no extrapolation, no pass/fail promotion). Use migrate_config.py
 to convert to v2 for real coverage accounting.
@@ -35,6 +37,7 @@ to convert to v2 for real coverage accounting.
 --json prints one JSON object. Exit code nonzero if any error.
 """
 import argparse
+from collections import Counter
 import json
 import os
 import sys
@@ -91,7 +94,12 @@ def collect_registered_kernels(config: dict):
 
 def check_coverage_v2(config: dict, raw_ops: dict, allow_unmapped: bool = False):
     issues = []
-    raw_indices = bc.expand_raw_op_indices(raw_ops)
+    counts = Counter(bc.iter_raw_op_indices(raw_ops))
+    raw_indices = set(counts)
+    for idx, count in counts.items():
+        if count > 1:
+            issues.append(Issue('C8', 'error', f'op_index={idx}',
+                                f'op_index={idx} occurs {count} times in raw_ops'))
     n_ops = len(raw_indices)
     kind_by_idx = bc.raw_op_kind_by_index(raw_ops)
 
