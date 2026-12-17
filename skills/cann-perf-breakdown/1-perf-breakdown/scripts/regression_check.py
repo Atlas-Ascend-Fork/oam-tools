@@ -327,6 +327,9 @@ def main():
     parser.add_argument('--l5', type=float, default=0.95, help='L5 Jaccard threshold')
     parser.add_argument('--l6', type=float, default=0.90, help='L6 Jaccard threshold')
     args = parser.parse_args()
+    for name, threshold in (('--l5', args.l5), ('--l6', args.l6)):
+        if not 0.0 <= threshold <= 1.0:
+            parser.error(f'{name} must be a finite Jaccard threshold in [0, 1], got {threshold!r}')
 
     if not args.baseline and not args.manifest:
         sys.stderr.write('error: one of --baseline or --manifest is required\n')
