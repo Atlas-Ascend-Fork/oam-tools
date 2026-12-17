@@ -156,3 +156,23 @@ def test_computing_bar_and_verdict_never_disagree(ratio):
     colors = BACKGROUND_RE.findall(row)
     assert len(colors) == 1, row
     assert (colors[0] == GREEN) == ("✅ 正常" in row), row
+
+
+@pytest.mark.parametrize(
+    ("ratio", "color"),
+    [
+        (0.19, "#e74c3c"),
+        (0.20, "#e67e22"),
+        (0.35, "#e67e22"),
+        (0.50, "#e67e22"),
+        (0.51, "#27ae60"),
+    ],
+)
+def test_communication_overlap_cell_matches_thresholds(ratio, color):
+    section = GENERATE_HTML.render_comm(
+        {"communication_efficiency": {"overlap_ratio_avg": ratio}}
+    )
+    assert (
+        f"color:{color}"
+        in section.split("overlap_ratio（均值）", 1)[1].split("</span>", 1)[0]
+    )

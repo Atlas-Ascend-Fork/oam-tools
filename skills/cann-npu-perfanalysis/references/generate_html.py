@@ -81,20 +81,33 @@ def progress_bar(value_pct, warn=15, severe=30, higher_is_bad=True, width_scale=
             f'<span style="font-size:12px;color:var(--text-secondary)">{v:.1f}%</span></div>')
 
 
+CELL_SEVERE = 'background:#fdecea;color:#e74c3c;font-weight:600'
+CELL_WARNING = 'background:#fff8e1;color:#e67e22;font-weight:600'
+CELL_NORMAL = 'background:#f0faf4;color:#27ae60'
+
+
 def cell_style(value, warn, severe, higher_is_bad=True, is_pct=False):
     v = float(value) * (100 if is_pct else 1)
     if higher_is_bad:
         if v >= severe:
-            return 'background:#fdecea;color:#e74c3c;font-weight:600'
+            return CELL_SEVERE
         if v >= warn:
-            return 'background:#fff8e1;color:#e67e22;font-weight:600'
-        return 'background:#f0faf4;color:#27ae60'
+            return CELL_WARNING
+        return CELL_NORMAL
     else:
         if v <= severe:
-            return 'background:#fdecea;color:#e74c3c;font-weight:600'
+            return CELL_SEVERE
         if v <= warn:
-            return 'background:#fff8e1;color:#e67e22;font-weight:600'
-        return 'background:#f0faf4;color:#27ae60'
+            return CELL_WARNING
+        return CELL_NORMAL
+
+
+def communication_overlap_style(percent):
+    if percent < 20:
+        return CELL_SEVERE
+    if percent <= 50:
+        return CELL_WARNING
+    return CELL_NORMAL
 
 
 def fmt_us(v):
@@ -439,7 +452,7 @@ def render_comm(d):
         return skip_div(ce.get('skip_reason', '无通信数据'))
     rows = []
     or_ = ce.get('overlap_ratio_avg', 0) * 100
-    or_st = cell_style(or_, 20, 50, higher_is_bad=False)
+    or_st = communication_overlap_style(or_)
     rows.append(('overlap_ratio（均值）', f'<span style="{or_st}">{or_:.2f}%</span>', '目标 > 50%'))
     coll = ce.get('collectives', {})
     coll_str = ', '.join(f'{k}×{v}' for k, v in coll.items() if v)
