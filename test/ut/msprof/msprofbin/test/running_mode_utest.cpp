@@ -1612,6 +1612,17 @@ TEST_F(RUNNING_MODE_UTEST, ExportModeModeParamsCheck)
     EXPECT_EQ(PROFILING_SUCCESS, rMode.ModeParamsCheck());
     params->usedParams = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_SYS_PROFILING, ARGS_EXPORT_ITERATION_ID, ARGS_EXPORT_MODEL_ID};
     EXPECT_EQ(PROFILING_SUCCESS, rMode.ModeParamsCheck());
+
+    // --type=db 与 text/all 对齐：-reports 合法，实际是否下发由 RunExportDbTask 按分析包能力决定。
+    params->exportType = "db";
+    params->usedParams = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_EXPORT_TYPE, ARGS_REPORTS};
+    EXPECT_EQ(PROFILING_SUCCESS, rMode.ModeParamsCheck());
+    // db 仍要求显式 --type。
+    params->usedParams = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_REPORTS};
+    EXPECT_EQ(PROFILING_FAILED, rMode.ModeParamsCheck());
+    // db 不产出 summary，--summary-format 仍判为无效参数。
+    params->usedParams = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_EXPORT_TYPE, ARGS_SUMMARY_FORMAT};
+    EXPECT_EQ(PROFILING_FAILED, rMode.ModeParamsCheck());
 }
 
 TEST_F(RUNNING_MODE_UTEST, ExportModeRunModeTasks)
