@@ -144,3 +144,26 @@ def test_convert_bfloat16_without_ext_raises(mocker, tmp_path):
     mocker.patch.object(DumpDataParser, "_register_ext_dtype", return_value=False)
     with pytest.raises(AicErrException):
         parser.convert_bin_file_to_npy()
+
+
+def test_parse_dump_data_preserves_tiling_data_on_custom_dump(mocker, tmp_path):
+    parser = _make_parser(output_path=str(tmp_path), dump_path=str(tmp_path))
+    main_dump = str(tmp_path / "Op.main.0")
+    custom_dump = str(tmp_path / "Op.main.0.custom.0")
+    parser.custom_dump_files = {custom_dump}
+    parser.parse_types = []
+
+    def fake_big_parser(path):
+        tiling = b"\x01\x02\x03\x04" if path == main_dump else None
+        return SimpleNamespace(parse=lambda: SimpleNamespace(), tiling_data=tiling)
+
+    mocker.patch.object(dump_module, "BigDumpDataParser", side_effect=fake_big_parser)
+    mocker.patch.object(parser, "_get_json_dtypes", return_value={})
+    mocker.patch.object(parser, "_save_dfx_message")
+    mocker.patch.object(parser, "_get_user_tag", return_value="")
+
+    parser.parse_dump_data(main_dump)
+    assert parser.info.tiling_data_bytes == b"\x01\x02\x03\x04"
+
+    parser.parse_dump_data(custom_dump)
+    assert parser.info.tiling_data_bytes == b"\x01\x02\x03\x04"

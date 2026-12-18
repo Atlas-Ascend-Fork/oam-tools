@@ -764,7 +764,8 @@ class DumpDataParser:
             sys.path.append(compare_dir)
             big_dump_data_parser = BigDumpDataParser(dump_file)
             dump_json_data = big_dump_data_parser.parse()
-            self.info.tiling_data_bytes = big_dump_data_parser.tiling_data
+            if dump_file not in self.custom_dump_files:
+                self.info.tiling_data_bytes = big_dump_data_parser.tiling_data
             json_dtype = self._get_json_dtypes()
             # 2. parse dump data
             for parse_type in self.parse_types:
