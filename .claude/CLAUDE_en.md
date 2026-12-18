@@ -65,4 +65,4 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
 
-Important Note: Before starting any work, be sure to carefully read the [AGENTS.md](../AGENTS_en.md) file.
+Important Note: Before starting any work, be sure to carefully read the [AGENTS.md](../AGENTS.md) file.
