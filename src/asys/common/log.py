@@ -40,6 +40,8 @@ _LOG_PREFIX_MAX_BYTES = len("2026-12-31 23:59:59,999 [ASYS] [WARNING]: ")
 MAX_LOG_MSG_BYTES = MAX_LOG_BYTES - _LOG_PREFIX_MAX_BYTES
 # Upper bound of the records emitted for one piece of multi-line output.
 MAX_LOG_LINES = 50
+# Upper bound used when the full output could not be saved to a file.
+MAX_LOG_LINES_UNSAVED = 500
 
 
 def _log(log_func, log_str, force=False):
@@ -80,19 +82,21 @@ def _truncate_bytes(text, max_bytes):
     return encoded[: max_bytes - 3].decode("utf-8", errors="ignore") + "..."
 
 
-def log_lines(log_func, text, hint=""):
+def log_lines(log_func, text, hint="", max_lines=MAX_LOG_LINES):
     """Log multi-line output one record per line.
 
     A record must not contain line breaks or exceed MAX_LOG_BYTES, and the
     records emitted for one call must not grow with the output size, so every
-    line is truncated and at most MAX_LOG_LINES lines are logged. When lines
+    line is truncated and at most `max_lines` lines are logged. When lines
     are left out, a last record says how many, followed by `hint` (for
-    example where the full output is saved).
+    example where the full output is saved). `max_lines` bounds the records
+    of this call and may be raised when the full output could not be saved
+    (for example the disk is full).
     """
     lines = [line for line in (text or "").splitlines() if line.strip()]
-    for line in lines[:MAX_LOG_LINES]:
+    for line in lines[:max_lines]:
         log_func(_truncate_bytes(line, MAX_LOG_MSG_BYTES))
-    omitted = len(lines) - MAX_LOG_LINES
+    omitted = len(lines) - max_lines
     if omitted > 0:
         unit = "line" if omitted == 1 else "lines"
         verb = "is" if omitted == 1 else "are"

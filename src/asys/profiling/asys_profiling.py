@@ -24,11 +24,12 @@ from datetime import datetime, timezone
 from common import log_error, log_info, log_debug, log_lines, log_warning
 from common.cmd_run import BASH
 from common.const import MAX_PERIOD, UNKNOWN, LP_MODE_NO, LP_MODE_AIC, LP_MODE_LP
+from common.log import MAX_LOG_LINES, MAX_LOG_LINES_UNSAVED
 from params import ParamDict
 from common import AsysProfilingSupportedChip, ChipHandler
 
 support_profiling_list = set(["aicore", "dvpp", "os", "link", "memory", "power"])
-MSPROF_OUTPUT_FILE = "msprof_output.txt"
+MSPROF_OUTPUT_FILE = "msprof_command_output.log"
 
 
 class AsysProfiling:
@@ -191,7 +192,15 @@ class AsysProfiling:
                 f"ret_code: {ret.returncode}, output:"
             )
             log_func = log_error
-        log_lines(log_func, ret.stdout, hint=hint)
+        # When the output could not be saved to a file (for example the disk
+        # is full), hint is empty: keep more lines in the log as the log is
+        # then the only place holding the output.
+        log_lines(
+            log_func,
+            ret.stdout,
+            hint=hint,
+            max_lines=MAX_LOG_LINES if hint else MAX_LOG_LINES_UNSAVED,
+        )
         return ret.returncode == 0
 
     def _save_output(self, output):

@@ -211,6 +211,16 @@ class TestLog:
 
         assert [record.getMessage() for record in caplog.records] == ["a", "b"]
 
+    def test_log_lines_respects_max_lines_argument(self, caplog):
+        caplog.set_level(logging.INFO)
+        lines = [f"line{i}" for i in range(200)]
+
+        log_lines(log_info, "\n".join(lines), max_lines=100)
+
+        messages = [record.getMessage() for record in caplog.records]
+        assert messages[:100] == lines[:100]
+        assert messages[100] == "... 100 more lines are omitted."
+
     def test_log_lines_handles_empty_output(self, caplog):
         caplog.set_level(logging.INFO)
 

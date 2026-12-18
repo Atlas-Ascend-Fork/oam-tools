@@ -25,7 +25,12 @@ from pathlib import Path
 ASYS_SRC = Path(__file__).resolve().parents[5] / "src" / "asys"
 sys.path.insert(0, str(ASYS_SRC))
 
-from common.log import LOG_FORMAT, MAX_LOG_BYTES, MAX_LOG_LINES  # noqa: E402
+from common.log import (  # noqa: E402
+    LOG_FORMAT,
+    MAX_LOG_BYTES,
+    MAX_LOG_LINES,
+    MAX_LOG_LINES_UNSAVED,
+)
 from profiling.asys_profiling import AsysProfiling  # noqa: E402
 
 
@@ -83,7 +88,7 @@ def test_run_cmd_bounds_output_log_records(monkeypatch, caplog, tmp_path):
     assert messages[0] == "Succeeded in running profiling, output:"
     assert len(messages) == 2 + MAX_LOG_LINES
     # the bounded log points to the file that keeps the whole output
-    output_file = tmp_path / "result" / "msprof_output.txt"
+    output_file = tmp_path / "result" / "msprof_command_output.log"
     assert messages[-1] == (
         f"... {201 - MAX_LOG_LINES} more lines are omitted. "
         f"Full output is in {output_file}."
@@ -106,7 +111,7 @@ def test_run_cmd_saves_the_whole_msprof_output_when_it_fails(
 
     assert obj._run_cmd("msprof") is False
 
-    output_file = tmp_path / "result" / "msprof_output.txt"
+    output_file = tmp_path / "result" / "msprof_command_output.log"
     assert output_file.read_text(encoding="utf-8") == stdout
 
 
@@ -128,6 +133,26 @@ def test_run_cmd_keeps_return_value_when_output_cannot_be_saved(
         message.startswith("Failed to save the msprof output") for message in messages
     )
     assert "msprof done" in messages
+
+
+def test_run_cmd_bounds_output_when_it_cannot_be_saved(monkeypatch, caplog, tmp_path):
+    # when the output cannot be saved to a file, the log keeps more lines than
+    # the normal cap but still stays bounded
+    caplog.set_level(logging.INFO)
+    lines = [f"line{i}" for i in range(600)] + ["msprof: real failure reason"]
+    blocked = tmp_path / "file.txt"
+    blocked.write_text("not a directory", encoding="utf-8")
+    obj = _profiling_with_run_result(
+        monkeypatch, 0, "\n".join(lines), blocked / "result"
+    )
+
+    assert obj._run_cmd("msprof") is True
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert len(messages) == 4 + MAX_LOG_LINES_UNSAVED
+    assert messages[3:] == lines[:MAX_LOG_LINES_UNSAVED] + [
+        f"... {len(lines) - MAX_LOG_LINES_UNSAVED} more lines are omitted."
+    ]
 
 
 def test_run_cmd_captures_the_stderr_of_msprof(monkeypatch, tmp_path):
