@@ -70,8 +70,8 @@ asys diagnose -r=aicore_stl_detect -d=deviceId --output=path
 
     -   **aicore\_stl\_detect**: AI Core STL (Software Test Library) hardware detection
 
-        <!-- npu="950" id2 -->
-        It can run only on the Ascend 950PR/Ascend 950DT.
+        <!-- npu="960,950" id2 -->
+        It can run only on the Ascend 950PR&950DT products and Ascend 960DT products.
         <!-- end id2 -->
 
         Display of the detection result:

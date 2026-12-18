@@ -20,6 +20,9 @@ asys profiling -r=aicore -p=time -d=deviceId --output=./ --aic_metrics=PipeUtili
 
 - **r**: This parameter is mandatory. It specifies the collection type. The value is an enumerated string. The options are listed below. Multiple enumerated types can be entered and separated by commas \(,\).
     - **dvpp**: collecting DVPP profile data, such as the execution time and usage.
+      <!-- npu="960" id2 -->
+      Ascend 960DT products do not support this option.
+      <!-- end id2 -->
     - **aicore**: collecting AI Core profile data, such as time consumptions and percentages of Cube and Vector instructions, and percentages of time taken by compute units and MTEs.
     - **os**: collecting system memory data, AI CPU usage, and Ctrl CPU usage.
     - **memory**: collecting memory read speed and bandwidth data, including on-chip memory and L3 cache.

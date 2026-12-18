@@ -41,10 +41,10 @@ After the command is executed, the fault information files in  **\{output\}/asys
        ├── stackcore                // Information about the core file generated when a core dump is triggered by an error.
        ├── atrace                  // Trace flush information, including the plaintext file parsed from the trace binary file.
        ├── system_info              // Other module maintenance and test information, such as event scheduling module information, driver proc logs, and TEE logs.
-       ├── ub_info                  // UB (Unified Bus) maintenance and test information. Collected only on Ascend 950PR&950DT series environments.
-       ├── ao_info                  // AO (Always Online) maintenance and test information: ao_self (AO logs), ao_cnt (AO counters), and ao_uart (UART recordings). Collected only on Ascend 950PR&950DT series environments.
-       ├── ccu_info                 // CCU maintenance and test information. Collected only on Ascend 950PR&950DT series environments.
-       ├── network_info             // network maintenance and test information. Collected only on Ascend 950PR&950DT series environments.
+       ├── ub_info                  // UB (Unified Bus) maintenance and test information. Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
+       ├── ao_info                  // AO (Always Online) maintenance and test information: ao_self (AO logs), ao_cnt (AO counters), and ao_uart (UART recordings). Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
+       ├── ccu_info                 // CCU maintenance and test information. Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
+       ├── network_info             // network maintenance and test information. Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
        └── log
            ├── device
            │     ├──dev-os-{id}

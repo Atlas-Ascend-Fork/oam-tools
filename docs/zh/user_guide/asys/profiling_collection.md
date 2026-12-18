@@ -20,6 +20,9 @@ asys profiling -r=aicore -p=time -d=deviceId --output=./ --aic_metrics=PipeUtili
 
 - **r**：必选参数，采集类型，类型为字符串枚举，取值如下，支持输入多个枚举类型，以英文逗号分隔。
     - dvpp：采集dvpp的性能数据，例如执行时间、利用率等。
+      <!-- npu="960" id2 -->
+      Ascend 960DT系列产品不支持该选项。
+      <!-- end id2 -->
     - aicore：采集AI Core的性能数据，例如cube及vector类型指令耗时和占比、计算单元和搬运单元耗时占比等。
     - os：采集系统内存数据、AI CPU利用率、Ctrl CPU利用率等。
     - memory：采集内存读取速率和带宽数据，包括片上内存、三级缓存等。
