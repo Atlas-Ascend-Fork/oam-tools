@@ -220,6 +220,8 @@ def download_single_file(url, current_dir):
         )
         if result.returncode != 0:
             raise RuntimeError(f"wget download failed: {result.stderr}")
+        if os.path.getsize(staged_path) == 0:
+            raise RuntimeError("wget downloaded an empty file")
         os.replace(staged_path, file_path)
     logging.info("Successfully saved to %s", file_path)
     return file_path

@@ -411,10 +411,17 @@ def test_download_failure_preserves_old_bundle_branch(tmp_path, monkeypatch):
     assert new_meta.read_text(encoding="utf-8") == "9.1.0\n"
 
 
-@pytest.mark.parametrize("returncode", [0, 1])
+@pytest.mark.parametrize(
+    ("returncode", "payload", "error"),
+    [
+        pytest.param(0, b"replacement", None, id="complete"),
+        pytest.param(1, b"partial", "wget download failed", id="interrupted"),
+        pytest.param(0, b"", "wget downloaded an empty file", id="empty"),
+    ],
+)
 @pytest.mark.parametrize("filename", ["package.tar", "patch/x.patch"])
 def test_download_publishes_only_complete_file(
-    tmp_path, monkeypatch, returncode, filename
+    tmp_path, monkeypatch, returncode, payload, error, filename
 ):
     download = runpy.run_path(str(REPO_ROOT / "cmake" / "download_libs.py"))[
         "download_single_file"
@@ -427,14 +434,14 @@ def test_download_publishes_only_complete_file(
     def fake_wget(command, **kwargs):
         staged = Path(command[command.index("-O") + 1])
         assert staged.parent.parent == cached.parent
-        staged.write_bytes(b"replacement")
+        staged.write_bytes(payload)
         assert cached.read_bytes() == b"previous"
         return subprocess.CompletedProcess(command, returncode, stderr="interrupted")
 
     monkeypatch.setattr(subprocess, "run", fake_wget)
     url = ("https://example.org/package.tar", filename)
-    if returncode:
-        with pytest.raises(RuntimeError, match="wget download failed"):
+    if error:
+        with pytest.raises(RuntimeError, match=error):
             download(url, str(tmp_path))
         assert cached.read_bytes() == b"previous"
     else:
