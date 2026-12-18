@@ -15,7 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 # ----------------------------------------------------------------------------
-"""scripts/run_tests.sh 日志解析与覆盖率门禁的回归用例。
+"""scripts/run_tests.sh 参数、日志解析与覆盖率门禁的回归用例。
 
 这套解析逻辑是纯 shell/awk，改动后极易无声回归，且它决定所有组件的 CI 结论。
 本文件用固定样例日志把已踩过的坑钉住：标记被拼在行中间、GTEST_SKIP、日志含
@@ -138,6 +138,56 @@ def run_validator(tmp_path, scenario):
     # 自检：确认驱动真的跑到了解析逻辑，避免样例没被读取却"全部通过"
     assert result.get("STATUS"), f"未取到解析结果: {completed.stdout}"
     return result
+
+
+ARGUMENT_DRIVER = r"""
+set -e
+sed '$ d' "$1" > "$2"
+source "$2"
+shift 2
+parse_args "$@"
+printf 'COMPONENT=%s\nRUN_UT=%s\nRUN_ST=%s\n' "$COMPONENT" "$RUN_UT" "$RUN_ST"
+"""
+
+
+def run_argument_parser(tmp_path, *args):
+    getopt = shutil.which("getopt")
+    if getopt is None:
+        pytest.skip("需要 GNU getopt")
+    probe = subprocess.run([getopt, "-T"], capture_output=True, timeout=10, check=False)
+    if probe.returncode != 4:
+        pytest.skip("需要 GNU getopt")
+    return subprocess.run(
+        [
+            BASH,
+            "-c",
+            ARGUMENT_DRIVER,
+            "run_tests_arguments",
+            str(REPO_ROOT / "scripts" / "run_tests.sh"),
+            str(tmp_path / "run_tests_library.sh"),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+
+
+def test_parse_args_rejects_positional_argument(tmp_path):
+    result = run_argument_parser(tmp_path, "--component", "host", "unexpected")
+    assert result.returncode == 1
+    assert "Unexpected positional argument: unexpected" in result.stderr
+
+
+def test_parse_args_accepts_host_ut(tmp_path):
+    result = run_argument_parser(tmp_path, "--component", "host", "--ut")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "COMPONENT=host",
+        "RUN_UT=true",
+        "RUN_ST=false",
+    ]
 
 
 GTEST_HEALTHY = b"""----- running /x/a_utest -----

@@ -124,6 +124,12 @@ parse_args() {
         esac
     done
 
+    if (( $# > 0 )); then
+        echo "ERROR: Unexpected positional argument: $1" >&2
+        print_usage
+        exit 1
+    fi
+
     if [[ "$COMPONENT" != "all" ]] && [[ ! " ${VALID_COMPONENTS[*]} " =~ " ${COMPONENT} " ]]; then
         echo "ERROR: Invalid component '$COMPONENT'. Valid options: ${VALID_COMPONENTS[*]}"
         exit 1
