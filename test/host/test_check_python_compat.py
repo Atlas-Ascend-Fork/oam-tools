@@ -52,7 +52,33 @@ SYNTAX_CASES = [
     ("except-star 3.11", "try:\n    pass\nexcept* ValueError:\n    pass\n"),
     ("type-alias 3.12", "type X = int\n"),
     ("pep695 generics 3.12", "def f[T](x: T) -> T:\n    return x\n"),
+    (
+        "parenthesized with multi 3.9+",
+        "with (\n    a() as x,\n    b() as y,\n):\n    pass\n",
+    ),
+    ("parenthesized with single as 3.9+", "with (a() as x):\n    pass\n"),
+    (
+        "parenthesized async with 3.9+",
+        "async def f():\n    async with (\n        a() as x,\n        b() as y,\n    ):\n        pass\n",
+    ),
 ]
+
+
+def test_python37_valid_with_forms_pass():
+    source = (
+        "def ok():\n"
+        "    with (a() or b()) as x:\n"
+        "        pass\n"
+        "    with (a if c else b) as x, d as y:\n"
+        "        pass\n"
+        "    with (open(f)) as x, open(g) as y:\n"
+        "        pass\n"
+        "    with (open(f)), open(g):\n"
+        "        pass\n"
+        "    with a() as x, b() as y:\n"
+        "        pass\n"
+    )
+    assert msgs(source) == []
 
 
 @pytest.mark.parametrize(

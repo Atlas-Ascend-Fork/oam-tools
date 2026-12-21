@@ -61,11 +61,13 @@ except/else/finally 分支里的导入不豁免。
 """
 
 import ast
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tokenize
 
 BASELINE = (3, 7)
 
@@ -416,6 +418,74 @@ def _check_syntax_nodes(tree):
     return violations
 
 
+def _paren_with_uses_39_syntax(tokens, start_idx, item_count):
+    """检查从 '(' 开始的 with 头部是否为 3.9+ 括号上下文管理器语法。"""
+    depth = 0
+    for idx in range(start_idx, len(tokens)):
+        tok = tokens[idx]
+        if tok.type == tokenize.OP and tok.string == "(":
+            depth += 1
+        elif tok.type == tokenize.OP and tok.string == ")":
+            depth -= 1
+            if depth == 0:
+                after_idx = _next_code_token_index(tokens, idx + 1)
+                if after_idx is None:
+                    return False
+                after = tokens[after_idx]
+                return (
+                    item_count > 1
+                    and after.type == tokenize.OP
+                    and after.string == ":"
+                )
+        elif depth == 1 and tok.type == tokenize.NAME and tok.string == "as":
+            return True
+    return False
+
+
+def _next_code_token_index(tokens, start_idx):
+    skip = (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT)
+    for idx in range(start_idx, len(tokens)):
+        if tokens[idx].type not in skip:
+            return idx
+    return None
+
+
+def _check_parenthesized_with(tree, source):
+    """显式检查 3.9/3.10+ 带括号的多上下文管理器 with (...) 语法。"""
+    with_headers = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            with_headers[(node.lineno, node.col_offset)] = len(node.items)
+    if not with_headers:
+        return []
+    tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    violations = []
+    for idx, tok in enumerate(tokens):
+        if tok.type != tokenize.NAME or tok.string not in ("with", "async"):
+            continue
+        item_count = with_headers.get(tok.start)
+        if item_count is None:
+            continue
+        with_idx = (
+            _next_code_token_index(tokens, idx + 1) if tok.string == "async" else idx
+        )
+        if with_idx is None:
+            continue
+        next_idx = _next_code_token_index(tokens, with_idx + 1)
+        if next_idx is None:
+            continue
+        nxt = tokens[next_idx]
+        if nxt.type == tokenize.OP and nxt.string == "(":
+            if _paren_with_uses_39_syntax(tokens, next_idx, item_count):
+                violations.append(
+                    _syntax_violation(
+                        tok.start[0],
+                        "parenthesized context managers in 'with' statement",
+                    )
+                )
+    return violations
+
+
 def check_source(source):
     """检查一段 Python 源码，返回 [(lineno, message)]。"""
     parse_kwargs = {}
@@ -429,6 +499,7 @@ def check_source(source):
     bindings = _import_bindings(tree)
     violations = []
     violations.extend(_check_syntax_nodes(tree))
+    violations.extend(_check_parenthesized_with(tree, source))
     violations.extend(_check_imports(tree, guarded))
     violations.extend(_check_member_attributes(tree, bindings))
     violations.extend(_check_annotations(tree, _has_future_annotations(tree)))

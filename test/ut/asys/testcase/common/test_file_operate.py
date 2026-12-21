@@ -74,12 +74,15 @@ class TestFileOperate(AssertTest):
         mocker.patch("os.path.isdir", return_value=False)
         self.assertTrue(not f.check_dir(ut_root_path))
 
-    def test_create_dir_success(self, mocker):
-        mocker.patch("os.makedirs", return_value=True)
-        self.assertTrue(f.create_dir("./test_dir"))
+    def test_create_dir_success(self, tmp_path):
+        target = tmp_path / "output" / "test_dir"
+        assert f.create_dir(target)
+        assert target.is_dir()
+        assert not f.create_dir(target)
+        assert f.create_dir(target, exist_ok=True)
 
     def test_create_dir_failed(self, mocker, caplog):
-        mocker.patch("os.makedirs", side_effect=OSError("permission denied"))
+        mocker.patch("os.mkdir", side_effect=OSError("permission denied"))
         self.assertTrue(not f.create_dir("./test_dir"))
         # The reason of the failure must be visible at the default log level,
         # callers only report that creating their directory failed.
@@ -92,11 +95,11 @@ class TestFileOperate(AssertTest):
         ]
         self.assertTrue(len(warning_records) == 1)
 
-    def test_remove_dir_success(self, mocker):
-        mocker.patch("os.path.exists", return_value=True)
-        mocker.patch("os.access", return_value=True)
-        mocker.patch("shutil.rmtree", return_value=True)
-        self.assertTrue(f.remove_dir("./test_dir"))
+    def test_remove_dir_success(self, tmp_path):
+        target = tmp_path / "test_dir"
+        target.mkdir()
+        self.assertTrue(f.remove_dir(target))
+        assert not target.exists()
 
     @pytest.mark.parametrize(
         "access_set, output",
@@ -205,14 +208,14 @@ class TestFileOperate(AssertTest):
         nested = source / "sub"
         nested.mkdir()
         (nested / "third.txt").write_text("3", encoding="utf-8")
-        real_copy2 = file_operate.shutil.copy2
+        copy_regular = file_operate._copy_regular
 
-        def fail_on_first(src, dst):
+        def fail_on_first(src, parent_fd, name, **kwargs):
             if os.path.basename(src) == "first.txt":
                 raise PermissionError(13, "Permission denied")
-            real_copy2(src, dst)
+            copy_regular(src, parent_fd, name, **kwargs)
 
-        mocker.patch.object(file_operate.shutil, "copy2", side_effect=fail_on_first)
+        mocker.patch.object(file_operate, "_copy_regular", side_effect=fail_on_first)
 
         self.assertTrue(not f.copy_dir(str(source), str(target)))
         # the entries around the failed one are still copied
@@ -294,13 +297,16 @@ class TestFileOperate(AssertTest):
         self.assertTrue((target / "a.txt").is_file())
         self.assertTrue(not source.exists())
 
-    def test_move_dir_success(self, mocker):
-        mocker.patch("os.path.exists", return_value=True)
-        mocker.patch("os.path.isdir", return_value=True)
-        mocker.patch("os.access", return_value=True)
-        mocker.patch("shutil.rmtree")
-        mocker.patch("shutil.move")
-        self.assertTrue(f.move_dir("./test_src", "./test_dst"))
+    def test_move_dir_success(self, tmp_path):
+        source, target = tmp_path / "source", tmp_path / "target"
+        source.mkdir()
+        (source / "new").write_bytes(b"new")
+        (target / "nested").mkdir(parents=True)
+        (target / "nested" / "obsolete").touch()
+        self.assertTrue(f.move_dir(source, target))
+        assert not source.exists()
+        assert (target / "new").read_bytes() == b"new"
+        assert not (target / "nested").exists()
 
     def test_move_dir_failed(self, mocker):
         mocker.patch("os.path.exists", return_value=False)
@@ -310,20 +316,17 @@ class TestFileOperate(AssertTest):
         mocker.patch("os.access", return_value=False)
         self.assertTrue(not f.move_dir("./test_src", "./test_dst"))
 
-    def test_copy_file_to_dir_success(self, mocker):
-        mocker.patch("shutil.copy")
-        mocker.patch("os.path.exists", return_value=True)
-        mocker.patch("os.access", return_value=True)
-        mocker.patch("os.path.isfile", return_vale=True)
-        self.assertTrue(f.copy_file_to_dir("./test_file", "./test_dst"))
-        mocker.patch("os.path.isfile", return_value=True)
-        mocker.patch("os.access", return_value=True)
-        mocker.patch("os.path.exists", return_vale=False)
-        mocker.patch("os.makedirs")
-        self.assertTrue(f.copy_file_to_dir("./test_file", "./test_dst"))
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_copy_file_to_dir_success(self, tmp_path, existing):
+        source, target = tmp_path / "source", tmp_path / "target"
+        source.write_bytes(b"new")
+        if existing:
+            target.mkdir()
+            (target / source.name).write_bytes(b"old")
+        self.assertTrue(f.copy_file_to_dir(source, target))
+        assert (target / source.name).read_bytes() == source.read_bytes()
 
     def test_copy_file_to_dir_failed(self, mocker):
-        mocker.patch("shutil.copy")
         mocker.patch("os.path.exists", return_value=False)
         mocker.patch("os.access", return_value=True)
         self.assertTrue(not f.copy_file_to_dir(self.test_file_path, "./test_dst"))
@@ -336,12 +339,12 @@ class TestFileOperate(AssertTest):
         mocker.patch("os.path.relpath")
         self.assertTrue(not f.copy_file_to_dir(self.test_file_path, "./test_dst"))
 
-    def test_move_file_to_dir_success(self, mocker):
-        mocker.patch("os.path.exists", return_value=True)
-        mocker.patch("os.access", return_value=True)
-        mocker.patch("os.path.isfile", return_value=True)
-        mocker.patch("shutil.move")
-        self.assertTrue(f.move_file_to_dir("./test_file", "./test_dst"))
+    def test_move_file_to_dir_success(self, tmp_path):
+        source, target = tmp_path / "source", tmp_path / "target"
+        source.write_bytes(b"data")
+        self.assertTrue(f.move_file_to_dir(source, target))
+        assert not source.exists()
+        assert (target / source.name).read_bytes() == b"data"
 
     def test_move_file_to_dir_failed(self, mocker):
         mocker.patch("os.path.exists", return_value=False)
@@ -355,11 +358,10 @@ class TestFileOperate(AssertTest):
         mocker.patch("builtins.open")
         f.write_file(self.test_file_path, "test_info")
 
-    def test_write_file_no_prepath(self, mocker):
-        mocker.patch("builtins.open")
-        mocker.patch("os.path.exists", return_value=False)
-        mocker.patch("common.FileOperate.create_dir", return_value=False)
-        f.write_file(self.test_file_path, "test_info")
+    def test_write_file_no_prepath(self, tmp_path):
+        path = tmp_path / "missing" / "file"
+        assert f.write_file(path, "test_info")
+        assert path.read_bytes() == b"test_info"
 
     def test_write_file_current_dir(self, tmp_path):
         cur_dir = os.getcwd()
@@ -521,11 +523,12 @@ class TestFileOperate(AssertTest):
         finally:
             os.remove(temp_file)
 
-    def test_append_write_file_failed(self, mocker, caplog):
-        mocker.patch("os.path.exists", return_value=False)
-        mocker.patch.object(f, "create_dir", return_value=False)
-        self.assertTrue(f.append_write_file(self.test_file_path, "test_info") is False)
-        self.assertTrue("failed in write file" in caplog.text)
+    def test_append_write_file_failed(self, tmp_path, mocker, caplog):
+        path = tmp_path / "missing" / "file"
+        mocker.patch("os.mkdir", side_effect=PermissionError("Access denied"))
+        self.assertTrue(f.append_write_file(path, "test_info") is False)
+        assert str(path) in caplog.text
+        assert "Access denied" in caplog.text
 
     @pytest.mark.parametrize("file_path", [None, ""])
     def test_append_write_file_invalid_path(self, file_path):

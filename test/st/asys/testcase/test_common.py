@@ -29,10 +29,10 @@ from .conftest import AssertTest
 from .conftest import enter_test_tmp, restore_cwd
 
 
-from params import ParamDict
 from common.const import RetCode
 from common import FileOperate
 from common.task_common import create_out_timestamp_dir
+from params import ParamDict
 
 
 class TestCommon(AssertTest):
@@ -54,10 +54,20 @@ class TestCommon(AssertTest):
             shutil.rmtree(test_case_tmp)
 
     @pytest.mark.parametrize(
+        "write", [FileOperate.write_file, FileOperate.append_write_file]
+    )
+    def test_write_directory_creation_failure(self, write, caplog):
+        blocker = "some_dir"
+        with open(blocker, "wb") as output:
+            output.write(b"keep")
+        path = os.path.join(blocker, "file_path")
+        assert write(path, "info") is False
+        assert path in caplog.text
+        assert "failed, error:" in caplog.text
+
+    @pytest.mark.parametrize(
         "test_fun, check_res",
         [
-            ("write_file", "failed in write file"),
-            ("append_write_file", "failed in write file"),
             ("delete_dirs", "Delete intermediate"),
             ("copy_dir", "The output directory cannot be in the data directory"),
             ("collect_file_to_dir", "Unknown mode"),
@@ -65,22 +75,12 @@ class TestCommon(AssertTest):
         ],
     )
     def test_file_operator_error(self, mocker, test_fun, check_res, caplog):
-        if test_fun == "write_file":
-            mocker.patch("os.path.exists", return_value=False)
-            mocker.patch.object(FileOperate, "create_dir", return_value=False)
-            FileOperate.write_file(os.path.join("some_dir", "file_path"), "info")
-            self.assertTrue(check_res in caplog.text)
-        if test_fun == "append_write_file":
-            mocker.patch("os.path.exists", return_value=False)
-            mocker.patch.object(FileOperate, "create_dir", return_value=False)
-            FileOperate.append_write_file(os.path.join("some_dir", "file_path"), "info")
-            self.assertTrue(check_res in caplog.text)
         if test_fun == "delete_dirs":
             mocker.patch("os.path.exists", return_value=True)
             mocker.patch.object(FileOperate, "remove_dir", return_value=False)
             FileOperate.delete_dirs(["test1", "test2"])
             self.assertTrue(check_res in caplog.text)
-        if test_fun == "copy_dir":
+        elif test_fun == "copy_dir":
             mocker.patch("os.path.exists", return_value=True)
             mocker.patch("os.access", return_value=True)
             mocker.patch("os.path.isdir", return_value=True)
@@ -88,10 +88,10 @@ class TestCommon(AssertTest):
             mocker.patch("os.path.realpath", side_effect=["/source", "/source/child"])
             FileOperate.copy_dir("dir1", "dir2")
             self.assertTrue(check_res in caplog.text)
-        if test_fun == "collect_file_to_dir":
+        elif test_fun == "collect_file_to_dir":
             FileOperate.collect_file_to_dir("dir1", "dir2", "l")
             self.assertTrue(check_res in caplog.text)
-        if test_fun == "collect_dir":
+        else:
             FileOperate.collect_dir("dir1", "dir2", "l")
             self.assertTrue(check_res in caplog.text)
 
