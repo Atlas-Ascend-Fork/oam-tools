@@ -268,6 +268,49 @@ class TestMsnpureportTypeCollect(AssertTest):
         for name in ub_file_names:
             self.assertTrue(not os.path.exists(os.path.join(txt_dir, name + ".txt")))
 
+    def test_parse_ub_in_place_converts_valid_binaries(self):
+        """校验全部 UB 解析器端到端转换、结果落盘、源文件清理与未知类型处理。"""
+        from collect.msnpureport_type_collect import ub_parse as up
+
+        mami_dir = os.path.join(test_case_tmp, "ub_valid", "dev-os-0", "mami")
+        os.makedirs(mami_dir)
+        dfx = bytearray(up._UBNL_DFX_EXPECTED_SIZE)
+        up._UBNL_DFX_FIRST_ITEM_STRUCT.pack_into(dfx, 0, 2, b"rx_pkts\x00", 12)
+        up._UBNL_DFX_ITEM_STRUCT.pack_into(
+            dfx, up._UBNL_DFX_FIRST_ITEM_STRUCT.size, b"tx_pkts\x00", 34
+        )
+        acl = (
+            up._UBTPL_ACL_HEAD_STRUCT.pack(2, 1, 7)
+            + up._UBTPL_ACL_ENTRY_STRUCT.pack(1, 2, 0, 1, 2, 3, 4, 5, 6, 7)
+            + up._UBTPL_ACL_ENTRY_STRUCT.pack(1, 3, 1, 0x12345, 0, 0, 0, 5, 6, 8)
+        )
+        valid_bins = {
+            "ubmem_daw": up._UBMEM_DAW_STRUCT.pack(1, 0, 6, 0),
+            "sl_to_vl": up._SL_TO_VL_STRUCT.pack(1, 2, *range(up.UBQOS_MAX_SL_NUM * 2)),
+            "ubnl_dfx_statistic": bytes(dfx),
+            "ubtpl_acl_src": acl,
+        }
+        for name, data in valid_bins.items():
+            with open(os.path.join(mami_dir, name + ".bin"), "wb") as fw:
+                fw.write(data)
+        self.assertTrue(parse_ub_in_place(os.path.join(test_case_tmp, "ub_valid")))
+        for name in valid_bins:
+            self.assertTrue(os.path.isfile(os.path.join(mami_dir, name + ".txt")))
+            self.assertTrue(not os.path.exists(os.path.join(mami_dir, name + ".bin")))
+        extra_bins = {
+            "port_status": bytes(up._PORT_STATUS_STRUCT.size),
+            "port_perf_test": bytes(up._PORT_PERF_SIZE),
+        }
+        for name, data in extra_bins.items():
+            bpath = os.path.join(mami_dir, name + ".bin")
+            with open(bpath, "wb") as fw:
+                fw.write(data)
+            self.assertTrue(
+                up._convert_ub_file(bpath, os.path.join(mami_dir, name + ".txt"), name)
+            )
+        self.assertTrue(not up._convert_ub_file("", "", "unknown_ub_type"))
+        self.assertTrue(not parse_ub_in_place(os.path.join(test_case_tmp, "no_ub_dir")))
+
     @staticmethod
     def _output_root():
         dirs = os.listdir(test_case_tmp)
