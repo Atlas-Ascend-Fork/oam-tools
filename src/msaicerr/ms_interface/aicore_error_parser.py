@@ -2132,7 +2132,7 @@ exit()"""
         info.atomic_clean_check = self._check_atomic_clean(kernel_meta_path, info)
         # 日志报错有0x800000，并且插入了memset才进行累加误差相关的检查
         if ("0x800000" == info.aic_error_info.get("error_code", "")) and (
-            not info.atomic_clean_check
+            info.atomic_clean_check
         ):
             info.atomic_add_err = self._get_atomic_err_log()
 

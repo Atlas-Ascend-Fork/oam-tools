@@ -392,3 +392,31 @@ def test_fill_kernel_backup_matches_non_first_cce_tiling_key(tmp_path):
         "200",
     )
     assert cce_file == str(cce_200)
+
+
+def test_parse_checks_atomic_err_when_memset_inserted(mocker):
+    info = AicErrorInfo()
+    info.aic_error_info = {
+        "err_time": "2024-09-12-16:40:08.360.397",
+        "error_code": "0x800000",
+        "dev_id": "0",
+        "core_id": "0",
+    }
+    info.single_op_test_result = RetCode.SUCCESS
+    parser = _mocked_parser(mocker, info=info)
+    parser.parse_level = 1
+    mocker.patch(
+        "ms_interface.aicore_error_parser.utils.strplogtime",
+        return_value=datetime.datetime(2024, 9, 12, 16, 40, 8),
+    )
+    mocker.patch.object(info, "analyse", return_value="result")
+    mocker.patch.object(parser, "_check_atomic_clean", return_value=True)
+    atomic_err_mock = mocker.patch.object(
+        parser, "_get_atomic_err_log", return_value=True
+    )
+
+    ret = parser.parse()
+    atomic_err_mock.assert_called_once_with()
+    assert info.atomic_clean_check is True
+    assert info.atomic_add_err is True
+    assert ret == Constant.MS_AICERR_ATOMIC_OPERATOR_OVERFLOW
