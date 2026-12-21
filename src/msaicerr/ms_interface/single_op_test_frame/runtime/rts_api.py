@@ -32,7 +32,6 @@ from . import rts_info
 
 # 无法映射到 rts_info.RT_ERROR_CODE_DICT 的错误码时返回的占位名。
 INVALID_VALUE = "INVALID_VALUE"
-DEFAULT_RUNTIME_SO_PATH = "/usr/local/Ascend/latest/runtime/lib64/libruntime.so"
 UINT32_MAX = 0xFFFFFFFF
 UINT64_MAX = (1 << 64) - 1
 
@@ -178,8 +177,6 @@ class AscendRTSApi:
             runtime_so_path_tmp = os.path.join(ld_lib_path, "libruntime.so")
             if os.path.exists(runtime_so_path_tmp):
                 return runtime_so_path_tmp
-        if os.path.exists(DEFAULT_RUNTIME_SO_PATH):
-            return DEFAULT_RUNTIME_SO_PATH
         return None
 
     def _load_runtime_so(self):

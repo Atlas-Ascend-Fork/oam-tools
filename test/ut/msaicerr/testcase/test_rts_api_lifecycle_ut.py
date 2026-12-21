@@ -168,27 +168,23 @@ def _touch_so(directory):
 
 class TestEnvAndLibraryLoading:
     @pytest.mark.parametrize("ld_value", [None, "", "::"])
-    def test_load_runtime_so_empty_env(self, monkeypatch, tmp_path, ld_value):
+    def test_load_runtime_so_empty_env(self, monkeypatch, ld_value):
         _set_env(monkeypatch, "LD_LIBRARY_PATH", ld_value)
-        missing = str(tmp_path / "missing" / "libruntime.so")
-        monkeypatch.setattr(rts_api_mod, "DEFAULT_RUNTIME_SO_PATH", missing)
         with pytest.raises(RuntimeError, match="LD_LIBRARY_PATH is empty"):
             AscendRTSApi()
 
-    def test_load_runtime_so_order_and_fallback(self, mocker, monkeypatch, tmp_path):
+    def test_load_runtime_so_order_and_no_fallback(self, mocker, monkeypatch, tmp_path):
         empty_dir = tmp_path / "empty_lib"
         empty_dir.mkdir()
         custom_so = _touch_so(tmp_path / "custom_lib")
-        default_so = _touch_so(tmp_path / "default_lib")
-        monkeypatch.setattr(rts_api_mod, "DEFAULT_RUNTIME_SO_PATH", str(default_so))
         mock_cdll = mocker.patch("ctypes.CDLL", return_value=Mock())
 
         monkeypatch.setenv("LD_LIBRARY_PATH", ":%s:%s:" % (empty_dir, custom_so.parent))
         AscendRTSApi()
         assert mock_cdll.call_args[0][0] == str(custom_so)
-        monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
-        AscendRTSApi()
-        assert mock_cdll.call_args[0][0] == str(default_so)
+        monkeypatch.setenv("LD_LIBRARY_PATH", str(empty_dir))
+        with pytest.raises(RuntimeError, match="Not found libruntime.so"):
+            AscendRTSApi()
 
     @pytest.mark.parametrize(
         "orig_ld,orig_log,reset_err",
