@@ -2,8 +2,9 @@
 不搜索候选区，不从根因、解决方案段落反向吸取关键词。用户话术参与分类，但不冒充现场日志用于案例命中。
 识别决定分析入口，不决定根因。输入是已提供的目录、单文件或 ZIP 以及用户描述。
 泛化的“分析日志/诊断故障/生成完整诊断报告”请求入口固定记录为
-`route.entry_skill=orchestrator-skill`，下游按现场协调 eval-skill、trace-skill、metric-skill 等能力；用户明确指定
-专项 skill 或已提供上游评估产物时才允许专项直达。日志内容中的 AI Core Error、coredump 等词本身不改变入口。
+`route.entry_skill=orchestrator-skill`，下游按现场协调 eval-skill、trace-skill、metric-skill 等能力。
+用户点名单一故障专项时可直达 eval-skill，同一专项的多个别名只计一次。涉及多个专项时由 orchestrator-skill 协调。
+用户明确指定入口技能或已提供上游评估产物时，优先按对应入口处理。日志中的故障词本身不改变入口。
 
 ## 1. 案例检索
 
@@ -33,6 +34,7 @@
 | precision | 明确非有限数值结果，或 max_diff 实测超过同条记录给出的 threshold | fault-flows/precision-flow.md + err-messages.md |
 | perf_degradation | 明确性能下降/回归记录或用户描述 | fault-flows/performance-flow.md + metric 基线与分析文档 |
 | offline_inference | ATC 报错/模型转换失败、soc_version 不匹配、离线推理报错、参数校验失败 | fault-flows/offline-inference-flow.md |
+| ub_fault | 带 UB 或 UB_PORT 标识的事件码、EI0018、UB CQE 错误、UB 任务执行失败或端口断链。裸码列表、其他模块的 RAS、单独的 EI0002 和片上 UB 溢出均不足以进入该场景 | [UB 故障处理流](../../eval-skill/references/fault-flows/ub-fault-flow.md) |
 | network | EI0013 ROCE CQE 错误、端口闪断/Down、网络诊断异常、丢包记录；EI0002/HCCL 超时须有网络侧证据才归本场景 | fault-flows/network-flow.md |
 | generic_error | 有错误码/失败但未形成具体专题证据 | err-messages.md |
 | unknown | 无足够信号 | 原始证据盘点与一般诊断，禁止猜根因 |

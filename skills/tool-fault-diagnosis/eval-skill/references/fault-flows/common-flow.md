@@ -20,6 +20,7 @@
 | `precision` | `NaN`/`Inf`、`loss` 突变、`max_diff` 超过同条记录的 `threshold`、精度不达标 | [精度异常](precision-flow.md) | 调优前检查→浮点溢出→融合检测 |
 | `performance` | 性能下降/回归记录、profiling 瓶颈、吞吐/延迟劣化、用户描述性能问题 | [性能问题](performance-flow.md) | 基线对比→Host/Device 分维→瓶颈定位 |
 | `offline_inference` | ATC 报错/模型转换失败、`soc_version` 不匹配、离线推理报错、参数校验失败 | [离线推理/ATC](offline-inference-flow.md) | 版本确认→报错类型分支 |
+| `ub_fault` | 灵衢 RAS、UB CQE 错误、UB 传输任务失败、UB 端口断链 | [UB 故障](ub-fault-flow.md) | 与片上 Unified Buffer 分开。保留关联的超时、网络等场景 |
 | `network` | 网络诊断异常、端口闪断/Down、`EI0013` ROCE CQE 错误、丢包、网络设备告警 | [网络排查](network-flow.md) | 也作为 comm_timeout 的网络假设分支 |
 | `compile_error` | 编译操作明确失败、`UB memory overflow`、`EB` 类编译码 | [错误码](../err-messages.md) + [背景](../background.md) | 保留原有路由 |
 | `generic_error` | 有错误码/失败但未形成具体专题证据 | [错误码](../err-messages.md) | 保留原有路由 |
@@ -145,5 +146,6 @@ Markdown 人读部分至少包含"问题摘要""关键日志""根因分析""修�
 | `performance` | [性能问题](performance-flow.md) | 性能问题定位流程 |
 | `offline_inference` | [离线推理/ATC](offline-inference-flow.md) | 离线推理定位流程/ATC |
 | `network` | [网络排查](network-flow.md) | 排查网络 |
+| `ub_fault` | [UB 故障](ub-fault-flow.md) | 灵衢双端告警与传输失败 |
 
 其他场景按 [错误码](../err-messages.md)、[日志规范](../log-spec.md) 和 [背景](../background.md) 分析，保留其原场景，不硬塞进上述类别。若新证据与分类冲突，说明冲突并复核分类；流水线同步 `diagnosis.md` 与 `scenario.md`，保持下游引用一致。

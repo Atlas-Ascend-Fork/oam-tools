@@ -175,6 +175,8 @@ python3 skills/tool-fault-diagnosis/scripts/install_all_tool_fault_diagnosis_ski
 
 ### 触发方式
 
+例如“排查灵衢故障，核对两端日志中 UB CQE 错误和 Notify Wait 超时的关系”会进入 [UB 故障处理流](eval-skill/references/fault-flows/ub-fault-flow.md)。该流程按现场证据分析设备告警与传输失败。算子片上 UB 溢出按编译或 AI Core 场景分析。
+
 对“分析当前目录日志”“诊断故障”“生成完整诊断报告”等未明确专项的请求，先触发 `orchestrator-skill`。它会先检索主案例库、识别场景，再按需调用 eval-skill、trace-skill 和 metric-skill；日志中的 AI Core Error、coredump 等词不会跳过统一调度。
 
 安装后，以下表达会触发本 skill 组的 `collect-skill`，执行全量日志采集：

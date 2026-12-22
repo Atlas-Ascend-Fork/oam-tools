@@ -47,6 +47,140 @@ def load_detector():
     return module
 
 
+class UnifiedBusRoutingTests(unittest.TestCase):
+    flow = "eval-skill/references/fault-flows/ub-fault-flow.md"
+
+    def setUp(self):
+        self.detector = load_detector()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "device.log"
+        self.library = self.path.with_name("cases.md")
+        self.library.write_text(UNRELATED_CASE, encoding="utf-8")
+
+    def plan(self, text, request=""):
+        self.path.write_text(text, encoding="utf-8")
+        return self.detector.build_plan(self.path, request, case_library=self.library)
+
+    def test_ub_events_preserve_evidence_and_resolve_flow(self):
+        codes = ["12345678", "abcdef12"]
+        for code in codes:
+            with self.subTest(code=code):
+                plan = self.plan(f"INFO start\n[module UB] ras_code=0x{code}")
+                self.assertEqual(plan["primary"], "ub_fault")
+                self.assertIn(self.flow, plan["route"]["references"])
+                self.assertEqual(plan["errors"][0]["line"], 2)
+                self.assertIn("0x" + code, plan["errors"][0]["text"])
+        flow = SCRIPT.parents[2] / self.flow
+        self.assertTrue(flow.is_file())
+
+    def test_ub_and_timeout_keep_both_routes(self):
+        for error in (
+            "EI0018",
+            "Execution_Error_UB_CQE",
+            "UB CQE ERROR",
+            "Task run failed, taskType:[TaskParamType::TASK_UB_INLINE_WRITE]",
+            "DfxLinkType::UB rtCqErrorCode[65537]",
+            'desc="ub port link down"',
+            "[UB] 0x12345678",
+        ):
+            with self.subTest(error=error):
+                plan = self.plan("EI0002\n" + error)
+                self.assertEqual(plan["primary"], "comm_timeout")
+                self.assertIn("ub_fault", plan["secondary"])
+                self.assertIn(self.flow, plan["route"]["references"])
+                self.assertTrue(plan["uncertain"])
+
+    def test_ub_specialist_request_is_only_a_hint(self):
+        for request in ("分析 UB fault", "排查灵衢故障", "定位 Unified Bus 错误"):
+            with self.subTest(request=request):
+                plan = self.plan("INFO start", request)
+                self.assertEqual(plan["primary"], "ub_fault")
+                self.assertEqual(plan["route"]["entry_skill"], "eval-skill")
+                self.assertEqual(plan["recognition_confidence"], "LOW")
+
+    def test_buffer_and_other_protocols_stay_separate(self):
+        for text, expected in (
+            ("UB memory overflow", "compile_error"),
+            ("aicore error exception UB out of bounds", "aicore_error"),
+            ("UB Fusion enabled", "unknown"),
+            ("EI0013 RoCE CQE ERROR", "network"),
+            ("EI0002", "comm_timeout"),
+            ("SUBMIT CQE ERROR", "unknown"),
+            ("DfxLinkType::UB rtCqErrorCode[0]", "unknown"),
+            ("TASK_UB_INLINE_WRITE completed", "unknown"),
+            ("event_id=0x12345678", "unknown"),
+            ("[PCIE] ras_code=0x12345678", "unknown"),
+            ("UB 12345678 bytes allocated", "unknown"),
+            ("UB=[0x12345678, 0x87654321]", "unknown"),
+            ("[UB] 0x12345678, 0x87654321", "unknown"),
+            ("[UB] EventID=0x00000000", "unknown"),
+            ("[UB] event_id=0x123456789", "unknown"),
+            ("event_id=0x123456789 [UB]", "unknown"),
+            ("event_id=0x123456789 address=0x12345678", "unknown"),
+            ("0x12345678, 0xabcdef12", "unknown"),
+            ("no UB CQE error", "unknown"),
+            ("INFO no UB port link down", "unknown"),
+            ("INFO UB CQE error count = 0", "unknown"),
+            ("UB CQE error=0", "unknown"),
+            ("Read config failed for TASK_UB_INLINE_WRITE", "unknown"),
+            ("Initialization failure DfxLinkType::UB", "unknown"),
+            ("TASK_UB_WRITE historical failed count = 0", "unknown"),
+            ("taskType=TASK_UB_WRITE Task run failed count = 0", "unknown"),
+            ("DfxLinkType::UB rtCqErrorCode[0x0000]", "unknown"),
+            (
+                "DfxLinkType::UB rtCqErrorCode[0], "
+                "DfxLinkType::ROCE rtCqErrorCode[123]",
+                "unknown",
+            ),
+            ("Task run failed, taskType=OTHER TASK_UB_WRITE", "unknown"),
+            ("Task run failed, TASK_UB_WRITE metadata", "unknown"),
+            ("Task run failed, taskType=TASK_OTHER", "unknown"),
+            ("Task run failed\ntaskType=TASK_UB_WRITE", "unknown"),
+            ("DfxLinkType::UB " + "x " * 100 + "rtCqErrorCode[2]", "unknown"),
+            ("Failed to parse TASK_UB_INLINE_WRITE metadata", "generic_error"),
+            ("address=0x12345678", "unknown"),
+            ("INFO enabled_events=[0xabcdef12]", "unknown"),
+        ):
+            with self.subTest(text=text):
+                plan = self.plan(text)
+                self.assertEqual(plan["primary"], expected)
+                self.assertNotIn(self.flow, plan["route"]["references"])
+
+    def test_configuration_list_is_not_error_evidence(self):
+        plan = self.plan("INFO start\n  0x12345678, 0xabcdef12, 0x12345679\nINFO done")
+        self.assertEqual(plan["primary"], "unknown")
+        self.assertEqual(plan["errors"], [])
+
+    def test_dense_ub_status_line_preserves_late_failure(self):
+        prefix = "taskType=OTHER TASK_UB_WRITE completed DfxLinkType::UB " * 4096
+        self.assertIsNone(self.detector._match_ub_transfer(prefix))
+        failure = "Task run failed, taskType=TASK_UB_WRITE"
+        self.assertIsNotNone(self.detector._match_ub_transfer(prefix + failure))
+
+    def test_ub_cqe_code_and_ras_fields(self):
+        for text in (
+            "EI0018: Execution_Error_UB_CQE",
+            "UB EventID: 0x12345678",
+            "event_id=abcdef12 [UB]",
+            "[UB_PORT] 0xabcdef12",
+            "[UB] 0x12345678",
+            "UB ras_code=0xabcdef12",
+            "rtCqErrorCode[0x01] DfxLinkType::UB",
+            "taskType[TaskParamType::TASK_UB_WRITE], rtCqErrorCode[12]",
+            "Task run failed, streamID:[2], taskType:[TaskParamType::TASK_UB_WRITE]",
+            "taskType=TASK_UB_WRITE Task run failed",
+            "[module UB] ras_code=0x12345678",
+            "[module UB] device=0, ras_code=0x12345678",
+            "UB CQE error count = 1",
+            "UB CQE error count = 0, DfxLinkType::UB rtCqErrorCode[2]",
+        ):
+            with self.subTest(text=text):
+                plan = self.plan(text)
+                self.assertEqual(plan["primary"], "ub_fault")
+                self.assertEqual(plan["errors"][0]["text"], text)
+
+
 class RoutingTests(unittest.TestCase):
     def test_miss_and_unknown_still_have_full_route(self):
         detector = load_detector()
@@ -117,6 +251,37 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(plan["route"]["entry_skill"], "eval-skill")
         self.assertEqual(plan["route"]["downstream_skills"], [])
         self.assertEqual(scenario_plan["route"]["entry_skill"], "eval-skill")
+
+    def test_multi_specialist_request_uses_orchestrator_entry(self):
+        detector = load_detector()
+        for request in (
+            "分析 AICore 和灵衢故障",
+            "诊断 OOM、灵衢故障和掉卡",
+            "分析灵衢故障和精度异常",
+            "排查灵衢故障和编译失败",
+            "分析灵衢故障和ATC",
+            "分析灵衢故障和HCCL超时",
+            "排查灵衢故障和AIVEC异常",
+        ):
+            with self.subTest(request=request):
+                entry, downstream, reason = detector.select_entry_route(request)
+                self.assertEqual(entry, "orchestrator-skill")
+                self.assertEqual(
+                    downstream, ["eval-skill", "trace-skill", "metric-skill"]
+                )
+                self.assertEqual(reason, "generic_or_multi_stage_log_request")
+
+    def test_specialist_aliases_and_negation_do_not_add_scenarios(self):
+        detector = load_detector()
+        for request in (
+            "分析灵衢故障和 UB CQE",
+            "分析 stackcore 和 SIGSEGV",
+            "排查灵衢故障，没有 OOM",
+        ):
+            with self.subTest(request=request):
+                entry, _, reason = detector.select_entry_route(request)
+                self.assertEqual(entry, "eval-skill")
+                self.assertEqual(reason, "user_named_single_specialist_scenario")
 
     def test_existing_diagnosis_can_enter_metric_for_html(self):
         detector = load_detector()

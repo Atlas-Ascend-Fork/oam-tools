@@ -426,7 +426,8 @@ EL0015的上述检查对象来自 Runtime [8.5.0](https://gitcode.com/cann/runti
 | `Graph build failed` | GE (E1xxxx) | 图构建失败 | 检查算子节点定义，查看 GE COMPILE 日志 |
 | `Shape infer failed` | 图推导/算子 shape 检查，按实际模块核对 | shape 推导失败 | 检查具体算子、输入及推导契约，不由关键字推定一段错误码范围 |
 | `Memory not enough` | 内存申请/预算约束，按实际模块核对 | Host/Device 容量、配额或请求/生命周期候选 | 核对申请 API、大小、内存类型和有效限制，按有证据的分支处理 |
-| `UB memory overflow` | 编译器或 Device 访存，以原文为准 | 编译期 UB 容量不足与运行期非法访问需区分 | 按阶段核对容量/tiling 或地址范围/长度/同步，不能单靠关键字选择减小 tile |
+| `UB memory overflow` | Unified Buffer | 编译期容量不足或运行期非法访问 | 编译期比较 tiling 下同时存活的缓冲区总字节数（含对齐和多缓冲）与可用容量，超限时再调整分块或复用。运行期按 [AI Core](fault-flows/aicore-error-flow.md) 核对地址、长度与同步 |
+| `UB CQE ERROR`、灵衢 RAS | Unified Bus | 传输完成错误或设备告警 | 按 [UB 故障处理流](fault-flows/ub-fault-flow.md) 区分任务完成码和 EventID，核对请求方向及两端记录 |
 | `AllReduce timeout` | HCCL (EI0002) | 多卡通信超时 | 排查rank崩溃；检查网络 |
 | `Device not found` | Driver (EL0001) | 设备不存在/驱动未加载 | `npu-smi info`；`lsmod \| grep npu` |
 | `rtStreamSynchronize execute failed` | Runtime 同步 API，返回码按本次记录核对 | 异步执行失败或同步等待到期等候选 | 从完整嵌套错误和流内任务回溯，区分执行异常与超时 |

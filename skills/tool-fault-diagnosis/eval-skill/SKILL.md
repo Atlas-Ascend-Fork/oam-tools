@@ -51,7 +51,8 @@ license: Apache-2.0
 | 卡住、HCCL / Notify / Event / Stream 超时 | [超时处理流](references/fault-flows/hang-flow.md) |
 | Host core、Device Stackcore、进程中断 | [崩溃处理流](references/fault-flows/crash-flow.md)、[离线解析命令](references/coredump-command-playbook.md)、[专项报告](references/coredump-report-template.md) |
 | 内存分配失败、OOM | [OOM 处理流](references/fault-flows/oom-flow.md) |
-| HIXL、单边通信、UB/灵衢 | [HIXL 专项](references/hixl-reference.md) |
+| UB fault、灵衢（Unified Bus）告警、UB CQE | [UB 故障处理流](references/fault-flows/ub-fault-flow.md)，按现场证据和公开错误码说明分流。片上 UB（Unified Buffer）按编译、AI Core 或精度场景分流 |
+| HIXL、单边通信 | [HIXL 专项](references/hixl-reference.md) |
 | 精度、NaN/Inf、融合 | [精度处理流](references/fault-flows/precision-flow.md) |
 | 性能劣化 | [性能处理流](references/fault-flows/performance-flow.md) |
 | ATC、离线推理 | [离线推理处理流](references/fault-flows/offline-inference-flow.md) |

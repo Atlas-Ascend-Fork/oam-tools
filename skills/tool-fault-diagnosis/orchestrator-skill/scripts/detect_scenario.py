@@ -49,6 +49,7 @@ SCENARIOS = {
     "perf_degradation": ("性能问题", ["profiling"], ["fault-flows/performance-flow.md"]),
     "offline_inference": ("离线推理/ATC", ["app_log"], ["fault-flows/offline-inference-flow.md"]),
     "network": ("网络故障", ["plog", "device_log"], ["fault-flows/network-flow.md"]),
+    "ub_fault": ("灵衢故障", ["plog", "device_log"], ["fault-flows/ub-fault-flow.md"]),
     "generic_error": ("待分类错误", ["app_log"], []),
     "unknown": ("场景未明确", [], []),
 }
@@ -64,6 +65,52 @@ MATERIAL_PATTERNS = {
 }
 BINARY_SUFFIXES = {".so", ".o", ".a", ".bin", ".pb", ".npy", ".npz", ".om", ".ko", ".pyc", ".gz", ".tar", ".tgz", ".xz", ".zip", ".png", ".jpg", ".pdf", ".pkl", ".pt"}
 CODE_RE = re.compile(r"\bE[A-Z0-9]\d{4}\b", re.I)
+UB_MODULE = r"\bUB(?:_PORT)?\b"
+UB_LABEL = rf"\[(?:module\s+)?{UB_MODULE}\]"
+UB_CODE = r"(?!0{8}\b)[0-9a-f]{8}\b(?!\s*,\s*(?:0x)?[0-9a-f]{8}\b)"
+UB_EVENT_FIELD = r"\b(?:event[ _-]?id|ras[ _-]?code|RAS)\b"
+UB_EVENT_RE = re.compile(
+    rf"(?:{UB_LABEL}|{UB_MODULE})\s*(?:[:=]\s*)?0x{UB_CODE}|"
+    rf"(?P<module>{UB_LABEL}|{UB_MODULE}(?=\s+{UB_EVENT_FIELD}))|"
+    rf"""(?P<event>{UB_EVENT_FIELD}["'\s:=\[(]+(?:0x)?{UB_CODE})|"""
+    r"(?P<boundary>\[module\s+\w+\]|;)",
+    re.I,
+)
+UB_REQUEST = (
+    r"灵衢|(?<![a-z0-9_])Unified[ _]Bus(?![a-z0-9_])|"
+    r"(?<![a-z0-9_])UB\s*(?:fault\b|CQE|RAS|故障|告警|链路|端口|通信)"
+)
+UB_TRANSFER_RE = re.compile(
+    r"\b(?:EI0018|Execution_Error_UB_CQE)\b|"
+    r"\bUB[\s_]+(?:CQE\s+error\b|port\s+link\s+down\b)|"
+    r"(?P<failed>\bTask\s+run\s+failed\b)|"
+    r"(?P<task>\btaskType\b\s*(?:[:=]\s*)?\[?(?:TaskParamType::)?TASK_UB_\w+)|"
+    r"(?P<link>\bDfxLinkType::UB\b)|"
+    r"(?P<code>\brtCqErrorCode\[(?:0x)?0*[1-9a-f][0-9a-f]*\])|"
+    r"(?P<boundary>\bDfxLinkType::\w+|\brtCqErrorCode\[|\btaskType\b|;)",
+    re.I,
+)
+UB_FIELD_PAIRS = {
+    "module": ("event",),
+    "event": ("module",),
+    "failed": ("task",),
+    "task": ("failed", "code"),
+    "link": ("code",),
+    "code": ("link", "task"),
+}
+UB_FIELD_GAP = 160
+SPECIALIST_REQUESTS = {
+    "aicore_error": r"ai\s*core(?:\s*error)?|aivec",
+    "oom": r"(?<![a-z])oom(?![a-z])|out\s+of\s+memory",
+    "crash": r"coredump|core\s+dump|stackcore|sigsegv|sigabrt|进程崩溃",
+    "hang": r"任务卡住|(?<![a-z])hang(?![a-z])",
+    "comm_timeout": r"通信超时|(?:HCCL|AllReduce)\s*(?:超时|timeout)",
+    "precision": r"precision|精度异常",
+    "card_drop": r"掉卡|卡不在位",
+    "offline_inference": r"(?<![a-z0-9_])ATC(?![a-z0-9_])|soc_version|离线推理",
+    "network": r"网络故障",
+    "ub_fault": UB_REQUEST,
+}
 MODULE_RE = re.compile(r"\[(GE|FE|TE|TBE|HCCL|ACL|RT|RUNTIME|PROF|MEM|HOST|KERNEL|DEVICE)\]", re.I)
 ERROR_LEVEL_RE = re.compile(r"\[(ERROR|ERR|FATAL|CRITICAL)\]", re.I)
 ERROR_TEXT_RE = re.compile(
@@ -108,15 +155,6 @@ def select_entry_route(request):
     explicit_orchestrator = bool(re.search(r"orchestrator(?:-skill)?|统一调度|统一编排", lower, re.I))
     explicit_collect = bool(re.search(r"collect(?:-skill)?|采集日志|收集日志", lower, re.I))
     explicit_eval = bool(re.search(r"eval(?:-skill)?|日志评估技能|评估技能", lower, re.I))
-    specialist_terms = (
-        r"ai\s*core(?:\s*error)?|aicore|oom|out\s+of\s+memory|coredump|core\s+dump|"
-        r"stackcore|sigsegv|sigabrt|通信超时|进程崩溃|任务卡住|hang|precision|精度异常|"
-        r"掉卡|卡不在位|\bATC\b|soc_version|离线推理|网络故障"
-    )
-    explicit_specialist_scenario = bool(re.search(
-        r"(?:分析|诊断|排查|定位|处理|专项).{0,8}(?:" + specialist_terms + r")|"
-        r"(?:" + specialist_terms + r").{0,8}(?:专项|故障|问题)",
-        lower, re.I))
     has_eval_artifact = bool(re.search(
         r"(?:已有|提供了|根据|基于|existing|provided|with|using|based\s+on).*(?:diagnosis(?:\.md)?|confidence(?:\.md)?|评估结论|诊断结论)",
         lower, re.I))
@@ -127,7 +165,7 @@ def select_entry_route(request):
         return "collect-skill", [], "user_explicitly_requested_collection"
     if has_eval_artifact and asks_report:
         return "metric-skill", [], "existing_eval_artifacts_ready_for_reporting"
-    if explicit_eval or explicit_specialist_scenario:
+    if explicit_eval or _single_specialist(text):
         downstream = ["metric-skill"] if asks_report else []
         reason = "user_explicitly_requested_eval" if explicit_eval else "user_named_single_specialist_scenario"
         return "eval-skill", downstream, reason
@@ -135,6 +173,30 @@ def select_entry_route(request):
     # orchestrator boundary. It is a semantic default, not a global force:
     # explicit specialist requests above still take their direct path.
     return "orchestrator-skill", ["eval-skill", "trace-skill", "metric-skill"], "generic_or_multi_stage_log_request"
+
+
+def _positive_request(request):
+    return " ".join(
+        clause for clause in re.split(r"[,，。;；\n]", request)
+        if not re.search(r"不是|并非|没有|\bnot\b|\bno\b", clause, re.I)
+    )
+
+
+def _requested_scenarios(text, patterns):
+    return {sid for sid, term in patterns.items() if re.search(term, text, re.I)}
+
+
+def _single_specialist(request):
+    text = _positive_request(request)
+    direct = _requested_scenarios(text, SPECIALIST_REQUESTS)
+    if not direct or len(direct | _requested_scenarios(text, REQUEST_SIGNALS)) != 1:
+        return False
+    term = SPECIALIST_REQUESTS[direct.pop()]
+    return bool(re.search(
+        rf"(?:分析|诊断|排查|定位|处理|专项).{{0,8}}(?:{term})|"
+        rf"(?:{term}).{{0,8}}(?:专项|故障|问题)",
+        text, re.I,
+    ))
 
 
 def _hash(value):
@@ -161,6 +223,9 @@ def extract_features(text):
 def observation_text(text):
     """Mask explicit absence/configuration statements for matching, never alter evidence."""
     patterns = [
+        r"\b(?:no|without)\s+(?:any\s+)?UB[\s_]+(?:CQE\s+errors?|port\s+link\s+down)\b",
+        r"\b(?:UB[\s_]+CQE\s+errors?|Task\s+run\s+failed)"
+        r"(?:\s+count)?\s*[:=]\s*(?:0x)?0+\b",
         r'\b(?:no|without)\s+(?:any\s+)?(?:out of memory|aicore error|segmentation fault|SIGSEGV|SIGABRT|(?:HCCL\s+)?(?:AllReduce\s+)?timeout)\b',
         r'\b(?:SIGSEGV|SIGABRT)\s+handler\s+(?:installed|registered|enabled)\b',
         r'\b(?:install(?:ed|ing)|register(?:ed|ing))\s+(?:an?\s+)?(?:SIGSEGV|SIGABRT)\s+handler\b',
@@ -170,6 +235,37 @@ def observation_text(text):
     for pattern in patterns:
         text = re.sub(pattern, lambda m: ' ' * len(m.group()), text, flags=re.I)
     return text
+
+
+def _match_ub_fields(pattern, text):
+    # Only the most recent field of each type can be the closest preceding match.
+    ends = {}
+    for match in pattern.finditer(text):
+        field = match.lastgroup
+        if field == "boundary":
+            ends.clear()
+            continue
+        if _is_ub_error(match, ends):
+            return match
+        ends[field] = match.end()
+    return None
+
+
+def _is_ub_error(match, ends):
+    if match.lastgroup is None:
+        return True
+    return any(
+        match.start() - ends[other] <= UB_FIELD_GAP
+        for other in UB_FIELD_PAIRS[match.lastgroup] if other in ends
+    )
+
+
+def _match_ub_event(text):
+    return _match_ub_fields(UB_EVENT_RE, text)
+
+
+def _match_ub_transfer(text):
+    return _match_ub_fields(UB_TRANSFER_RE, text)
 
 
 def extract_errors(scan):
@@ -191,7 +287,11 @@ def extract_errors(scan):
         if absent.search(observed) or setup.search(observed):
             continue
         level = ERROR_LEVEL_RE.search(text)
-        keyword = ERROR_TEXT_RE.search(observed)
+        keyword = (
+            ERROR_TEXT_RE.search(observed)
+            or _match_ub_event(observed)
+            or _match_ub_transfer(observed)
+        )
         codes = sorted(set(code.upper() for code in CODE_RE.findall(text)))
         if not (level or keyword or codes):
             continue
@@ -475,11 +575,14 @@ CONTENT_SIGNALS = [
     ("atc_soc_version", "offline_inference", 55, r"\bsoc_version\b"),
     ("offline_inference_error", "offline_inference", 50, r"\bduring\s+ATC\b|\bduring\s+inference\b|\bparameter\s+validation\s+failed\b"),
     ("network_ei0013", "network", 60, r"\bEI0013\b|\bROCE\s+CQE\b"),
+    ("ub_ras", "ub_fault", 60, _match_ub_event),
+    ("ub_transfer", "ub_fault", 60, _match_ub_transfer),
     ("network_link_flap", "network", 50, r"端口闪断|网络诊断异常|\blink\s+flap\b|丢包|\bpacket\s+loss\b"),
     ("generic_code", "generic_error", 35, r"\bE[A-Z0-9]\d{4}\b"),
     ("generic_failure", "generic_error", 25, r"\bfailed to\s+\w+|\bFATAL\b|\bRuntimeError:"),
 ]
 REQUEST_SIGNALS = {
+    "ub_fault": UB_REQUEST,
     "crash": r"崩溃|段错误|\bcrash(?:ed)?\b|\bcore dumped\b",
     "aicore_error": r"\baicore\b|\baivec\b|AI\s*Core.*异常",
     "oom": r"内存不足|显存不足|爆内存|\boom\b|\bout of memory\b",
@@ -494,15 +597,22 @@ REQUEST_SIGNALS = {
 }
 
 
+def _signal_matcher(pattern):
+    return pattern if callable(pattern) else re.compile(pattern, re.I).search
+
+
 def classify(scan, request):
     buckets = {sid: {"id": sid, "name_cn": spec[0], "score": 0, "content_score": 0,
                      "matched_signals": [], "kinds": []} for sid, spec in SCENARIOS.items() if sid != "unknown"}
-    signals = [(key, sid, weight, re.compile(pattern, re.I)) for key, sid, weight, pattern in CONTENT_SIGNALS]
+    signals = [
+        (key, sid, weight, _signal_matcher(pattern))
+        for key, sid, weight, pattern in CONTENT_SIGNALS
+    ]
     hits = {}
     for event in scan["events"]:
         observed_text = observation_text(event["text"])
-        for key, sid, weight, pattern in signals:
-            if pattern.search(observed_text):
+        for key, sid, weight, matches in signals:
+            if matches(observed_text):
                 hits.setdefault(key, {"id": key, "scenario": sid, "weight": weight,
                                       "kind": "content", "hit_count": 0, "evidence": []})
                 hits[key]["hit_count"] += 1
@@ -521,11 +631,10 @@ def classify(scan, request):
         bucket = buckets[hit["scenario"]]
         bucket["content_score"] = min(80, bucket["content_score"] + hit["weight"])
         bucket["matched_signals"].append(hit)
-    positive_request = " ".join(clause for clause in re.split(r"[,，。;；\n]", request)
-                                if not re.search(r"不是|并非|没有|\bnot\b|\bno\b", clause, re.I))
+    requested = _requested_scenarios(_positive_request(request), REQUEST_SIGNALS)
     for sid, bucket in buckets.items():
         bucket["score"] = bucket["content_score"]
-        if re.search(REQUEST_SIGNALS.get(sid, r"(?!x)x"), positive_request, re.I):
+        if sid in requested:
             bucket["score"] += 12
             bucket["matched_signals"].append({"id": "request_" + sid, "kind": "request", "weight": 12,
                                               "hit_count": 1, "evidence": [_evidence("request", 1, request)]})

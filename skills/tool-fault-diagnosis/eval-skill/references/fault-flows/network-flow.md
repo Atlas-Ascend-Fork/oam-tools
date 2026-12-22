@@ -60,6 +60,8 @@ flowchart TD
 
 ## UB/URMA 资源与地址转换
 
+若出现灵衢 RAS、UB CQE 错误或 UB 端口异常，按 [UB 故障处理流](ub-fault-flow.md) 核对两端上报和访问方向，再与资源创建或销毁的时间对应。
+
 仅在现场使用 UB/灵衢通信，且有底层资源、设备命令或地址转换线索时展开；
 通信 UB 不是 AI Core Unified Buffer。只有 RoCE 告警或 Host 接收等待时，
 按实际协议与阶段调查，不能据此假定存在 UMMU 故障。
