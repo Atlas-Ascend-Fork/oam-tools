@@ -223,6 +223,32 @@ class TestUtilsMethods(CommonAssert):
         )
         self.assertEqual(utils.parse_name_mapping_csv(str(csv_path)), {})
 
+    @pytest.mark.parametrize(
+        "renamed",
+        [
+            "../secret",
+            "/etc/passwd",
+            "a/b",
+            "a\\b",
+            "..",
+            ".",
+            "1234.exe.bak",
+            "1234..",
+            "1234/",
+        ],
+    )
+    def test_parse_name_mapping_csv_rejects_invalid_renamed(self, tmp_path, renamed):
+        """mapping.csv 中的映射名必须是普通文件名，拒绝路径穿越和绝对路径"""
+        csv_path = tmp_path.joinpath(Constant.MAPPING_CSV_FILE)
+        csv_path.write_text(
+            f"{renamed},long_name_a\n1234567890123456,long_name_b\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            utils.parse_name_mapping_csv(str(csv_path)),
+            {"long_name_b": "1234567890123456"},
+        )
+
     def test_parse_name_mapping_csv_utf8_name(self, tmp_path):
         """
         测试多字节算子名不受locale影响，按utf-8解析成功
@@ -233,6 +259,51 @@ class TestUtilsMethods(CommonAssert):
             utils.parse_name_mapping_csv(str(csv_path)),
             {"算子名称": "1234567890123456"},
         )
+
+    @pytest.mark.parametrize(
+        "log_path, expected",
+        [
+            (
+                "/data/dump/extra-info/data-dump/0/"
+                "exception_info.42.1.1.custom.1726159207469500",
+                ("0", "exception_info.42.1.1.custom.1726159207469500"),
+            ),
+            (
+                "./new/extra-info/data-dump/1/dsl/foo.custom.1726159207469500",
+                ("1", "foo.custom.1726159207469500"),
+            ),
+            (
+                "  ./new/extra-info/data-dump/1/foo.custom.1726159207469500  ",
+                ("1", "foo.custom.1726159207469500"),
+            ),
+        ],
+    )
+    def test_parse_custom_dump_log_path_valid(self, log_path, expected):
+        res = utils.parse_custom_dump_log_path(log_path)
+        self.assertEqual(tuple(res), expected)
+
+    @pytest.mark.parametrize(
+        "log_path",
+        [
+            "",
+            None,
+            123,
+            "data-dump/0/foo.custom.1726159207469500",
+            "extra-info/data-dump/0/foo",
+            "extra-info/data-dump/0/foo.custom.x",
+            "extra-info/data-dump/0/../foo.custom.1726159207469500",
+            "extra-info/data-dump/0/a/../foo.custom.1726159207469500",
+            "extra-info/data-dump/0/./foo.custom.1726159207469500",
+            "extra-info/data-dump/0/a//foo.custom.1726159207469500",
+            "extra-info/data-dump/0/foo.custom.1726159207469500/",
+            "extra-info/data-dump/0/foo.custom.1726159207469500\x00",
+            "extra-info/data-dump/0/foo.custom.1726159207469500 extra",
+            "extra-info/data-dump/foo.custom.1726159207469500",
+            "x/other/data-dump/0/foo.custom.1726159207469500",
+        ],
+    )
+    def test_parse_custom_dump_log_path_invalid(self, log_path):
+        self.assertEqual(utils.parse_custom_dump_log_path(log_path), None)
 
     @pytest.mark.skip
     def test_run_dirty_ub(self, mocker):

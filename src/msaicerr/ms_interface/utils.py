@@ -34,6 +34,7 @@ import re
 import stat
 import importlib
 
+from collections import namedtuple
 from datetime import datetime
 from functools import wraps
 
@@ -381,6 +382,37 @@ def _iter_csv_rows(csv_path: str):
         yield from csv.reader(csv_file)
 
 
+_CUSTOM_DUMP_PATH_RE = re.compile(r"(?:^|/)extra-info/data-dump/(\d+)/(.+)$")
+_CUSTOM_DUMP_NAME_RE = re.compile(r"\.custom\.\d+$")
+_MAPPED_FILE_NAME_RE = re.compile(r"\d+(\.\w+)?")
+CustomDumpLogPath = namedtuple("CustomDumpLogPath", ["device_id", "data_name"])
+
+
+def parse_custom_dump_log_path(log_path: str):
+    """Extract the device id and file name from the logged custom dump path.
+
+    :param log_path: the path printed after "dump custom exception to file, file:"
+    :return: CustomDumpLogPath, or None when the logged path is invalid
+    """
+    if not isinstance(log_path, str):
+        return None
+    path = log_path.strip()
+    if not path or "\x00" in path or ".." in path.split("/"):
+        return None
+    match = _CUSTOM_DUMP_PATH_RE.search(path)
+    if not match:
+        return None
+    device_id = match.group(1)
+    rel_path = match.group(2)
+    rel_parts = rel_path.split("/")
+    if any(part in ("", ".", "..") for part in rel_parts):
+        return None
+    data_name = rel_parts[-1]
+    if not _CUSTOM_DUMP_NAME_RE.search(data_name):
+        return None
+    return CustomDumpLogPath(device_id, data_name)
+
+
 def parse_name_mapping_csv(csv_path: str) -> dict:
     """
     parse the mapping.csv generated when a file name exceeds NAME_MAX,
@@ -393,8 +425,12 @@ def parse_name_mapping_csv(csv_path: str) -> dict:
         return mapping
     try:
         for row in _iter_csv_rows(csv_path):
-            if len(row) == 2:
-                mapping[row[1].strip()] = row[0].strip()
+            if len(row) != 2:
+                continue
+            renamed = row[0].strip()
+            if not _MAPPED_FILE_NAME_RE.fullmatch(renamed):
+                continue
+            mapping[row[1].strip()] = renamed
     except (OSError, IOError, csv.Error, UnicodeDecodeError) as error:
         print_warn_log(f"Failed to read {csv_path}. {error}.")
     return mapping

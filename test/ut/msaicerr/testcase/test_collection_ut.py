@@ -35,6 +35,14 @@ from ms_interface import utils
 from ms_interface.collection import Collection, is_sub_path
 
 
+def make_custom_dump_log_line(log_path, tid="1592077"):
+    return (
+        "[ERROR] IDEDD(1592077,python3):2024-09-12-16:40:08.360.500 "
+        f"[exception_dumper.cpp:309][tid:{tid}] [Dump][Exception] "
+        f"dump custom exception to file, file: {log_path}"
+    )
+
+
 @pytest.mark.usefixtures("change_test_dir")
 class TestUtilsMethods(CommonAssert):
     # fixture/setup_method 中赋值，此处声明以明确实例属性集合
@@ -447,7 +455,8 @@ class TestUtilsMethods(CommonAssert):
         self.assertEqual(data_name, "MoeReRouting.MoeReRouting.7.20260127161724963")
 
     @pytest.mark.parametrize(
-        "collect_level, reg_inquire_result", [(0, [None, None]), (1, [None, None])]
+        "collect_level, reg_inquire_result",
+        [(0, [None, None, None]), (1, [None, None, None])],
     )
     def test_get_dump_file_none_reg_result(
         self, mocker, collect_level, reg_inquire_result
@@ -778,6 +787,80 @@ class TestUtilsMethods(CommonAssert):
         collection.collect_custom_dump("0")
         self.assertEqual(collection.dump_file_rename, "1111111111111111")
 
+    def test_custom_dump_source_find_cached_per_record(self, mocker):
+        """同一自定义dump记录多次校验/收集只做一次全树find"""
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        collection_plog_path = output_path.joinpath("collection/plog")
+        collection_plog_path.mkdir(parents=True, exist_ok=True)
+        collection_plog_path.joinpath("dump_exception.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE, encoding="utf-8"
+        )
+        input_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}")
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        dump_dir = input_path.joinpath("extra-info/data-dump/0")
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        dump_dir.joinpath(custom_name).touch()
+        collection = Collection(input_path, output_path)
+        find_mock = mocker.patch.object(
+            collection,
+            "_find_dump_file_by_name",
+            return_value=[str(dump_dir / custom_name)],
+        )
+        record = collection._get_custom_dump_records()[0][1]
+        collection._find_custom_dump_source(record, "")
+        collection._find_custom_dump_source(record, "")
+        collection._find_custom_dump_source(record, "")
+        self.assertEqual(find_mock.call_count, 1)
+
+    def test_collect_custom_dump_loads_mapping_once_per_device(self, mocker):
+        """多条超长自定义dump共享同一次mapping.csv查找与解析"""
+        oversize_a = "exception_info.42.1.1" + "n" * 260 + ".custom.1726159207469500"
+        oversize_b = "exception_info.42.1.2" + "n" * 260 + ".custom.1726159207469600"
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        collection_plog_path = output_path.joinpath("collection/plog")
+        collection_plog_path.mkdir(parents=True, exist_ok=True)
+        second_log = DUMP_CUSTOM_EXCEPTION_TO_FILE.replace(
+            "16:40:08.360.500", "16:40:08.360.600"
+        ).replace(
+            "exception_info.42.1.1726159207469285.custom.1726159207469500",
+            oversize_b,
+        )
+        collection_plog_path.joinpath("dump_exception.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE.replace(
+                "exception_info.42.1.1726159207469285.custom.1726159207469500",
+                oversize_a,
+            )
+            + "\n"
+            + second_log,
+            encoding="utf-8",
+        )
+        input_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}")
+        dump_path = input_path.joinpath("extra-info/data-dump/0")
+        dump_path.mkdir(parents=True, exist_ok=True)
+        dump_path.joinpath("1234567890123456").touch()
+        dump_path.joinpath("1234567890123457").touch()
+        dump_path.joinpath(Constant.MAPPING_CSV_FILE).write_text(
+            f"1234567890123456,{oversize_a}\n1234567890123457,{oversize_b}\n",
+            encoding="utf-8",
+        )
+        collection = Collection(input_path, output_path)
+        find_mapping_mock = mocker.patch.object(
+            collection,
+            "_find_device_mapping_csvs",
+            return_value=[str(dump_path / Constant.MAPPING_CSV_FILE)],
+        )
+        parse_mock = mocker.patch.object(
+            utils,
+            "parse_name_mapping_csv",
+            wraps=utils.parse_name_mapping_csv,
+        )
+        collection.collect_custom_dump("0")
+        self.assertEqual(find_mapping_mock.call_count, 1)
+        self.assertEqual(parse_mock.call_count, 1)
+        self.assertEqual(
+            len(list(output_path.rglob("collection/dump/mapping*.csv"))), 1
+        )
+
     def test_collect_custom_dump_missing_skip(self):
         output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
         collection_plog_path = output_path.joinpath("collection/plog")
@@ -793,6 +876,297 @@ class TestUtilsMethods(CommonAssert):
             bool(list(output_path.rglob("collection/dump/*.custom.*"))), False
         )
         self.assertEqual(res, str(output_path.joinpath("collection/dump")))
+
+    @pytest.mark.parametrize("collect_level", [0, 1])
+    def test_get_dump_data_info_falls_back_to_custom_dump(self, collect_level):
+        """日志无常规exception dump落盘打印时，回退到自定义dump落盘打印"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_path = output_path / "collection" / "plog"
+        plog_path.mkdir(parents=True)
+        plog_path.joinpath("dump.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE, encoding="utf-8"
+        )
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        dump_dir = report_path / "extra-info" / "data-dump" / "0"
+        dump_dir.mkdir(parents=True)
+        dump_dir.joinpath(custom_name).write_bytes(b"custom dump")
+
+        collection = Collection(report_path, output_path)
+        collection.collect_level = collect_level
+        err_time, device_id, data_name = collection.get_dump_data_info()
+
+        self.assertEqual(err_time, "2024-09-12-16:40:08.360.500")
+        self.assertEqual(device_id, "0")
+        self.assertEqual(data_name, custom_name)
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            f"No exception dump data found, use custom dump file {custom_name}.",
+        )
+
+    def test_get_dump_data_info_prefers_regular_dump_over_custom(self):
+        """常规exception dump落盘打印与自定义dump打印同时存在时，仍优先常规dump"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_path = output_path / "collection" / "plog"
+        plog_path.mkdir(parents=True)
+        plog_path.joinpath("dump.log").write_text(
+            DUMP_EXCEPTION_TO_FILE + "\n" + DUMP_CUSTOM_EXCEPTION_TO_FILE,
+            encoding="utf-8",
+        )
+
+        collection = Collection(report_path, output_path)
+        err_time, device_id, data_name = collection.get_dump_data_info()
+
+        self.assertEqual(err_time, "2024-09-12-16:40:08.360.226")
+        self.assertEqual(device_id, "0")
+        self.assertEqual(data_name, "exception_info.42.1.1726159207469285")
+
+    def test_get_dump_data_info_custom_uses_earliest_record(self):
+        """多个自定义dump记录时按错误时间取最早一条"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_path = output_path / "collection" / "plog"
+        plog_path.mkdir(parents=True)
+        earlier = (
+            DUMP_CUSTOM_EXCEPTION_TO_FILE.replace(
+                "16:40:08.360.500", "16:40:07.000.000"
+            )
+            .replace("data-dump/0/", "data-dump/7/")
+            .replace(".custom.1726159207469500", ".custom.1726159207469000")
+        )
+        plog_path.joinpath("dump.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE + "\n" + earlier, encoding="utf-8"
+        )
+
+        collection = Collection(report_path, output_path)
+        err_time, device_id, data_name = collection.get_dump_data_info()
+
+        self.assertEqual(err_time, "2024-09-12-16:40:07.000.000")
+        self.assertEqual(device_id, "7")
+        self.assertEqual(
+            data_name,
+            "exception_info.42.1.1726159207469285.custom.1726159207469000",
+        )
+
+    def test_collect_uses_custom_dump_when_no_regular_dump(self):
+        """没有常规exception dump时collect流程以自定义dump继续，且不重复拷贝"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        dump_dir = report_path / "extra-info" / "data-dump" / "0"
+        dump_dir.mkdir(parents=True)
+        dump_dir.joinpath(custom_name).write_bytes(b"custom dump")
+        dump_dir.joinpath(
+            "FlashAttentionScore_5881aeec01e51adb01fb1db8be1c04f0_10000000000022420943_mix_aic.o"
+        ).touch()
+        dump_dir.joinpath(
+            "FlashAttentionScore_5881aeec01e51adb01fb1db8be1c04f0_10000000000022420943_mix_aic_host.o"
+        ).touch()
+        report_path.joinpath("plog.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE + "\n" + AICORE_KERNEL_EXECUTE_FAILED,
+            encoding="utf-8",
+        )
+        utils.ExceptionRootCause().cache_error = True
+        utils.ExceptionRootCause().causes = []
+
+        collection = Collection(report_path, output_path)
+        res = collection.collect()
+
+        self.assertEqual(res, True)
+        collected = list(output_path.rglob("collection/dump/*"))
+        self.assertEqual(len(collected), 1)
+        self.assertEqual(collected[0].name, custom_name)
+        self.assertEqual(collected[0].read_bytes(), b"custom dump")
+        self.assertNotIn(utils.ExceptionRootCause().format_causes(), "ERROR")
+
+    def test_collect_custom_dump_skips_already_collected_file(self):
+        """作为报错dump收集过的自定义dump，Step3.1不再重复拷贝生成副本"""
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        collection_plog_path = output_path.joinpath("collection/plog")
+        collection_plog_path.mkdir(parents=True, exist_ok=True)
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        collection_plog_path.joinpath("dump_exception.log").write_text(
+            DUMP_CUSTOM_EXCEPTION_TO_FILE, encoding="utf-8"
+        )
+        input_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}")
+        dump_file = input_path.joinpath(f"extra-info/data-dump/0/{custom_name}")
+        dump_file.parent.mkdir(parents=True, exist_ok=True)
+        dump_file.write_bytes(b"custom dump")
+        collection = Collection(input_path, output_path)
+
+        collection.collect_data_dump("0", custom_name)
+        collection.collect_custom_dump("0")
+
+        collected = list(output_path.rglob("collection/dump/*"))
+        self.assertEqual([item.name for item in collected], [custom_name])
+
+    def test_collect_custom_dump_finds_by_name_when_copied_elsewhere(self):
+        """日志绝对路径在采集拷贝后失效时，按文件名find到report目录内的文件"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        dump_dir = report_path / "dfx" / "data-dump" / "0"
+        dump_dir.mkdir(parents=True)
+        dump_dir.joinpath(custom_name).write_bytes(b"collected dump")
+        dump_dir.joinpath("op.o").touch()
+        dump_dir.joinpath("op.json").touch()
+        log_path = f"/run/extra-info/data-dump/0/{custom_name}"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(log_path), encoding="utf-8"
+        )
+
+        collection = Collection(report_path, output_path)
+        collection.collect_custom_dump("0")
+
+        collected = output_path.joinpath("collection", "dump", custom_name)
+        self.assertEqual(collected.read_bytes(), b"collected dump")
+
+    def test_collect_custom_dump_does_not_use_log_absolute_path_outside_report(self):
+        """日志绝对路径指向report目录外时，不越出report目录收集文件"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        report_path.mkdir(parents=True)
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        outside_dir = self.temp / "outside" / "extra-info" / "data-dump" / "0"
+        outside_dir.mkdir(parents=True)
+        outside_file = outside_dir.joinpath(custom_name)
+        outside_file.write_bytes(b"outside custom dump")
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(str(outside_file)), encoding="utf-8"
+        )
+
+        collection = Collection(report_path, output_path)
+        collection.collect_custom_dump("0")
+
+        self.assertEqual(
+            output_path.joinpath("collection", "dump", custom_name).exists(), False
+        )
+
+    def test_collect_custom_dump_finds_file_in_subdir_by_name(self):
+        """自定义dump位于report子目录时，按文件名find并扁平收集到collection/dump"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        custom_name = "foo.custom.1726159207469500"
+        log_path = f"./new/extra-info/data-dump/0/dsl/{custom_name}"
+        dump_dir = report_path / "dfx" / "data-dump" / "0" / "dsl"
+        dump_dir.mkdir(parents=True)
+        dump_dir.joinpath(custom_name).write_bytes(b"subdir custom dump")
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(log_path), encoding="utf-8"
+        )
+
+        collection = Collection(report_path, output_path)
+        collection.collect_custom_dump("0")
+
+        collected = output_path.joinpath("collection", "dump", custom_name)
+        self.assertEqual(collected.read_bytes(), b"subdir custom dump")
+        self.assertEqual(collection.get_custom_dump_data_info(), [("0", custom_name)])
+
+    def test_collect_custom_dump_prefers_sibling_of_o_json(self):
+        """多个同名自定义dump按device过滤后，优先选择与.o/.json同级的目录"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        custom_name = "foo.custom.1726159207469500"
+        backup_dir = report_path / "dfx" / "data-dump" / "0" / "backup"
+        sibling_dir = report_path / "dfx" / "data-dump" / "0" / "kernel_meta"
+        backup_dir.mkdir(parents=True)
+        sibling_dir.mkdir(parents=True)
+        backup_dir.joinpath(custom_name).write_bytes(b"backup dump")
+        sibling_dir.joinpath(custom_name).write_bytes(b"sibling dump")
+        sibling_dir.joinpath("op.o").touch()
+        sibling_dir.joinpath("op.json").touch()
+        log_path = f"/run/extra-info/data-dump/0/{custom_name}"
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(log_path), encoding="utf-8"
+        )
+
+        collection = Collection(report_path, output_path)
+        collection.collect_custom_dump("0")
+
+        collected = output_path.joinpath("collection", "dump", custom_name)
+        self.assertEqual(collected.read_bytes(), b"sibling dump")
+
+    def test_get_custom_dump_data_info_ignores_traversal_log_path(self):
+        """日志中的自定义dump路径含..时丢弃，避免越出report目录收集"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        report_path.mkdir(parents=True)
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(
+                "../outside/extra-info/data-dump/0/foo.custom.1726159207469500"
+            ),
+            encoding="utf-8",
+        )
+        collection = Collection(report_path, output_path)
+        self.assertEqual(collection.get_custom_dump_data_info(), [])
+
+    def test_collect_custom_dump_oversize_mapping_in_subdir(self):
+        """自定义dump落在子目录且名字超长时，按子目录mapping.csv反查并扁平收集"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        oversize_custom = "foo" + "n" * 260 + ".custom.1726159207469500"
+        mapped_name = "1234567890123456"
+        log_path = f"./new/extra-info/data-dump/0/dsl/{oversize_custom}"
+        dump_dir = report_path / "extra-info" / "data-dump" / "0" / "dsl"
+        dump_dir.mkdir(parents=True)
+        dump_dir.joinpath(mapped_name).write_bytes(b"mapped subdir dump")
+        dump_dir.joinpath(Constant.MAPPING_CSV_FILE).write_text(
+            f"{mapped_name},{oversize_custom}\n", encoding="utf-8"
+        )
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(log_path), encoding="utf-8"
+        )
+
+        collection = Collection(report_path, output_path)
+        collection.collect_custom_dump("0")
+
+        dest_dir = output_path.joinpath("collection", "dump")
+        self.assertEqual(
+            dest_dir.joinpath(mapped_name).read_bytes(), b"mapped subdir dump"
+        )
+        self.assertEqual(dest_dir.joinpath(Constant.MAPPING_CSV_FILE).is_file(), True)
+
+    def test_collect_custom_dump_rejects_malicious_mapping(self):
+        """mapping.csv 的映射名含路径穿越时不收集目录外文件"""
+        report_path = self.temp / "report"
+        output_path = self.temp / "out"
+        plog_dir = output_path / "collection" / "plog"
+        plog_dir.mkdir(parents=True)
+        oversize_custom = "foo" + "n" * 260 + ".custom.1726159207469500"
+        dump_dir = report_path / "extra-info" / "data-dump" / "0"
+        dump_dir.mkdir(parents=True)
+        outside_file = self.temp / "outside_secret"
+        outside_file.write_bytes(b"secret")
+        dump_dir.joinpath(Constant.MAPPING_CSV_FILE).write_text(
+            f"../outside_secret,{oversize_custom}\n", encoding="utf-8"
+        )
+        plog_dir.joinpath("dump.log").write_text(
+            make_custom_dump_log_line(
+                f"./new/extra-info/data-dump/0/{oversize_custom}"
+            ),
+            encoding="utf-8",
+        )
+
+        collection = Collection(report_path, output_path)
+        collection.collect_custom_dump("0")
+
+        self.assertEqual(
+            list(output_path.rglob("collection/dump/*")),
+            [],
+        )
 
     def test_collect_get_node_and_kernel_name__l1(self):
         input_path = RES_PATH.joinpath("ori_data/collect/notffts")
@@ -1662,10 +2036,14 @@ class TestUtilsMethods(CommonAssert):
             DUMP_CUSTOM_EXCEPTION_TO_FILE, encoding="utf-8"
         )
 
-        a_match = f"/fake/a_dir/data-dump/0/{custom_name}"
-        m_match = f"/fake/m_dir/data-dump/0/{custom_name}"
-        z_match = f"/fake/z_dir/data-dump/0/{custom_name}"
-        other_dev = f"/fake/b_dir/data-dump/1/{custom_name}"
+        a_match = str(input_path / "a_dir" / "data-dump" / "0" / custom_name)
+        m_match = str(input_path / "m_dir" / "data-dump" / "0" / custom_name)
+        z_match = str(input_path / "z_dir" / "data-dump" / "0" / custom_name)
+        other_dev = str(input_path / "b_dir" / "data-dump" / "1" / custom_name)
+        for path in (a_match, m_match, z_match, other_dev):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("dump")
         raw_files = [z_match, m_match, other_dev, a_match, m_match]
         copied = []
         orig_inquire = utils.get_inquire_result

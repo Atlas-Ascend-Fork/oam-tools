@@ -79,6 +79,70 @@ class TestUtilsMethods(CommonAssert):
         res = collection.collect()
         self.assertEqual(res, expected)
 
+    def test_run_collect_with_custom_dump_only(self):
+        """无常规exception dump打印、仅有自定义dump打印时，用自定义dump继续采集"""
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        report_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}")
+        report_path.mkdir(parents=True, exist_ok=True)
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        write_log_keyword_to_file(
+            report_path,
+            [
+                DUMP_EXCEPTION_STR,
+                EXCEPTION_INFO_DUMP_ARGS_DATA,
+                "[ERROR] IDEDD(1592077,python3):2024-09-12-16:40:08.360.500 "
+                "[exception_dumper.cpp:309][tid:1888] [Dump][Exception] dump custom "
+                "exception to file, file: ./new/extra-info/data-dump/0/" + custom_name,
+                AICORE_KERNEL_EXECUTE_FAILED,
+            ],
+        )
+        dump_path = report_path.joinpath("extra-info/data-dump/0")
+        dump_path.mkdir(parents=True, exist_ok=True)
+        dump_path.joinpath(custom_name).touch()
+        dump_path.joinpath("FlashAttentionScore_1_mix_aic.o").touch()
+        dump_path.joinpath("FlashAttentionScore_1_mix_aic_host.o").touch()
+
+        collection = Collection(report_path, output_path)
+        res = collection.collect()
+
+        self.assertEqual(res, True)
+        dumped = list(output_path.rglob(f"collection/dump/{custom_name}"))
+        self.assertEqual(len(dumped), 1)
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            f"No exception dump data found, use custom dump file {custom_name}.",
+        )
+
+    def test_run_collect_with_custom_dump_custom_root_and_subdir(self):
+        """自定义dump根目录与常规exception dump不同且fileName带子目录时按文件名查找并扁平化采集"""
+        output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
+        report_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}")
+        custom_name = "foo.custom.1726159207469500"
+        custom_dir = report_path.joinpath("custom_root/extra-info/data-dump/0/dsl")
+        custom_dir.mkdir(parents=True, exist_ok=True)
+        custom_dir.joinpath(custom_name).write_bytes(b"custom dump")
+        custom_dir.joinpath("FlashAttentionScore_1_mix_aic.o").touch()
+        custom_dir.joinpath("FlashAttentionScore_1_mix_aic_host.o").touch()
+        write_log_keyword_to_file(
+            report_path,
+            [
+                DUMP_EXCEPTION_STR,
+                EXCEPTION_INFO_DUMP_ARGS_DATA,
+                "[ERROR] IDEDD(1592077,python3):2024-09-12-16:40:08.360.500 "
+                "[exception_dumper.cpp:309][tid:1888] [Dump][Exception] dump custom "
+                "exception to file, file: ./custom_root/extra-info/data-dump/0/dsl/"
+                + custom_name,
+                AICORE_KERNEL_EXECUTE_FAILED,
+            ],
+        )
+
+        collection = Collection(report_path, output_path)
+        res = collection.collect()
+
+        self.assertEqual(res, True)
+        collected = output_path.joinpath("collection", "dump", custom_name)
+        self.assertEqual(collected.read_bytes(), b"custom dump")
+
     def test_collect_execute_command_error(self):
         """
         测试获取dump log失败

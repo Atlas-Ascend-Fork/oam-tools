@@ -672,6 +672,135 @@ class TestUtilsMethods(CommonAssert):
         save_dfx({"dfx_message": "custom msg"}, custom_file)
         self.assertEqual(dump_data_parser.get_dfx_message(), "origin err msg")
 
+    def test_save_data_to_bin_file_primary_custom_dump_not_isolated(self):
+        """作为报错dump替代解析的自定义dump按常规dump解析：产物与元数据不隔离"""
+        primary_file = dump_file + ".custom.1726159207469500"
+        info = AicErrorInfo()
+        info.kernel_name = "AbsAicore"
+        dump_data_parser = DumpDataParser(
+            primary_file, info, primary_dump_files=[primary_file]
+        )
+        raw = np.arange(6, dtype=np.float32).tobytes()
+        res = getattr(dump_data_parser, "_save_data_to_bin_file")(
+            {
+                "input": [
+                    {
+                        "data_type": 1,
+                        "shape": {"dim": ["2", "3"]},
+                        "size": "24",
+                        "data": raw,
+                    }
+                ]
+            },
+            "input",
+            {"input": {}},
+            primary_file,
+        )
+        self.assertIn(res, "shape: (2, 3) size: 24 dtype: float32")
+        self.assertEqual(
+            dump_data_parser.get_bin_data(),
+            [os.path.join("AbsAicore.input.0.float32.npy")],
+        )
+        self.assertEqual(len(info.dump_tensor_meta), 1)
+        self.assertEqual(info.dump_tensor_meta[0]["parse_type"], "input")
+        self.assertEqual(os.path.exists("custom_dump"), False)
+
+    def test_save_dfx_message_primary_custom_dump_saved(self):
+        """替代解析的自定义dump即使同时登记在custom列表也正常保存dfx_message"""
+        primary_file = dump_file + ".custom.1726159207469500"
+        dump_data_parser = DumpDataParser(
+            primary_file,
+            AicErrorInfo(),
+            custom_dump_files=[primary_file],
+            primary_dump_files=[primary_file],
+        )
+        save_dfx = getattr(dump_data_parser, "_save_dfx_message")
+        save_dfx({"dfx_message": "custom msg"}, primary_file)
+        self.assertEqual(dump_data_parser.get_dfx_message(), "custom msg")
+
+    def test_parse_primary_custom_dump_file(self, mocker):
+        """替代解析的自定义dump未被walk命中时也按日志路径追加解析并标记"""
+        dump_dir = self.temp.joinpath("dump")
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        primary_file = dump_dir.joinpath(custom_name)
+        primary_file.write_text("custom", encoding="utf-8")
+        info = AicErrorInfo()
+        info.node_name = "GatherV2"
+        info.data_name = custom_name
+        dump_data_parser = DumpDataParser(
+            str(dump_dir), info, primary_dump_files=[str(primary_file)]
+        )
+        mocker.patch.object(dump_data_parser, "parse_dump_data", return_value="data")
+        dump_data_parser.parse()
+        self.assertEqual(info.dump_file, [str(primary_file)])
+        self.assertIn(
+            info.dump_info,
+            f"Custom dump file:\nOriginal file: {primary_file}\nafter convert:\ndata",
+        )
+
+    def test_parse_primary_custom_dump_file_matched_by_walk(self, mocker):
+        """walk按node_name命中的自定义dump若是主解析文件，不被跳过且只解析一次"""
+        dump_dir = self.temp.joinpath("dump")
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        primary_file = dump_dir.joinpath("GatherV2.custom.1726159207469500")
+        primary_file.write_text("custom", encoding="utf-8")
+        info = AicErrorInfo()
+        info.node_name = "GatherV2"
+        info.data_name = primary_file.name
+        dump_data_parser = DumpDataParser(
+            str(dump_dir), info, primary_dump_files=[str(primary_file)]
+        )
+        mocker.patch.object(dump_data_parser, "parse_dump_data", return_value="data")
+        dump_data_parser.parse()
+        self.assertEqual(info.dump_file, [str(primary_file)])
+
+    def test_parse_dump_data_keeps_tiling_data_on_auxiliary_custom_dump(self, mocker):
+        """辅助解析的自定义dump不含tiling项时，不清空原始dump的tiling_data_bytes"""
+        main_file = "op.main.0"
+        custom_file = dump_file + ".custom.1726159207469500"
+        info = AicErrorInfo()
+        info.tiling_data_bytes = b"origin tiling"
+        dump_data_parser = DumpDataParser(
+            dump_file, info, custom_dump_files=[custom_file]
+        )
+
+        def fake_big_parser(path):
+            tiling = b"origin tiling" if path == main_file else None
+            return SimpleNamespace(parse=lambda: {"attr": []}, tiling_data=tiling)
+
+        mocker.patch(
+            "ms_interface.dump_data_parser.BigDumpDataParser",
+            side_effect=fake_big_parser,
+        )
+        mocker.patch.object(dump_data_parser, "_get_json_dtypes", return_value={})
+        mocker.patch.object(dump_data_parser, "_save_data_to_bin_file", return_value="")
+        mocker.patch.object(dump_data_parser, "_save_dfx_message")
+        dump_data_parser.parse_dump_data(main_file)
+        dump_data_parser.parse_dump_data(custom_file)
+        self.assertEqual(info.tiling_data_bytes, b"origin tiling")
+
+    def test_parse_dump_data_uses_primary_tiling_data(self, mocker):
+        """替代解析的自定义dump含tiling项时，更新info.tiling_data_bytes"""
+        primary_file = dump_file + ".custom.1726159207469500"
+        info = AicErrorInfo()
+        dump_data_parser = DumpDataParser(
+            primary_file, info, primary_dump_files=[primary_file]
+        )
+        big_parser = Mock()
+        big_parser.parse.return_value = {"attr": []}
+        big_parser.tiling_data = b"custom tiling"
+        mocker.patch(
+            "ms_interface.dump_data_parser.BigDumpDataParser", return_value=big_parser
+        )
+        mocker.patch.object(dump_data_parser, "_get_json_dtypes", return_value={})
+        mocker.patch.object(
+            dump_data_parser, "_save_data_to_bin_file", side_effect=["", "", ""]
+        )
+        mocker.patch.object(dump_data_parser, "_save_dfx_message")
+        dump_data_parser.parse_dump_data(primary_file)
+        self.assertEqual(info.tiling_data_bytes, b"custom tiling")
+
     def test_save_data_to_bin_file_user_tag_not_inline(self):
         """user_tag不再内联到shape行展示，_save_data_to_bin_file不输出任何user tag"""
         dump_data_parser = DumpDataParser(dump_file, AicErrorInfo())

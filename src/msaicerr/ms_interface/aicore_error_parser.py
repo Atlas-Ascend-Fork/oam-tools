@@ -49,6 +49,7 @@ from ms_interface.aic_error_info import (
 )
 from ms_interface import pc_corrector
 from ms_interface import json_report_builder
+from ms_interface.collection import is_sub_path
 from ms_interface.dump_data_parser import DumpDataParser
 from ms_interface.single_op_test_frame.utils import shape_utils
 from ms_interface.dsmi_interface import DSMIInterface
@@ -475,10 +476,14 @@ class AicoreErrorParser:
                 )
             return workspace_info
 
-    def get_dump_data_info(self: any):
+    @staticmethod
+    def _is_custom_dump_name(data_name: str) -> bool:
+        return bool(data_name) and bool(re.search(r"\.custom\.\d+$", data_name))
+
+    def _get_regular_dump_data_info(self):
         plog_dir = os.path.join(self.collect_path, "collection", "plog")
+        dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
         if self.parse_level == 1:
-            dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
             adump_dump_data_regexp = (
                 r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).*?"
                 r"tid\:(\d+).*?extra-info\/data-dump\/\d+\/([\w.\-]+)"
@@ -495,30 +500,72 @@ class AicoreErrorParser:
                 dump_data_cmd, ge_dump_data_regexp
             )
             ge_dump_data_ret = [item[1:] for item in sorted(ge_dump_data_ret)]
-            if not adump_dump_data_ret and not ge_dump_data_ret:
-                utils.print_error_log(
-                    f"Dump file cannot be found in {self.collect_path}."
-                )
-                raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
             if adump_dump_data_ret:
                 return adump_dump_data_ret[:2]
-            else:
-                return ge_dump_data_ret[:2]
-        else:
-            dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
+            return ge_dump_data_ret[:2]
 
-            dump_data_regexp = (
-                r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).*?"
-                r"tid\:(\d+).*?extra-info\/data-dump\/\d+\/([\w.\-]+)"
+        dump_data_regexp = (
+            r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).*?"
+            r"tid\:(\d+).*?extra-info\/data-dump\/\d+\/([\w.\-]+)"
+        )
+        dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
+        dump_data_ret = [item[1:] for item in sorted(dump_data_ret)]
+        return dump_data_ret[:2]
+
+    def _get_custom_dump_log_records(self):
+        plog_dir = os.path.join(self.collect_path, "collection", "plog")
+        dump_data_cmd = ["grep", "dump custom exception to file", "-inrE", plog_dir]
+        dump_data_regexp = (
+            r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+)[^\r\n]*?"
+            r"tid\:(\d+)[^\r\n]*?dump custom exception to file, file: ([^\r\n]+)"
+        )
+        dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
+        if not dump_data_ret:
+            return []
+        records = []
+        for item in dump_data_ret:
+            if not (isinstance(item, tuple) and len(item) == 3):
+                continue
+            log_path = utils.parse_custom_dump_log_path(item[2])
+            if log_path is not None:
+                records.append((item[0], item[1], log_path))
+        return sorted(records, key=lambda x: x[0])
+
+    def _get_custom_dump_data_info(self):
+        return [
+            (tid, record.data_name)
+            for _, tid, record in self._get_custom_dump_log_records()
+        ][:2]
+
+    def _get_custom_dump_device_id(self, data_name):
+        for _, _, record in self._get_custom_dump_log_records():
+            if record.data_name == data_name:
+                return record.device_id
+        return ""
+
+    @staticmethod
+    def _is_same_device(err_info, device_id):
+        if not device_id:
+            return False
+        dev_id = err_info.get("dev_id", "")
+        match = re.search(r"chipId\s*[:=]\s*(\d+)", dev_id)
+        if match:
+            return match.group(1) == str(device_id)
+        return dev_id.strip() == str(device_id)
+
+    def get_dump_data_info(self: any):
+        dump_data_info = self._get_regular_dump_data_info()
+        if dump_data_info:
+            return dump_data_info
+        dump_data_info = self._get_custom_dump_data_info()
+        if dump_data_info:
+            utils.print_info_log(
+                "No exception dump data found, use custom dump file "
+                f"{dump_data_info[0][1]}."
             )
-            dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
-            dump_data_ret = [item[1:] for item in sorted(dump_data_ret)]
-            if not dump_data_ret:
-                utils.print_error_log(
-                    f"Dump file cannot be found in {self.collect_path}."
-                )
-                raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
-            return dump_data_ret[:2]
+            return dump_data_info
+        utils.print_error_log(f"Dump file cannot be found in {self.collect_path}.")
+        raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
 
     def _get_custom_dump_files(self, dump_dir):
         """从已采集的plog中检测用户自定义dump文件路径。
@@ -529,29 +576,17 @@ class AicoreErrorParser:
         解析侧不再按命令行device再次过滤，仅保留dump目录下实际存在
         的文件，避免命令行device与报错device不一致时漏解析。
         """
-        plog_dir = os.path.join(self.collect_path, "collection", "plog")
-        dump_data_cmd = ["grep", "dump custom exception to file", "-inrE", plog_dir]
-        dump_data_regexp = (
-            r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).+?"
-            r"extra-info\/data-dump\/(\d+)\/([\w.\-]+\.custom\.\d+)"
-        )
+        records = self._get_custom_dump_log_records()
         custom_files = []
-        name_mapping = utils.parse_name_mapping_csv(
-            os.path.join(dump_dir, Constant.MAPPING_CSV_FILE)
-        )
-        dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
-        for _, _, data_name in dump_data_ret:
-            dump_file = os.path.join(dump_dir, data_name)
-            if not os.path.isfile(dump_file) and name_mapping:
-                # 超长自定义dump被runtime改为随机数字串，按mapping.csv反查实际文件名
-                dump_file = os.path.join(dump_dir, name_mapping.get(data_name, ""))
-            if os.path.isfile(dump_file):
+        for _, _, record in records:
+            dump_file = self._resolve_custom_dump_file(dump_dir, record.data_name)
+            if dump_file:
                 custom_files.append(dump_file)
         if custom_files:
             utils.print_info_log(
                 f"{len(custom_files)} custom dump file(s) will be parsed."
             )
-        elif dump_data_ret:
+        elif records:
             # plog有自定义dump日志却一个都没落盘，提示不作为自定义dump解析
             utils.print_warn_log(
                 "Custom dump file(s) are detected in the plog but none can be found "
@@ -559,11 +594,75 @@ class AicoreErrorParser:
             )
         return custom_files
 
+    @staticmethod
+    def _find_custom_file(dump_dir, file_name):
+        if not file_name:
+            return ""
+        direct = os.path.join(dump_dir, file_name)
+        if os.path.isfile(direct) and is_sub_path(direct, dump_dir):
+            return direct
+        for root, dirs, files in os.walk(dump_dir):
+            dirs.sort()
+            if file_name in files:
+                candidate = os.path.join(root, file_name)
+                if is_sub_path(candidate, dump_dir):
+                    return candidate
+        return ""
+
+    @staticmethod
+    def _load_custom_mappings(dump_dir):
+        mappings = []
+        for root, dirs, files in os.walk(dump_dir):
+            dirs.sort()
+            if Constant.MAPPING_CSV_FILE not in files:
+                continue
+            csv_path = os.path.join(root, Constant.MAPPING_CSV_FILE)
+            if not is_sub_path(csv_path, dump_dir):
+                continue
+            mapping = utils.parse_name_mapping_csv(csv_path)
+            if mapping:
+                mappings.append((root, mapping))
+        return mappings
+
+    def _resolve_custom_dump_file(self, dump_dir, data_name):
+        dump_file = self._find_custom_file(dump_dir, data_name)
+        if dump_file:
+            return dump_file
+        for directory, mapping in self._load_custom_mappings(dump_dir):
+            renamed = mapping.get(data_name, "")
+            if not renamed:
+                continue
+            mapped = os.path.join(directory, renamed)
+            if not is_sub_path(mapped, dump_dir):
+                continue
+            if os.path.isfile(mapped):
+                return mapped
+        return ""
+
+    def _resolve_primary_custom_dump_file(self, dump_dir, info):
+        if not self._is_custom_dump_name(info.data_name):
+            return ""
+        return self._resolve_custom_dump_file(dump_dir, info.data_name)
+
     def _build_dump_parser(self, collect_dump_data, info):
+        custom_dump_files = self._get_custom_dump_files(collect_dump_data)
+        primary_dump_file = self._resolve_primary_custom_dump_file(
+            collect_dump_data, info
+        )
+        if primary_dump_file:
+            custom_dump_files = [
+                dump_file
+                for dump_file in custom_dump_files
+                if dump_file != primary_dump_file
+            ]
+            utils.print_info_log(
+                f"Use custom dump file {primary_dump_file} as the exception dump file."
+            )
         return DumpDataParser(
             collect_dump_data,
             info,
-            custom_dump_files=self._get_custom_dump_files(collect_dump_data),
+            custom_dump_files=custom_dump_files,
+            primary_dump_files=[primary_dump_file] if primary_dump_file else None,
         )
 
     def _get_pcie_through_hint(self: any, plog_path: str, thread_id: str) -> str:
@@ -599,6 +698,15 @@ class AicoreErrorParser:
         if hint:
             cause_info.append(hint)
         return cause_info
+
+    @staticmethod
+    def _apply_second_error_start_pc(aic_err_ret, error_stream_task):
+        if (
+            "s_start_pc" in aic_err_ret.keys()
+            and error_stream_task
+            and error_stream_task["is_second_error"]
+        ):
+            aic_err_ret["start_pc"] = aic_err_ret["s_start_pc"]
 
     def set_info(self, aic_err_ret, plog_path, data_name, rts_block_dim, records=None):
         info = AicErrorInfo()
@@ -759,14 +867,26 @@ class AicoreErrorParser:
         for aic_err_info in aic_err_rets:
             if thread_id == aic_err_info["thread_id"]:
                 aic_err_ret = aic_err_info
-                if (
-                    "s_start_pc" in aic_err_ret.keys()
-                    and error_stream_task
-                    and error_stream_task["is_second_error"]
-                ):
-                    aic_err_ret["start_pc"] = aic_err_ret["s_start_pc"]
+                self._apply_second_error_start_pc(aic_err_ret, error_stream_task)
                 matched = True
                 break
+        if not matched and self._is_custom_dump_name(data_name):
+            # DSL场景自定义dump由用户进程调用acldumpSaveExceptionInfo落盘，
+            # 其日志tid是调用线程，与RUNTIME报错线程不一致，优先取同卡最早报错记录继续解析
+            device_id = self._get_custom_dump_device_id(data_name)
+            same_device = [
+                err_info
+                for err_info in aic_err_rets
+                if self._is_same_device(err_info, device_id)
+            ]
+            aic_err_ret = same_device[0] if same_device else aic_err_rets[0]
+            self._apply_second_error_start_pc(aic_err_ret, error_stream_task)
+            matched = True
+            utils.print_info_log(
+                f"Custom dump data tid {thread_id} is not the same as rts tid "
+                f"{aic_err_ret.get('thread_id')}, use the earliest AI Core record of "
+                f"device {aic_err_ret.get('dev_id', '')}."
+            )
         if not matched:
             utils.print_error_log(
                 f"Dump data tid is not the same as rts tid. The tid of the dump data is {thread_id}, "

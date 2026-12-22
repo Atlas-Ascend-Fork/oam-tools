@@ -366,6 +366,106 @@ class TestUtilsMethods(CommonAssert):
         res = getattr(parser, "_get_custom_dump_files")(str(dump_dir))
         self.assertEqual(res, [str(mapped_file)])
 
+    def test_get_custom_dump_files_subdir_and_subdir_mapping(self, tmp_path):
+        """日志路径带相对子目录时，按子目录定位自定义dump，并按子目录mapping.csv反查"""
+        collect_path = tmp_path.joinpath("info")
+        plog_dir = collect_path.joinpath("collection/plog")
+        dump_dir = collect_path.joinpath("collection/dump")
+        plog_dir.mkdir(parents=True, exist_ok=True)
+        subdir_dump = dump_dir.joinpath("dsl")
+        subdir_dump.mkdir(parents=True, exist_ok=True)
+        direct_name = "direct.custom.1726159207469000"
+        direct_file = subdir_dump.joinpath(direct_name)
+        direct_file.touch()
+        oversize_custom = "foo" + "n" * 260 + ".custom.1726159207469500"
+        mapped_name = "1234567890123456"
+        mapped_file = subdir_dump.joinpath(mapped_name)
+        mapped_file.touch()
+        subdir_dump.joinpath("mapping.csv").write_text(
+            f"{mapped_name},{oversize_custom}\n", encoding="utf-8"
+        )
+        plog_dir.joinpath("aicore_error.log").write_text(
+            "[ERROR] IDEDD(1,python3):2024-09-12-16:40:08.360.227 [tid:1] [Dump][Exception] "
+            "dump custom exception to file, file: /data/dump/extra-info/data-dump/0/dsl/"
+            f"{direct_name}\n"
+            "[ERROR] IDEDD(1,python3):2024-09-12-16:40:08.360.228 [tid:1] [Dump][Exception] "
+            "dump custom exception to file, file: /data/dump/extra-info/data-dump/0/dsl/"
+            f"{oversize_custom}\n",
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(collect_path), device_id=0)
+        res = getattr(parser, "_get_custom_dump_files")(str(dump_dir))
+        self.assertEqual(res, [str(direct_file), str(mapped_file)])
+
+    def test_resolve_primary_custom_dump_file_in_subdir(self, tmp_path):
+        """替代解析的自定义dump位于相对子目录时，按日志记录定位到子目录文件"""
+        collect_path = tmp_path.joinpath("info")
+        plog_dir = collect_path.joinpath("collection/plog")
+        dump_dir = collect_path.joinpath("collection/dump")
+        plog_dir.mkdir(parents=True, exist_ok=True)
+        subdir_dump = dump_dir.joinpath("dsl")
+        subdir_dump.mkdir(parents=True, exist_ok=True)
+        custom_name = "foo.custom.1726159207469500"
+        custom_file = subdir_dump.joinpath(custom_name)
+        custom_file.touch()
+        plog_dir.joinpath("aicore_error.log").write_text(
+            "[ERROR] IDEDD(1,python3):2024-09-12-16:40:08.360.227 [tid:1] [Dump][Exception] "
+            "dump custom exception to file, file: /data/dump/extra-info/data-dump/0/dsl/"
+            f"{custom_name}\n",
+            encoding="utf-8",
+        )
+        info = AicErrorInfo()
+        info.data_name = custom_name
+        parser = AicoreErrorParser(str(collect_path), device_id=0)
+        self.assertEqual(
+            getattr(parser, "_resolve_primary_custom_dump_file")(str(dump_dir), info),
+            str(custom_file),
+        )
+
+    def test_resolve_custom_dump_file_rejects_malicious_mapping(self, tmp_path):
+        """mapping.csv 指向 dump 目录外文件时不命中，避免读取任意本地文件"""
+        collect_path = tmp_path.joinpath("info")
+        plog_dir = collect_path.joinpath("collection/plog")
+        dump_dir = collect_path.joinpath("collection/dump")
+        plog_dir.mkdir(parents=True, exist_ok=True)
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        custom_name = "foo" + "n" * 260 + ".custom.1726159207469500"
+        outside_file = tmp_path.joinpath("outside_secret")
+        outside_file.write_bytes(b"secret")
+        dump_dir.joinpath("mapping.csv").write_text(
+            f"../outside_secret,{custom_name}\n", encoding="utf-8"
+        )
+        plog_dir.joinpath("aicore_error.log").write_text(
+            "[ERROR] IDEDD(1,python3):2024-09-12-16:40:08.360.227 [tid:1] [Dump][Exception] "
+            "dump custom exception to file, file: /data/dump/extra-info/data-dump/0/"
+            f"{custom_name}\n",
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(collect_path), device_id=0)
+        res = getattr(parser, "_get_custom_dump_files")(str(dump_dir))
+        self.assertEqual(res, [])
+
+    def test_get_custom_dump_files_finds_by_name_in_subdir(self, tmp_path):
+        """采集拷贝后日志绝对路径失效时，按文件名在dump目录子目录中找到自定义dump"""
+        collect_path = tmp_path.joinpath("info")
+        plog_dir = collect_path.joinpath("collection/plog")
+        dump_dir = collect_path.joinpath("collection/dump")
+        subdir = dump_dir.joinpath("kernel_meta")
+        plog_dir.mkdir(parents=True, exist_ok=True)
+        subdir.mkdir(parents=True, exist_ok=True)
+        custom_name = "foo.custom.1726159207469500"
+        custom_file = subdir.joinpath(custom_name)
+        custom_file.touch()
+        plog_dir.joinpath("aicore_error.log").write_text(
+            "[ERROR] IDEDD(1,python3):2024-09-12-16:40:08.360.227 [tid:1] [Dump][Exception] "
+            "dump custom exception to file, file: /data/dump/extra-info/data-dump/0/dsl/"
+            f"{custom_name}\n",
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(collect_path), device_id=0)
+        res = getattr(parser, "_get_custom_dump_files")(str(dump_dir))
+        self.assertEqual(res, [str(custom_file)])
+
     def test_get_custom_dump_files_no_custom_log(self, tmp_path):
         """plog中无自定义dump日志时返回空列表，不抛异常"""
         collect_path = tmp_path.joinpath("info")
@@ -401,6 +501,232 @@ class TestUtilsMethods(CommonAssert):
             self.debug_info.read_text(encoding="utf-8"),
             "Custom dump file(s) are detected in the plog but none can be found",
         )
+
+    @pytest.mark.parametrize("parse_level", [0, 1])
+    def test_get_dump_data_info_falls_back_to_custom_dump(self, tmp_path, parse_level):
+        """日志无常规exception dump落盘打印时，回退到自定义dump落盘打印"""
+        plog_dir = tmp_path.joinpath("info/collection/plog")
+        plog_dir.mkdir(parents=True)
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        plog_dir.joinpath("aicore_error.log").write_text(
+            "[ERROR] IDEDD(8888,python3):2024-09-12-16:40:08.360.500 "
+            "[dump_args.cpp:807][tid:8888] [Dump][Exception] "
+            "dump custom exception to file, file: x/extra-info/data-dump/0/"
+            + custom_name,
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(tmp_path.joinpath("info")))
+        parser.parse_level = parse_level
+        err_info = parser.get_dump_data_info()
+        self.assertEqual(err_info[0], ("8888", custom_name))
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            f"No exception dump data found, use custom dump file {custom_name}.",
+        )
+
+    def test_get_dump_data_info_prefers_regular_dump_over_custom(self, tmp_path):
+        """常规exception dump与自定义dump日志同时存在时，仍优先常规dump"""
+        plog_dir = tmp_path.joinpath("info/collection/plog")
+        plog_dir.mkdir(parents=True)
+        plog_dir.joinpath("aicore_error.log").write_text(
+            "[ERROR] IDEDD(1592077,python3):2024-09-12-16:40:08.360.226 "
+            "[dump_args.cpp:807][tid:1592077] [Dump][Exception] dump exception to "
+            "file, file: ./new/extra-info/data-dump/0/exception_info.42.1.1\n"
+            "[ERROR] IDEDD(8888,python3):2024-09-12-16:40:08.360.500 "
+            "[dump_args.cpp:807][tid:8888] [Dump][Exception] "
+            "dump custom exception to file, file: x/extra-info/data-dump/0/"
+            "exception_info.42.1.1.custom.1726159207469500",
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(tmp_path.joinpath("info")))
+        err_info = parser.get_dump_data_info()
+        self.assertEqual(err_info[0], ("1592077", "exception_info.42.1.1"))
+
+    def test_resolve_primary_custom_dump_file(self, tmp_path):
+        """自定义dump作为报错dump替代解析时按文件名定位，超长名按mapping.csv反查"""
+        dump_dir = tmp_path.joinpath("dump")
+        dump_dir.mkdir()
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        custom_file = dump_dir.joinpath(custom_name)
+        custom_file.touch()
+        info = AicErrorInfo()
+        info.data_name = custom_name
+        parser = AicoreErrorParser("")
+        self.assertEqual(
+            getattr(parser, "_resolve_primary_custom_dump_file")(str(dump_dir), info),
+            str(custom_file),
+        )
+
+        oversize_name = "exception_info.42.1.1" + "n" * 260 + ".custom.1726159207469500"
+        mapped_file = dump_dir.joinpath("1234567890123456")
+        mapped_file.touch()
+        dump_dir.joinpath("mapping.csv").write_text(
+            f"1234567890123456,{oversize_name}\n", encoding="utf-8"
+        )
+        info.data_name = oversize_name
+        self.assertEqual(
+            getattr(parser, "_resolve_primary_custom_dump_file")(str(dump_dir), info),
+            str(mapped_file),
+        )
+
+        info.data_name = "regular_dump_name"
+        self.assertEqual(
+            getattr(parser, "_resolve_primary_custom_dump_file")(str(dump_dir), info),
+            "",
+        )
+
+    def test_build_dump_parser_uses_primary_custom_dump(self, tmp_path, mocker):
+        """转为主解析的自定义dump从辅助custom列表移除，并作为primary传入解析器"""
+        collect_path = tmp_path.joinpath("info")
+        dump_dir = collect_path.joinpath("collection/dump")
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        primary_file = dump_dir.joinpath(
+            "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        )
+        primary_file.touch()
+        other_file = dump_dir.joinpath(
+            "exception_info.42.1.1726159207469285.custom.1726159207469600"
+        )
+        other_file.touch()
+        info = AicErrorInfo()
+        info.data_name = primary_file.name
+        parser = AicoreErrorParser(str(collect_path), device_id=0)
+        mocker.patch.object(
+            parser,
+            "_get_custom_dump_files",
+            return_value=[str(primary_file), str(other_file)],
+        )
+        dump_parser = parser._build_dump_parser(str(dump_dir), info)
+        self.assertEqual(dump_parser.custom_dump_files, [str(other_file)])
+        self.assertEqual(dump_parser.primary_dump_files, [str(primary_file)])
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            f"Use custom dump file {primary_file} as the exception dump file.",
+        )
+
+    def test_get_op_info_custom_dump_tid_mismatch_uses_earliest_error(
+        self, tmp_path, mocker
+    ):
+        """DSL自定义dump日志线程与RUNTIME报错线程不一致时，按最早报错记录继续解析"""
+        parser = AicoreErrorParser(str(tmp_path))
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        mocker.patch.object(
+            parser, "get_dump_data_info", return_value=[("9999", custom_name)]
+        )
+        mocker.patch(
+            "ms_interface.utils.get_inquire_result",
+            return_value=[{"thread_id": "2", "err_time": "2024-09-12-16:40:08.0"}],
+        )
+
+        def fake_execute(cmd, file_out=None):
+            if "RUNTIME" in cmd:
+                return 0, "blockDim=8"
+            return 1, ""
+
+        mocker.patch("ms_interface.utils.execute_command", side_effect=fake_execute)
+        set_info_mock = mocker.patch.object(parser, "set_info", return_value="info")
+        res = parser.get_op_info()
+        self.assertEqual(res, "info")
+        args = set_info_mock.call_args[0]
+        self.assertEqual(args[2], custom_name)
+        self.assertEqual(args[3], 8)
+        self.assertEqual(args[4][0]["thread_id"], "2")
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            "Custom dump data tid 9999 is not the same as rts tid 2",
+        )
+
+    def test_get_op_info_custom_dump_tid_mismatch_prefers_same_device(
+        self, tmp_path, mocker
+    ):
+        """多卡报告tid不一致回退时，优先取与自定义dump同卡的报错记录，无同卡再退回全局最早"""
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        parser = AicoreErrorParser(str(tmp_path))
+        mocker.patch.object(
+            parser, "get_dump_data_info", return_value=[("9999", custom_name)]
+        )
+        mocker.patch.object(
+            parser,
+            "_get_custom_dump_log_records",
+            return_value=[
+                (
+                    "2024-09-12-16:40:08.360.500",
+                    "1",
+                    utils.CustomDumpLogPath("1", custom_name),
+                )
+            ],
+        )
+        err_records = [
+            {
+                "thread_id": "2",
+                "err_time": "2024-09-12-16:40:08.0",
+                "dev_id": "chipId:0, dieId:0",
+            },
+            {
+                "thread_id": "3",
+                "err_time": "2024-09-12-16:40:08.1",
+                "dev_id": "chipId:1, dieId:0",
+            },
+        ]
+        mocker.patch("ms_interface.utils.get_inquire_result", return_value=err_records)
+
+        def fake_execute(cmd, file_out=None):
+            if "RUNTIME" in cmd:
+                return 0, "blockDim=8"
+            return 1, ""
+
+        mocker.patch("ms_interface.utils.execute_command", side_effect=fake_execute)
+        set_info_mock = mocker.patch.object(parser, "set_info", return_value="info")
+        res = parser.get_op_info()
+        self.assertEqual(res, "info")
+        args = set_info_mock.call_args[0]
+        self.assertEqual(args[0]["thread_id"], "3")
+        self.assertEqual(args[0]["dev_id"], "chipId:1, dieId:0")
+        self.assertIn(
+            self.debug_info.read_text(encoding="utf-8"),
+            "use the earliest AI Core record of device chipId:1, dieId:0.",
+        )
+
+    def test_get_op_info_custom_dump_tid_mismatch_no_same_device(
+        self, tmp_path, mocker
+    ):
+        """自定义dump所在卡无报错记录时，退回全局最早报错记录"""
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        parser = AicoreErrorParser(str(tmp_path))
+        mocker.patch.object(
+            parser, "get_dump_data_info", return_value=[("9999", custom_name)]
+        )
+        mocker.patch.object(
+            parser,
+            "_get_custom_dump_log_records",
+            return_value=[
+                (
+                    "2024-09-12-16:40:08.360.500",
+                    "1",
+                    utils.CustomDumpLogPath("7", custom_name),
+                )
+            ],
+        )
+        err_records = [
+            {
+                "thread_id": "2",
+                "err_time": "2024-09-12-16:40:08.0",
+                "dev_id": "chipId:0, dieId:0",
+            },
+        ]
+        mocker.patch("ms_interface.utils.get_inquire_result", return_value=err_records)
+
+        def fake_execute(cmd, file_out=None):
+            if "RUNTIME" in cmd:
+                return 0, "blockDim=8"
+            return 1, ""
+
+        mocker.patch("ms_interface.utils.execute_command", side_effect=fake_execute)
+        set_info_mock = mocker.patch.object(parser, "set_info", return_value="info")
+        res = parser.get_op_info()
+        self.assertEqual(res, "info")
+        args = set_info_mock.call_args[0]
+        self.assertEqual(args[0]["thread_id"], "2")
 
     def test_build_dump_parser_passes_custom_dump_files(self, tmp_path, mocker):
         """Step7构造DumpDataParser时传入检测到的自定义dump文件"""

@@ -40,6 +40,9 @@ class Collection:
         # 超长文件名场景：dump文件被框架重命名为随机数字串
         self.dump_file_rename = ""  # 映射后的实际文件名
         self._mapping_csv_path = ""  # mapping.csv路径，首次解析后缓存，避免重复find
+        self._selected_custom_dump = None  # 作为报错dump回退使用的自定义dump日志记录
+        self._device_mappings_cache = {}  # device_id -> [(mapping.csv路径, 映射dict)]
+        self._custom_source_cache = {}  # (device_id, data_name, rename) -> 查找结果
 
     @staticmethod
     def get_sk_kernel_name(plog_dir) -> str:
@@ -149,7 +152,7 @@ class Collection:
             kernel_name, node_name = self.get_kernel_name_l0(data_name)
         return kernel_name, node_name
 
-    def get_dump_data_info(self):
+    def _get_regular_dump_data_info(self):
         plog_dir = os.path.join(self.output_path, "collection", "plog")
         if self.collect_level == 1:
             dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
@@ -167,38 +170,61 @@ class Collection:
             ge_dump_data_ret = utils.get_inquire_result(
                 dump_data_cmd, ge_dump_data_regexp
             )
-            if not adump_dump_data_ret and not ge_dump_data_ret:
-                utils.print_error_log(
-                    f"No exception dump data found in {plog_dir}, "
-                    "check whether exception dump is enabled."
-                )
-                raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
             if adump_dump_data_ret:
-                adump_dump_data_ret = sorted(adump_dump_data_ret, key=lambda x: x[0])
-                err_time, device_id, data_name = adump_dump_data_ret[0]
-                return err_time, device_id, data_name
-            else:
-                ge_dump_data_ret = sorted(ge_dump_data_ret, key=lambda x: x[0])
-                err_time, device_id, data_name = ge_dump_data_ret[0]
-                return err_time, device_id, data_name
+                return sorted(adump_dump_data_ret, key=lambda x: x[0])[0]
+            if ge_dump_data_ret:
+                return sorted(ge_dump_data_ret, key=lambda x: x[0])[0]
+            return None
 
-        else:
-            dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
+        dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
+        dump_data_regexp = (
+            r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).+?tid\:\d+"
+            r".*?extra-info\/data-dump\/(\d+)\/([\w.\-]+)"
+        )
+        dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
+        if not dump_data_ret:
+            return None
+        return sorted(dump_data_ret, key=lambda x: x[0])[0]
 
-            dump_data_regexp = (
-                r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).+?tid\:\d+"
-                r".*?extra-info\/data-dump\/(\d+)\/([\w.\-]+)"
+    def _get_custom_dump_records(self):
+        plog_dir = os.path.join(self.output_path, "collection", "plog")
+        dump_data_cmd = ["grep", "dump custom exception to file", "-inrE", plog_dir]
+        dump_data_regexp = (
+            r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+)[^\r\n]*?"
+            r"dump custom exception to file, file: ([^\r\n]+)"
+        )
+        dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
+        if not dump_data_ret:
+            return []
+        records = []
+        for item in dump_data_ret:
+            if not (isinstance(item, tuple) and len(item) == 2):
+                continue
+            log_path = utils.parse_custom_dump_log_path(item[1])
+            if log_path is not None:
+                records.append((item[0], log_path))
+        return sorted(records, key=lambda x: x[0])
+
+    def get_dump_data_info(self):
+        self._selected_custom_dump = None
+        dump_data_info = self._get_regular_dump_data_info()
+        if dump_data_info is not None:
+            return dump_data_info
+        custom_records = self._get_custom_dump_records()
+        if custom_records:
+            err_time, record = custom_records[0]
+            self._selected_custom_dump = record
+            utils.print_info_log(
+                "No exception dump data found, use custom dump file "
+                f"{record.data_name}."
             )
-            dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
-            if not dump_data_ret:
-                utils.print_error_log(
-                    f"No exception dump data found in {plog_dir}, "
-                    "check whether exception dump is enabled."
-                )
-                raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
-            dump_data_ret = sorted(dump_data_ret, key=lambda x: x[0])
-            err_time, device_id, data_name = dump_data_ret[0]
-            return err_time, device_id, data_name
+            return err_time, record.device_id, record.data_name
+        plog_dir = os.path.join(self.output_path, "collection", "plog")
+        utils.print_error_log(
+            f"No exception dump data found in {plog_dir}, "
+            "check whether exception dump is enabled."
+        )
+        raise utils.AicErrException(Constant.MS_AICERR_INVALID_PATH_ERROR)
 
     @staticmethod
     def _is_oversize_name(data_name: str) -> bool:
@@ -232,14 +258,76 @@ class Collection:
         )
         return ""
 
-    def _resolve_dump_file_rename(self, device_id, data_name) -> str:
+    def _find_device_mapping_csvs(self, device_id) -> list:
+        find_mapping_cmd = [
+            "find",
+            self.report_path,
+            "-name",
+            Constant.MAPPING_CSV_FILE,
+        ]
+        regexp = r"[_\.\-/0-9a-zA-Z.]{1,}"
+        mapping_csv_list = utils.get_inquire_result(find_mapping_cmd, regexp)
+        candidates = [
+            mapping_csv
+            for mapping_csv in mapping_csv_list
+            if is_sub_path(mapping_csv, self.report_path)
+            and self._is_in_device_dump_dir(mapping_csv, device_id)
+        ]
+        return sorted(set(candidates))
+
+    def _load_device_mappings(self, device_id):
+        if device_id not in self._device_mappings_cache:
+            self._device_mappings_cache[device_id] = [
+                (mapping_csv_path, utils.parse_name_mapping_csv(mapping_csv_path))
+                for mapping_csv_path in self._find_device_mapping_csvs(device_id)
+            ]
+        return self._device_mappings_cache[device_id]
+
+    def _find_custom_mapping(self, device_id, data_name):
+        mappings = self._load_device_mappings(device_id)
+        for mapping_csv_path, dump_name_mapping in mappings:
+            rename = dump_name_mapping.get(data_name, "")
+            if rename:
+                return rename, mapping_csv_path
+        return "", mappings[0][0] if mappings else ""
+
+    def _get_effective_mapping_csv_path(
+        self, device_id, data_name="", record=None
+    ) -> str:
+        if record is not None and not self._mapping_csv_path:
+            _, mapping_csv_path = self._find_custom_mapping(
+                device_id, data_name or record.data_name
+            )
+            if mapping_csv_path:
+                return mapping_csv_path
+        return self._mapping_csv_path or self._get_dump_mapping_csv_path(device_id)
+
+    @staticmethod
+    def _has_kernel_sibling(file_path) -> bool:
+        try:
+            names = os.listdir(os.path.dirname(file_path))
+        except OSError:
+            return False
+        return any(name.endswith(".o") or name.endswith(".json") for name in names)
+
+    @staticmethod
+    def _is_in_device_dump_dir(file_path, device_id) -> bool:
+        device_dump_dir = os.path.join("data-dump", str(device_id))
+        if os.path.dirname(file_path).endswith(device_dump_dir):
+            return True
+        return f"{os.sep}{device_dump_dir}{os.sep}" in file_path
+
+    def _resolve_dump_file_rename(self, device_id, data_name, record=None) -> str:
         # 长度未超限时不查mapping.csv，避免大目录下不必要的全盘扫描
         if not self._is_oversize_name(data_name):
             return ""
-        mapping_csv_path = self._get_dump_mapping_csv_path(device_id)
+        if record is not None:
+            rename, mapping_csv_path = self._find_custom_mapping(device_id, data_name)
+        else:
+            mapping_csv_path = self._get_dump_mapping_csv_path(device_id)
+            dump_name_mapping = utils.parse_name_mapping_csv(mapping_csv_path)
+            rename = dump_name_mapping.get(data_name, "")
         self._mapping_csv_path = mapping_csv_path
-        dump_name_mapping = utils.parse_name_mapping_csv(mapping_csv_path)
-        rename = dump_name_mapping.get(data_name, "")
         if rename:
             utils.print_info_log(
                 f"The dump file name exceeds {Constant.MAX_FILE_NAME_LEN}, "
@@ -405,12 +493,21 @@ class Collection:
         utils.copy_src_to_dest(original_files, dest_path)
         return dest_path
 
-    def collect_data_dump(self, device_id, data_name, rename=""):
-        dest_path = os.path.join(self.output_path, "collection", "dump")
-        find_name = rename or data_name
+    def _find_dump_file_by_name(self, find_name):
         find_path_cmd = ["find", self.report_path, "-name", f"{find_name}"]
         regexp = r"[_\.\-/0-9a-zA-Z.]{1,}"
         original_files = utils.get_inquire_result(find_path_cmd, regexp)
+        if not original_files:
+            return []
+        return [file for file in original_files if is_sub_path(file, self.report_path)]
+
+    def collect_data_dump(self, device_id, data_name, rename="", record=None):
+        dest_path = os.path.join(self.output_path, "collection", "dump")
+        find_name = rename or data_name
+        if record is not None:
+            original_files, _ = self._find_custom_dump_source(record, rename)
+        else:
+            original_files = self._find_dump_file_by_name(find_name)
         if not original_files:
             utils.print_error_log(
                 f"Dump file {find_name} cannot be collected, "
@@ -420,12 +517,11 @@ class Collection:
 
         # 如果找到大于1个data, 则按文件自身所在的data-dump/<device_id>/目录取报错device的那一份。
         # 此处匹配完整目录段，避免device_id为0时误命中data-dump/01/
-        if len(original_files) > 1:
-            device_dump_dir = os.path.join("data-dump", str(device_id))
+        if record is None and len(original_files) > 1:
             matched_files = [
                 file
                 for file in original_files
-                if os.path.dirname(file).endswith(device_dump_dir)
+                if self._is_in_device_dump_dir(file, device_id)
             ]
             if matched_files:
                 utils.print_info_log(
@@ -438,8 +534,8 @@ class Collection:
         if rename:
             # 超长场景下dump文件保持随机名，需一并收集mapping.csv供解析侧还原
             # 复用_resolve_dump_file_rename中已解析的路径，避免重复find
-            mapping_csv_path = (
-                self._mapping_csv_path or self._get_dump_mapping_csv_path(device_id)
+            mapping_csv_path = self._get_effective_mapping_csv_path(
+                device_id, data_name, record
             )
             if mapping_csv_path:
                 utils.copy_src_to_dest([mapping_csv_path], dest_path)
@@ -452,107 +548,123 @@ class Collection:
         "dump custom exception to file"指示，文件名形如
         <name>.custom.<毫秒时间戳>。自定义dump非必选，无匹配时返回空列表。
         """
-        plog_dir = os.path.join(self.output_path, "collection", "plog")
-        dump_data_cmd = ["grep", "dump custom exception to file", "-inrE", plog_dir]
-        dump_data_regexp = (
-            r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).+?"
-            r"extra-info\/data-dump\/(\d+)\/([\w.\-]+\.custom\.\d+)"
-        )
-        dump_data_ret = utils.get_inquire_result(dump_data_cmd, dump_data_regexp)
-        if not dump_data_ret:
-            return []
-        # get_inquire_result按正则捕获组数量返回字符串或元组列表；custom查询正则有
-        # 3个捕获组，正常返回(time, device_id, data_name)元组。对其它形态（如find类
-        # 单字符串结果）无法解析，视为无自定义dump，避免解包报错
-        custom_result = [
-            item for item in dump_data_ret if isinstance(item, tuple) and len(item) == 3
+        return [
+            (record.device_id, record.data_name)
+            for _, record in self._get_custom_dump_records()
         ]
-        if not custom_result:
-            return []
-        custom_result = sorted(custom_result, key=lambda x: x[0])
-        return [(device_id, data_name) for _, device_id, data_name in custom_result]
+
+    def _log_custom_rename(self, data_name, rename, mapping_csv_path):
+        if rename:
+            utils.print_info_log(
+                f"The dump file name exceeds {Constant.MAX_FILE_NAME_LEN}, "
+                f"use mapped name {rename} instead of {data_name}."
+            )
+        elif not mapping_csv_path:
+            utils.print_warn_log(
+                f"The dump file name {data_name} exceeds {Constant.MAX_FILE_NAME_LEN}, "
+                f"but {Constant.MAPPING_CSV_FILE} cannot be found in {self.report_path}."
+            )
+        else:
+            utils.print_warn_log(
+                f"The dump file name {data_name} exceeds {Constant.MAX_FILE_NAME_LEN}, "
+                f"but it is not recorded in {mapping_csv_path}."
+            )
+
+    def _resolve_custom_rename(self, device_id, record):
+        if not self._is_oversize_name(record.data_name):
+            return "", ""
+        rename, mapping_csv_path = self._find_custom_mapping(
+            device_id, record.data_name
+        )
+        self._log_custom_rename(record.data_name, rename, mapping_csv_path)
+        return rename, mapping_csv_path
+
+    def _find_custom_dump_source(self, record, rename):
+        key = (record.device_id, record.data_name, rename)
+        if key not in self._custom_source_cache:
+            self._custom_source_cache[key] = self._search_custom_dump_source(
+                record, rename
+            )
+        return self._custom_source_cache[key]
+
+    def _search_custom_dump_source(self, record, rename):
+        original_files = sorted(
+            set(self._find_dump_file_by_name(rename or record.data_name))
+        )
+        if len(original_files) > 1:
+            matched_files = [
+                file
+                for file in original_files
+                if self._is_in_device_dump_dir(file, record.device_id)
+            ]
+            if not matched_files:
+                return [], True
+            original_files = matched_files
+            if len(original_files) > 1:
+                sibling_files = [
+                    file for file in original_files if self._has_kernel_sibling(file)
+                ]
+                if sibling_files:
+                    original_files = sibling_files
+        return original_files[:1], False
 
     def collect_custom_dump(self, device_id):
         dest_path = os.path.join(self.output_path, "collection", "dump")
         custom_list = [
-            item
-            for item in self.get_custom_dump_data_info()
-            if item[0] == str(device_id)
+            record
+            for _, record in self._get_custom_dump_records()
+            if record.device_id == str(device_id)
         ]
         if not custom_list:
             utils.print_debug_log("No custom dump file is found in the collected plog.")
             return dest_path
         # 自定义dump名比原始名多出".custom.<16位毫秒>"，更易超出NAME_MAX被runtime改为
-        # 随机数字串。mapping.csv一个device只有一份，提到循环外只解析一次；rename只用
-        # 局部变量，不改写Step 2按原始报错dump解析出的共享字段dump_file_rename
-        dump_name_mapping = {}
-        mapping_csv_path = ""
-        if any(self._is_oversize_name(data_name) for _, data_name in custom_list):
-            mapping_csv_path = (
-                self._mapping_csv_path or self._get_dump_mapping_csv_path(device_id)
-            )
-            dump_name_mapping = utils.parse_name_mapping_csv(mapping_csv_path)
-        need_mapping_copy = False
-        for _, data_name in custom_list:
-            rename = ""
-            if self._is_oversize_name(data_name):
-                rename = dump_name_mapping.get(data_name, "")
-                if rename:
-                    utils.print_info_log(
-                        f"The dump file name exceeds {Constant.MAX_FILE_NAME_LEN}, "
-                        f"use mapped name {rename} instead of {data_name}."
-                    )
-                elif not mapping_csv_path:
-                    utils.print_warn_log(
-                        f"The dump file name {data_name} exceeds {Constant.MAX_FILE_NAME_LEN}, "
-                        f"but {Constant.MAPPING_CSV_FILE} cannot be found in {self.report_path}."
-                    )
-                else:
-                    utils.print_warn_log(
-                        f"The dump file name {data_name} exceeds {Constant.MAX_FILE_NAME_LEN}, "
-                        f"but it is not recorded in {mapping_csv_path}."
-                    )
-            find_path_cmd = ["find", self.report_path, "-name", rename or data_name]
-            regexp = r"[_\.\-/0-9a-zA-Z.]{1,}"
-            original_files = sorted(
-                set(utils.get_inquire_result(find_path_cmd, regexp))
+        # 随机数字串；mapping.csv在循环外按device解析一次，rename只用局部变量，
+        # 不改写Step 2按原始报错dump解析出的共享字段
+        if any(self._is_oversize_name(record.data_name) for record in custom_list):
+            self._load_device_mappings(device_id)
+        mapping_csv_paths = set()
+        for record in custom_list:
+            data_name = record.data_name
+            rename, mapping_csv_path = self._resolve_custom_rename(device_id, record)
+            original_files, device_mismatch = self._find_custom_dump_source(
+                record, rename
             )
             if not original_files:
-                utils.print_warn_log(
-                    f"Custom dump file {data_name} cannot be found in "
-                    f"{self.report_path}, skip it."
-                )
-                continue
-            # 同名文件可能落在多个device的data-dump目录，按报错device取对应的一份
-            if len(original_files) > 1:
-                device_dump_dir = os.path.join("data-dump", str(device_id))
-                matched_files = [
-                    file
-                    for file in original_files
-                    if os.path.dirname(file).endswith(device_dump_dir)
-                ]
-                if matched_files:
-                    original_files = matched_files[:1]
-                else:
+                if device_mismatch:
                     utils.print_warn_log(
                         f"Custom dump file {data_name} of device {device_id} "
                         f"cannot be found in {self.report_path}, skip it."
                     )
-                    continue
+                else:
+                    utils.print_warn_log(
+                        f"Custom dump file {data_name} cannot be found in "
+                        f"{self.report_path}, skip it."
+                    )
+                continue
+            dest_name = rename or data_name
+            if os.path.isfile(os.path.join(dest_path, dest_name)):
+                # Step 3 已将该自定义dump作为报错dump收集，避免重复拷贝生成副本
+                utils.print_debug_log(
+                    f"Custom dump file {data_name} has been collected."
+                )
+                continue
             utils.check_path_valid(dest_path, isdir=True, output=True)
             utils.copy_src_to_dest(original_files, dest_path)
-            if rename:
-                need_mapping_copy = True
+            if rename and mapping_csv_path:
+                mapping_csv_paths.add(mapping_csv_path)
             utils.print_debug_log(f"Collect custom dump file {data_name}.")
-        if need_mapping_copy and mapping_csv_path:
-            # 超长自定义dump保持随机名，mapping.csv只拷一份供解析侧还原；
-            # 原始报错dump超长场景已收集过则不再重复拷贝
-            mapping_dest = os.path.join(dest_path, Constant.MAPPING_CSV_FILE)
-            if not os.path.exists(mapping_dest):
-                utils.copy_src_to_dest([mapping_csv_path], dest_path)
+        mapping_dest = os.path.join(dest_path, Constant.MAPPING_CSV_FILE)
+        if mapping_csv_paths and not os.path.exists(mapping_dest):
+            # 超长自定义dump保持随机名，mapping.csv只拷一份供解析侧还原
+            utils.copy_src_to_dest(sorted(mapping_csv_paths)[:1], dest_path)
         return dest_path
 
-    def check_dump_data_is_valid(self, err_time, data_name, rename=""):
+    def check_dump_data_is_valid(self, err_time, data_name, rename="", record=None):
+        if record is not None:
+            custom_files, _ = self._find_custom_dump_source(record, rename)
+            if custom_files:
+                return
         find_dump_data_cmd = ["find", self.report_path, "-name", rename or data_name]
         regexp = r".*?\/data-dump\/\d+\/([\w.\-]+)"
         dump_data_file_list = utils.get_inquire_result(find_dump_data_cmd, regexp)
@@ -572,14 +684,26 @@ class Collection:
             )
             raise utils.AicErrException(Constant.MS_AICERR_INVALID_DUMP_DATA_ERROR)
 
-    def check_host_and_device_kernel_name(self, data_name, rename=""):
+    def check_host_and_device_kernel_name(self, data_name, rename="", record=None):
         if self.is_sk:
             # SK场景下没有device .o，跳过host/device一致性检查
             return True
         find_name = rename or data_name
-        kernel_cmd = ["find", self.report_path, "-name", find_name]
-        _, kernel_info = utils.execute_command(kernel_cmd)
-        kernel_path = kernel_info.split(find_name)[0]
+        kernel_path = ""
+        if record is not None:
+            custom_files, _ = self._find_custom_dump_source(record, rename)
+            if custom_files:
+                kernel_path = os.path.dirname(custom_files[0])
+        if not kernel_path:
+            kernel_cmd = ["find", self.report_path, "-name", find_name]
+            _, kernel_info = utils.execute_command(kernel_cmd)
+            if not kernel_info:
+                utils.print_warn_log("Cannot find host kernel or device kernel.")
+                return True
+            kernel_path = kernel_info.split(find_name)[0]
+        if not os.path.isdir(kernel_path):
+            utils.print_warn_log("Cannot find host kernel or device kernel.")
+            return True
         res = os.listdir(kernel_path)
         host_kernel_name = ""
         device_kernel_name = ""
@@ -626,9 +750,12 @@ class Collection:
         )
         try:
             err_time, device_id, data_name = self.get_dump_data_info()
-            rename = self._resolve_dump_file_rename(device_id, data_name)
-            self.check_dump_data_is_valid(err_time, data_name, rename)
-            check_result = self.check_host_and_device_kernel_name(data_name, rename)
+            record = self._selected_custom_dump
+            rename = self._resolve_dump_file_rename(device_id, data_name, record)
+            self.check_dump_data_is_valid(err_time, data_name, rename, record)
+            check_result = self.check_host_and_device_kernel_name(
+                data_name, rename, record
+            )
             if not check_result:
                 return False
         except utils.AicErrException:
@@ -636,7 +763,7 @@ class Collection:
 
         # collect dump
         utils.print_info_log("Step 3. Obtain the operator name from the log.")
-        self.collect_data_dump(device_id, data_name, rename)
+        self.collect_data_dump(device_id, data_name, rename, record)
 
         # collect custom dump (optional，user_tag仅存在于自定义dump中)
         utils.print_info_log("Step 3.1. Collect the custom dump files from the log.")

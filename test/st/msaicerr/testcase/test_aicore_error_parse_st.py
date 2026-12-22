@@ -321,6 +321,44 @@ class TestUtilsMethods(CommonAssert):
         )
         self.assertEqual(res, None)
 
+    def test_get_dump_data_info_custom_fallback(self):
+        collect_path = self.temp.joinpath("custom_collect")
+        plog_path = collect_path.joinpath("collection/plog")
+        plog_path.mkdir(parents=True, exist_ok=True)
+        custom_name = "exception_info.42.1.1726159207469285.custom.1726159207469500"
+        plog_path.joinpath("plog.log").write_text(
+            "[ERROR] IDEDD(8888,python3):2024-09-12-16:40:08.360.500 "
+            "[exception_dumper.cpp:309][tid:8888] [Dump][Exception] "
+            "dump custom exception to file, file: ./new/extra-info/data-dump/0/"
+            + custom_name,
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(collect_path))
+        dump_data_info_list = parser.get_dump_data_info()
+        self.assertEqual(dump_data_info_list[0], ("8888", custom_name))
+
+    def test_get_custom_dump_files_custom_root_and_subdir(self):
+        collect_path = self.temp.joinpath("custom_collect")
+        plog_path = collect_path.joinpath("collection/plog")
+        dump_dir = collect_path.joinpath("collection/dump/dsl")
+        plog_path.mkdir(parents=True, exist_ok=True)
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        custom_name = "foo.custom.1726159207469500"
+        custom_file = dump_dir.joinpath(custom_name)
+        custom_file.write_bytes(b"custom dump")
+        plog_path.joinpath("plog.log").write_text(
+            "[ERROR] IDEDD(8888,python3):2024-09-12-16:40:08.360.500 "
+            "[exception_dumper.cpp:309][tid:8888] [Dump][Exception] "
+            "dump custom exception to file, file: /data/custom/extra-info/"
+            "data-dump/0/dsl/" + custom_name,
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(collect_path))
+        res = getattr(parser, "_get_custom_dump_files")(
+            str(collect_path.joinpath("collection", "dump"))
+        )
+        self.assertEqual(res, [str(custom_file)])
+
     def test_not_get_dump_data_info_L0(self):
         parser = AicoreErrorParser(
             os.path.join(cur_abspath, "../res/ori_data/collect/hash_check")

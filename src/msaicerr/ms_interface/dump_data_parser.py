@@ -129,6 +129,7 @@ class DumpDataParser:
         dest_dtype="",
         output_path="",
         custom_dump_files=None,
+        primary_dump_files=None,
     ):
         self.dump_path = dump_path
         self.info = info
@@ -142,6 +143,9 @@ class DumpDataParser:
         self.dest_dtype = dest_dtype
         # 用户自定义dump文件（user_tag仅存在于其中），与原始dump格式一致
         self.custom_dump_files = list(custom_dump_files) if custom_dump_files else []
+        # 没有常规exception dump时，作为报错dump替代解析的自定义dump文件；
+        # 按常规报错dump的方式解析，产物与元数据不隔离
+        self.primary_dump_files = list(primary_dump_files) if primary_dump_files else []
         # 解析自定义dump时为True：其张量产物与原始报错dump隔离，且不并入算子张量列表
         self._custom_dump_mode = False
 
@@ -284,10 +288,21 @@ class DumpDataParser:
             # only swallow normal errors here, KeyboardInterrupt/SystemExit must propagate
             return result_info + f"Can not read with dtype {dtype}!\n"
 
+    def _is_custom_dump(self, dump_file):
+        return (
+            dump_file in self.custom_dump_files or dump_file in self.primary_dump_files
+        )
+
+    def _is_auxiliary_custom_dump(self, dump_file):
+        return (
+            dump_file in self.custom_dump_files
+            and dump_file not in self.primary_dump_files
+        )
+
     def _save_dfx_message(self, dump_json_data, dump_file):
-        # dfx_message是报错dump的头部信息，自定义dump不覆盖它，
-        # 否则会把原始dump的解析结论（如地址非法）清空
-        if dump_file in self.custom_dump_files:
+        # dfx_message是报错dump的头部信息，辅助解析的自定义dump不覆盖它，
+        # 否则会把原始dump的解析结论（如地址非法）清空；替代解析时需正常保存
+        if self._is_auxiliary_custom_dump(dump_file):
             return
         self.dfx_message = dump_json_data.get("dfx_message", "")
         utils.print_debug_log(f"Dump exception info: {self.dfx_message}")
@@ -653,7 +668,7 @@ class DumpDataParser:
 
     def _save_data_to_bin_file(self, dump_json_data, parse_type, json_dtype, dump_file):
         dump_file_path, dump_file_name = os.path.split(dump_file)
-        self._custom_dump_mode = dump_file in self.custom_dump_files
+        self._custom_dump_mode = self._is_auxiliary_custom_dump(dump_file)
         if self._custom_dump_mode:
             # 自定义dump与原始报错dump输出到不同子目录，
             # 避免同名张量产物（kernel.input.0.dtype.npy）相互覆盖
@@ -764,7 +779,7 @@ class DumpDataParser:
             sys.path.append(compare_dir)
             big_dump_data_parser = BigDumpDataParser(dump_file)
             dump_json_data = big_dump_data_parser.parse()
-            if dump_file not in self.custom_dump_files:
+            if not self._is_auxiliary_custom_dump(dump_file):
                 self.info.tiling_data_bytes = big_dump_data_parser.tiling_data
             json_dtype = self._get_json_dtypes()
             # 2. parse dump data
@@ -831,6 +846,7 @@ class DumpDataParser:
                         if (
                             _CUSTOM_DUMP_FILE_RE.search(name)
                             and full_path not in self.custom_dump_files
+                            and full_path not in self.primary_dump_files
                         ):
                             # 未被日志登记进custom_dump_files的自定义dump不作为报错
                             # dump解析，避免被walk按算子名命中后误当普通dump
@@ -838,7 +854,7 @@ class DumpDataParser:
                         match_dump_list.append(full_path)
             # 用户自定义dump文件名可能不含算子名，按日志精确指定路径追加解析；
             # 文件不存在或已在walk命中时跳过，避免重复解析
-            for custom_file in self.custom_dump_files:
+            for custom_file in self.primary_dump_files + self.custom_dump_files:
                 if os.path.isfile(custom_file) and custom_file not in match_dump_list:
                     match_dump_list.append(custom_file)
 
@@ -852,7 +868,7 @@ class DumpDataParser:
                 continue
             if result_info_list:
                 result_info_list.append("\n")
-            if dump_file in self.custom_dump_files:
+            if self._is_custom_dump(dump_file):
                 # 标注该块来自用户自定义dump，与原始报错dump区分
                 result_info_list.append("Custom dump file:\n")
             result_info_list.extend(
