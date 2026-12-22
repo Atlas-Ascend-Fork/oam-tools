@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 #include "local_socket_tool.h"
+#include "local_socket_key.h"
 #include "errno/error_code_tool.h"
 #include "msprof_dlog_tool.h"
 #include "utils/utils_tool.h"
@@ -39,8 +40,10 @@ sockaddr_un LocalSocket::GetUnixSockAddr(const std::string& key)
 
 int32_t LocalSocket::Create(const std::string& key, int32_t backlog)
 {
-    if (key.empty()) {
-        MSPROF_LOGE("key is empty");
+    if (!IsLocalSocketKeyAllowed(key)) {
+        MSPROF_LOGE(
+            "key is empty or exceeds sun_path limit, key:%s size:%zu limit:%zu", key.substr(0, 64).c_str(), key.size(),
+            sizeof(sockaddr_un::sun_path) - 1);
         return PROFILING_FAILED;
     }
     auto fd = OsalSocket(PF_LOCAL, SOCK_STREAM, 0);
@@ -113,8 +116,10 @@ int32_t LocalSocket::Accept(int32_t fd)
 
 int32_t LocalSocket::Connect(int32_t fd, const std::string& key)
 {
-    if (fd < 0 || key.empty()) {
-        MSPROF_LOGE("fd:%d or key:%s invalid", fd, key.c_str());
+    if (fd < 0 || !IsLocalSocketKeyAllowed(key)) {
+        MSPROF_LOGE(
+            "fd:%d invalid or key:%s size:%zu limit:%zu", fd, key.substr(0, 64).c_str(), key.size(),
+            sizeof(sockaddr_un::sun_path) - 1);
         return PROFILING_FAILED;
     }
     auto sockAddr = GetUnixSockAddr(key);

@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <deque>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "mockcpp/mockcpp.hpp"
@@ -42,6 +43,9 @@ std::deque<int32_t> g_chmodReturns;
 std::deque<int32_t> g_unlinkReturns;
 std::deque<int32_t> g_errorCodeReturns;
 std::deque<int32_t> g_closeReturns;
+std::vector<OsalSocklen> g_bindAddrLens;
+std::vector<OsalSocklen> g_connectAddrLens;
+int32_t g_unlinkCalls = 0;
 
 template <typename T>
 T PopOrDefault(std::deque<T>& values, T defaultValue)
@@ -67,6 +71,9 @@ void ResetSocketStubs()
     g_unlinkReturns.clear();
     g_errorCodeReturns.clear();
     g_closeReturns.clear();
+    g_bindAddrLens.clear();
+    g_connectAddrLens.clear();
+    g_unlinkCalls = 0;
 }
 } // namespace
 
@@ -83,7 +90,7 @@ int32_t OsalBind(OsalSockHandle sockFd, OsalSockAddr* addr, OsalSocklen addrLen)
 {
     (void)sockFd;
     (void)addr;
-    (void)addrLen;
+    g_bindAddrLens.push_back(addrLen);
     return PopOrDefault(g_bindReturns, OSAL_EN_ERROR);
 }
 
@@ -106,7 +113,7 @@ int32_t OsalConnect(OsalSockHandle sockFd, OsalSockAddr* addr, OsalSocklen addrL
 {
     (void)sockFd;
     (void)addr;
-    (void)addrLen;
+    g_connectAddrLens.push_back(addrLen);
     return PopOrDefault(g_connectReturns, OSAL_EN_ERROR);
 }
 
@@ -138,6 +145,7 @@ int32_t OsalChmod(const CHAR* filename, int32_t mode)
 int32_t OsalUnlink(const CHAR* filename)
 {
     (void)filename;
+    ++g_unlinkCalls;
     return PopOrDefault(g_unlinkReturns, OSAL_EN_OK);
 }
 
@@ -197,6 +205,32 @@ TEST_F(LOCAL_SOCKET_UTEST, Create)
     EXPECT_EQ(OSAL_EN_OK, LocalSocket::Create(key, backlog));
 }
 
+TEST_F(LOCAL_SOCKET_UTEST, CreateRejectsOversizedKey)
+{
+    const int32_t backlog = 1;
+    const std::string oversizedKey(sizeof(sockaddr_un::sun_path), 'a');
+    g_socketReturns = {OSAL_EN_OK};
+    g_bindReturns = {OSAL_EN_OK};
+
+    EXPECT_EQ(PROFILING_FAILED, LocalSocket::Create(oversizedKey, backlog));
+    EXPECT_EQ(0, g_unlinkCalls);
+    EXPECT_TRUE(g_bindAddrLens.empty());
+}
+
+TEST_F(LOCAL_SOCKET_UTEST, CreatePassesBoundedAddrLen)
+{
+    const int32_t backlog = 1;
+    const std::string maxKey(sizeof(sockaddr_un::sun_path) - 1, 'a');
+    g_socketReturns = {OSAL_EN_OK};
+    g_bindReturns = {OSAL_EN_OK};
+    g_chmodReturns = {OSAL_EN_OK};
+    g_listenReturns = {OSAL_EN_OK};
+
+    EXPECT_EQ(OSAL_EN_OK, LocalSocket::Create(maxKey, backlog));
+    ASSERT_EQ(1U, g_bindAddrLens.size());
+    EXPECT_LE(g_bindAddrLens.front(), sizeof(sockaddr_un));
+}
+
 TEST_F(LOCAL_SOCKET_UTEST, Open)
 {
     g_socketReturns = {OSAL_EN_ERROR, OSAL_EN_OK};
@@ -226,6 +260,25 @@ TEST_F(LOCAL_SOCKET_UTEST, Connect)
 
     EXPECT_EQ(PROFILING_FAILED, LocalSocket::Connect(1, "socket"));
     EXPECT_EQ(PROFILING_SUCCESS, LocalSocket::Connect(1, "socket"));
+}
+
+TEST_F(LOCAL_SOCKET_UTEST, ConnectRejectsOversizedKey)
+{
+    const std::string oversizedKey(sizeof(sockaddr_un::sun_path), 'a');
+    g_connectReturns = {OSAL_EN_OK};
+
+    EXPECT_EQ(PROFILING_FAILED, LocalSocket::Connect(1, oversizedKey));
+    EXPECT_TRUE(g_connectAddrLens.empty());
+}
+
+TEST_F(LOCAL_SOCKET_UTEST, ConnectPassesBoundedAddrLen)
+{
+    const std::string maxKey(sizeof(sockaddr_un::sun_path) - 1, 'a');
+    g_connectReturns = {OSAL_EN_OK};
+
+    EXPECT_EQ(PROFILING_SUCCESS, LocalSocket::Connect(1, maxKey));
+    ASSERT_EQ(1U, g_connectAddrLens.size());
+    EXPECT_LE(g_connectAddrLens.front(), sizeof(sockaddr_un));
 }
 
 TEST_F(LOCAL_SOCKET_UTEST, SetRecvTimeOut)
