@@ -1,6 +1,6 @@
 # Profiling options Parameter Description
 
-<!-- md-trans-meta sourceCommit=1781bfe9dfb09251472d58ba6e8806766ea3753d translatedAt=2026-11-16T08:54:55.224Z pushedAt=2026-11-16T12:03:50.013Z nl=2 -->
+<!-- md-trans-meta sourceCommit=f49f262e7e3e3d1e0e0430c677508887ae5fafa9 translatedAt=2026-12-08T02:44:56.365Z pushedAt=2026-12-21T08:21:31.840Z nl=2 -->
 
 - output: Path for saving Profiling collection result files. You can configure an absolute path or a relative path (relative to the current path when the command is executed). The path cannot contain the following special characters: "\\n", "\\f", "\\r", "\\b", "\\t", "\\v", "\\u007F".
   - An absolute path starts with "/", for example, /home/output.
@@ -12,7 +12,7 @@
 
     Range: \[200, 4294967295\], in MB. When setting this parameter, you must specify the unit, for example, 200MB.
 
-    When this parameter is not configured, if the available disk space is less than 20 MB before collection, the data is not written to the disk.
+    If this parameter is not configured, data is not flushed to the disk before collection when the available disk space is less than 20 MB.
 
 - **training\_trace**: Switch for collecting iteration trace data, that is, the software information of the training task and the AI software stack, to implement performance analysis of the training task, focusing on data such as forward and backward computation and gradient aggregation and update. When collecting forward and backward operator data, this parameter must be set to on.
 - **task\_trace**, **task\_time**: switches that control the collection of operator dispatch latency, operator execution latency, and iteration trace data. The related time consumption data is output to files such as task\_time, op\_summary, and op\_statistic. Values:
@@ -67,10 +67,10 @@
     <!-- end id5 -->
 
     > [!NOTE] Note
-    > Custom collection of registers is supported, for example: "aic\_metrics":"Custom:0x49,0x8,0x15,0x1b,0x64,0x10".
-    > - The Custom field indicates a custom type, configured as a specific register value, in the range \[0x1, 0x6E\].
-    > - A maximum of eight registers can be configured, separated by commas (,).
-    > - Register values support hexadecimal or decimal format.
+    > Custom registers to be collected are supported, for example: "aic\_metrics":"Custom:0x49,0x8,0x15,0x1b,0x64,0x10".
+    > - The **Custom** field indicates a custom type, configured as a specific register value, with a range of \[0x1, 0x6E\].
+    > - A maximum of 8 registers can be configured, separated by commas (,).
+    > - Register values support hexadecimal or decimal.
 
 - l2: switch that controls the hit rate of L2 Cache and TLB page table cache. The value can be on or off, and the default value is off. If Profiling is enabled during the model execution phase in the aclgraph scenario, this collection item does not take effect.
   <!-- npu="310p" id6 -->

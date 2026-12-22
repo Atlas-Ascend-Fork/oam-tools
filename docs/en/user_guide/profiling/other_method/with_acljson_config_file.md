@@ -1,17 +1,17 @@
 # Collecting Performance Data Using the acl.json Configuration File
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T09:11:56.781Z pushedAt=2026-11-17T01:27:07.896Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:49:48.389Z pushedAt=2026-12-21T08:21:31.845Z nl=2 -->
 
 In offline inference scenarios, you can call the acl.json file in the inference program to read performance collection parameters, thereby automatically collecting raw performance data.
 
 After raw performance data is collected successfully, you can transfer the collected raw data to a development environment with the tools installed for performance data parsing and view the parsing results.
 
 <!-- npu="950,A3,910b,910,310p,310b" id1 -->
-For parsing operations, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md). For an introduction to the parsing result files, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
+For the parsing operation, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md). For an introduction to the parsing result files, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
 <!-- end id1 -->
 
 <!-- npu="950,A3,910b,910,310p,310b" id50 -->
-This section only describes how to enable profiling in the inference program. For the complete development process of an inference application, see [*Application Development \(C&C++\)*](https://hiascend.com/document/redirect/cannCommunityadevguide).
+This section only describes how to enable profiling in the inference program. For the complete development process of an inference application, see [Application Development \(C&C++\)](https://hiascend.com/document/redirect/cannCommunityadevguide).
 <!-- end id50 -->
 
 ## Prerequisites
@@ -99,8 +99,8 @@ Path for storing Profiling performance data. If this parameter is not configured
 
 ### storage\_limit
 
-Specifies the maximum file capacity allowed in the directory where data is written to disk. When the Profiling data files on the disk are about to occupy the maximum storage space set by this parameter, or when the remaining total disk space is about to be fully occupied (remaining total space <= 20 MB), the earliest files on the disk are aged out and deleted.
-<br>Range \[200, 4294967295\], in MB, for example, `storage_limit=200MB`. By default, this parameter is not configured.
+Specifies the maximum file capacity allowed to be stored in the disk directory. When the Profiling data files on the disk are about to fill the maximum storage space set by this parameter, or when the remaining total disk space is about to be filled (remaining total space <= 20 MB), the earliest files on the disk are aged and deleted.
+<br>Range \[200, 4294967295\], in MB, for example `storage_limit=200MB`. By default, this parameter is not configured.
 <br>When this parameter is not configured, if the available disk space is less than 20 MB before collection, data is not written to disk.
 
 <!-- npu="950,A3,910b,910,310p,310b" id2 -->
@@ -157,6 +157,13 @@ AI Core performance metric collection items. This parameter takes effect when ta
   - Ascend 950PR&950DT products: Not supported
   <!-- end id12 -->
 
+- **Custom**: supports custom registers to be collected, for example: "aic_metrics":"Custom:0x49,0x8,0x15,0x1b,0x64,0x10". The **Custom** field indicates a custom type, configured as specific register values, with a range of [0x1, 0x7FFFFFFF]. Not all possible values have a corresponding PMU register. If a configured value has no corresponding PMU register, the collection result may be 0. The number of configured registers must not exceed 8, and registers are separated by ",". Register values support hexadecimal or decimal.
+
+  <!-- npu="950" id58 -->
+  > [!NOTE] Note
+  >For Ascend 950PR&950DT products, the number of configured registers must not exceed 10, and the value range is [0x0, 0x7FFFFFFF].
+  <!-- end id58 -->
+
 Default:
 
 <!-- npu="310b" id13 -->
@@ -180,12 +187,6 @@ Default:
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/other_method/with_acljson_config_file_res.md#id00001 -->
 
-Custom collection of registers is supported. For example: "aic_metrics":"Custom:0x49,0x8,0x15,0x1b,0x64,0x10".
-
-- The Custom field indicates a custom type and is configured with specific register values in the range [0x1, 0x7FFFFFFF]. Not all possible values have corresponding PMU registers. If a configured value has no corresponding PMU register, the collection result may be 0.
-- The number of configured registers cannot exceed 8, and registers are separated by commas (,).
-- Register values support hexadecimal or decimal format.
-
 ### l2
 
 Controls the switch for L2 Cache hit rate and TLB page table cache hit rate collection. The value can be on or off, and the default is off. If Profiling is enabled during the model execution phase in the aclgraph scenario, this collection item does not take effect.
@@ -200,7 +201,7 @@ Controls the switch for L2 Cache hit rate and TLB page table cache hit rate coll
 - Atlas training products: support collecting the L2 Cache hit rate
 <!-- end id21 -->
 <!-- npu="910b" id22 -->
-- Atlas A2 products: support collecting the L2 Cache and TLB page table cache hit rates. To analyze the number of AI Core hits on L2, it is recommended to use aic-metrics=L2Cache.
+- Atlas A2 products: support collection of the L2 Cache and TLB page table cache hit rates; for analyzing the number of times the AI Core hits L2, it is recommended to use **aic\_metrics=L2Cache**.
 <!-- end id22 -->
 <!-- npu="A3" id23 -->
 - Atlas A3 products: support collection of the L2 Cache and TLB page table cache hit rates. To analyze the number of AI Core hits on L2, it is recommended to use aic\_metrics=L2Cache.
@@ -384,5 +385,5 @@ Configures the collection frequency of CPU and memory data of the host system an
 
 ### msproftx
 
-Controls the switch for outputting performance data by the msproftx user and upper-layer framework programs. The value can be on or off, and the default value is off.
-<br>Before Profiling enables the msproftx function, you need to call the msproftx-related APIs in the program to enable the output of the program's Profiling data stream, and enable recording of the time span during which specific events occur while the application is running.
+Controls the switch for msproftx users and upper-layer framework programs to output performance data. The value can be on or off, and the default value is off.
+<br>Before Profiling enables the msproftx function, the msproftx-related APIs must be called in the program to enable the output of the program's Profiling data stream, and to enable recording of the time span during which specific events occur during application execution.

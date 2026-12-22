@@ -1,6 +1,6 @@
 # msprof General Collection Command
 
-<!-- md-trans-meta sourceCommit=32702b5a8035e70cb3100e12f8c538ed59ef4c87 translatedAt=2026-11-16T09:04:08.726Z pushedAt=2026-11-17T01:13:08.120Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:47:28.268Z pushedAt=2026-12-21T08:21:31.843Z nl=2 -->
 
 ## Description
 
@@ -41,7 +41,7 @@ You can pass the user program and its related parameters, for example:
     msprof --output=/home/projects/output /home/projects/main parameter1 parameter2
     ```
 
-  - Pass the execution script and its script parameters to msprof:
+  - Pass in an execution script and script parameters to msprof:
 
     ```sh
     msprof --output=/home/projects/output /home/projects/run.sh parameter1 parameter2
@@ -90,6 +90,7 @@ You can pass the user program and its related parameters, for example:
 - --type=<type\>: Optional. Sets the format of the performance data parsing result file, that is, the format of the result file automatically parsed after msprof command-line collection. The value can be:
   - text: Indicates that the result is parsed into .json and .csv files and a .db file (msprof\_timestamp.db). The default value is text.
   - db: Indicates that the result is parsed into only one .db file (msprof\_ timestamp.db) that summarizes all performance data, which is displayed using the MindStudio Insight tool.
+  - **all**: Export the full deliverables, which currently include .json, .csv, and .db format files.
     <!-- end id2 -->
 
 - --environment=<env\>: Optional. Specifies the custom environment variables required in the runtime environment during collection.
@@ -115,7 +116,7 @@ Log in to the runtime environment and run the following command in any directory
 msprof --output=/home/projects/output /home/projects/MyApp/out/main
 ```
 
-After the msprof command is executed, the performance data result files are automatically parsed and exported. For details, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
+After the **msprof** command is executed, the performance data result files are automatically parsed and exported. For details, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
 <!-- end id3 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/general_collect_commands_res.md#id00002 -->

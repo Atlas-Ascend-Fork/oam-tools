@@ -1,6 +1,6 @@
 # Tool Installation and Compilation
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T08:41:27.692Z pushedAt=2026-11-16T11:33:02.403Z nl=2 -->
+<!-- md-trans-meta sourceCommit=72e85e4f6b6c12a84d173bcf0aadbfacc86a7be0 translatedAt=2026-12-08T02:43:10.796Z pushedAt=2026-12-21T08:21:31.837Z nl=2 -->
 
 The HCCL Test tool relies on MPI to start multiple processes. Therefore, you need to install the MPI software before compiling the HCCL Test tool.
 
@@ -78,7 +78,7 @@ The following describes the installation and configuration process of MPICH and 
 
     In the example, "node3" is the host name, which can be obtained by running the " hostname" command.
 
-    Note that if the operating system is Euler OS, run the following command to make the updated "/etc/hosts" file take effect:
+    Note that if the operating system is EulerOS, run the following command to make the updated "/etc/hosts" file take effect:
 
     ```text
     nmcli c reload
@@ -161,10 +161,10 @@ The following describes the installation and configuration process of MPICH and 
         --with-zlib=/usr
     ```
 
-    - --disable-fortran: disables Fortran language support.
-    - --enable-ipv6: Enable IPv6 support.
-    - --prefix: Installation path of Open MPI to be configured, which can be customized by the user.
-    - --with-zlib: Specifies the search paths for the header files and library files of the zlib compression library.
+    - **--disable-fortran**: disables Fortran language support.
+    - **--enable-ipv6**: Enable IPv6 support.
+    - **--prefix**: Open MPI installation path to be configured, which is user-definable.
+    - **--with-zlib**: Specifies the search paths for the header files and library files of the zlib compression library.
 
 4. Compile and install Open MPI.
 
@@ -189,7 +189,7 @@ The following describes the installation and configuration process of MPICH and 
     fec0::b6ef:998f:f3eb:4617 node4
     ```
 
-    Note that if the operating system is Euler OS, run the following command to make the updated "/etc/hosts" file take effect:
+    Note that if the operating system is EulerOS, run the following command to make the updated "/etc/hosts" file take effect:
 
     ```text
     nmcli c reload

@@ -1,16 +1,16 @@
 # Preparation Before Use
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T09:17:15.145Z pushedAt=2026-11-17T01:29:18.981Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:52:31.014Z pushedAt=2026-12-21T08:21:31.848Z nl=2 -->
 
 ## Introduction
 
 The performance tuning tool collects and analyzes key performance metrics of AI tasks running on AI processors at each execution stage. Based on the output performance data, you can quickly identify software and hardware performance bottlenecks and improve the efficiency of AI task performance analysis.
 
-## Environment Preparation
+## Environment Setup
 
 1. Select and install the appropriate CANN software packages based on your actual usage scenario, and configure the CANN environment variables.
    <!-- npu="950,A3,910b,910,310p,310b" id6 -->
-   For details, see [*CANN Software Installation*](https://hiascend.com/document/redirect/CannCommunityInstSoftware).
+   For details, see [CANN Software Installation](https://hiascend.com/document/redirect/CannCommunityInstSoftware).
    <!-- end id6 -->
 
     <!-- npu="950,A3,910b,910,310p,310b" id1 -->

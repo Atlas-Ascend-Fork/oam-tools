@@ -1,13 +1,13 @@
 # mstx API Usage Example
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T08:53:43.065Z pushedAt=2026-11-16T11:54:26.979Z nl=2 -->
+<!-- md-trans-meta sourceCommit=f49f262e7e3e3d1e0e0430c677508887ae5fafa9 translatedAt=2026-12-08T02:44:09.301Z pushedAt=2026-12-21T08:21:31.838Z nl=2 -->
 
 The code provided in this section is only an example and is not complete. To obtain the complete sample code, perform the following steps:
 
 1. Ensure that the Ascend-cann-toolkit package is installed.
 
    <!-- npu="950,A3,910b,910,310p,310b" id1 -->
-   See [*CANN Software Installation*](https://hiascend.com/document/redirect/CannCommunityInstSoftware).
+   See [CANN Software Installation](https://hiascend.com/document/redirect/CannCommunityInstSoftware).
    <!-- end id1 -->
 2. The mstx API sample code is integrated in the Ascend-cann-toolkit package at $\{INSTALL\_DIR\}/tools/mstx/samples.
 
@@ -28,7 +28,7 @@ if (ret != ACL_SUCCESS) {
     return FAILED;
 }
 
-// 2. Apply for runtime management resources, including setting the Device used for calculation, creating a Context, and creating a Stream.
+// 2. Allocate runtime management resources, including setting the device used for calculation, creating a context, and creating a stream.
 ret = aclrtSetDevice(0);
 if (ret != ACL_ERROR_NONE) {
     ERROR_LOG("aclrtSetDevice failed");

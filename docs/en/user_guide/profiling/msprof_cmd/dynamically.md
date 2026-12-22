@@ -1,6 +1,6 @@
 # Collecting Performance Data Dynamically
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T08:59:18.329Z pushedAt=2026-11-17T01:06:20.365Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:46:36.346Z pushedAt=2026-12-21T08:21:31.842Z nl=2 -->
 
 ## Description
 
@@ -8,7 +8,7 @@ During collection, you can start and stop the collection process at any time. Dy
 
 - launch mode: When **msprof** starts dynamic collection from the command line, it simultaneously starts the AI task and enters the interactive mode for performance data collection. You can start and stop collection at any time using commands.
 
-  If the process started by the **msprof --application** command is the actual service process that uses the device (for example, **msprof --application=main --dynamic=on**, where **main** is the actual service process program), this mode is recommended.
+  If the process started by the **msprof --application** command is the actual service process that uses the device (for example, **msprof --application=main --dynamic=on**, where **main** is the actual service process), this mode is recommended.
 
 - attach mode: You first start the AI task on your own, then start **msprof** dynamic collection and enter the interactive mode for performance data collection. You can start and stop collection at any time using commands.
 
@@ -26,7 +26,7 @@ During collection, you can start and stop the collection process at any time. Dy
 
 - For the same AI task, only one user is allowed to enter the interactive mode at a time.
 - After entering the interactive mode, if data collection is not started, the system automatically exits after 30 minutes. You can run the command to re-enter the interactive mode.
-- In multi-card (including cluster) scenarios, you are advised to use attach mode for dynamic performance data collection.
+- In multi-device (including cluster) scenarios, you are advised to use attach mode for dynamic performance data collection.
 - This function cannot be configured together with [Delayed Performance Data Collection](delayed_mode.md) (the --delay and --duration parameters).
 - If the user process is set to run in the background, launch mode becomes invalid and the interactive interface cannot be entered. In this case, you are advised to use attach mode for dynamic performance data collection.
 - If the service process is started in a container, the msprof collection command must also be executed in the container.
@@ -97,7 +97,7 @@ The special characters that cannot be included in the path specified by --output
 
 ## Output Description
 
-A PROF_XXX directory is generated in the directory specified by --output. It is recommended to use the [parsing command](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md) to parse and export the profile data.
+A **PROF_*XXX*** directory is generated in the directory specified by **--output**. It is recommended to use the [parsing command](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md) to parse and export the performance data.
 
 During dynamic collection, if multiple PIDs are configured, each PID process generates its own PROF\_XXX directory in the directory specified by --output. In this case, you are advised to set --output to the parent directory of PROF_\_*XXX during parsing so that multiple PROF*\__XXX directories can be parsed at the same time.
 

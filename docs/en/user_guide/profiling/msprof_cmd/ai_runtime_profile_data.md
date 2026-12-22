@@ -1,6 +1,6 @@
 # Collecting AI Task Runtime Performance Data
 
-<!-- md-trans-meta sourceCommit=3c4ea0bb0691e4727713884a46295d73c956022e translatedAt=2026-11-16T08:56:57.962Z pushedAt=2026-11-17T01:01:09.522Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:46:13.038Z pushedAt=2026-12-21T08:21:31.841Z nl=2 -->
 
 ## Description
 
@@ -9,7 +9,7 @@ msprof supports collecting performance data related to AI task runtime. After co
 <!-- npu="950,A3,910b,910,310p,310b" id1 -->
 ## Command Format
 
-Log in to the runtime environment and run the following command in any directory.
+Log in to the running environment and run the following command in any directory.
 
 ```sh
 msprof [options] <app>
@@ -56,7 +56,7 @@ app is mandatory. For details about the related parameters, see [app Parameters]
 <!-- npu="950,A3,910b,910,310p,310b" id2 -->
 ### aicpu
 
---aicpu=<aicpu-value\>: Optional. Collects detailed information about AICPU operators, such as computation time and data copy time. The value can be on or off, and the default value is off.
+--aicpu=<aicpu-value\>: optional, collects detailed information about AI CPU operators, such as compute duration and data copy duration. The value can be **on** or **off**, and the default value is **off**.
 <!-- end id2 -->
 
 ### ai-core
@@ -121,6 +121,13 @@ When collecting performance data of AI tasks, you are advised to use task-based.
   - Ascend 950PR&950DT products: Not supported
     <!-- end id12 -->
 
+- **Custom**: supports customizing the registers to be collected, for example, **--aic-metrics=Custom:0x49,0x8,0x15,0x1b,0x64,0x10**. The **Custom** field indicates a custom type, configured as specific register values in the range [0x1, 0x7FFFFFFF]. Not all possible values have corresponding PMU registers. If a configured value has no corresponding PMU register, the collection result may be 0. The number of configured registers must not exceed 8, and registers are separated by commas (,). Register values support hexadecimal or decimal format.
+
+  <!-- npu="950" id36 -->
+  > [!NOTE] Note
+  >For Ascend 950PR&950DT products, the number of configured registers must not exceed 10, and the value range is [0x0, 0x7FFFFFFF].
+  <!-- end id36 -->
+
 Default:
 
 <!-- npu="310b" id13 -->
@@ -144,8 +151,6 @@ Default:
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id00002 -->
 
-Supports customizing the registers to be collected, for example: --aic-metrics=Custom:0x49,0x8,0x15,0x1b,0x64,0x10. The Custom field indicates a custom type, configured with specific register values, in the range \[0x1, 0x7FFFFFFF\]. Not all possible values have corresponding PMU registers. If a configured value has no corresponding PMU register, the collection result may be 0. The number of configured registers cannot exceed 8, and registers are separated by ",". Register values support hexadecimal or decimal.
-
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id00003 -->
 
 ### sys-hardware-mem
@@ -161,7 +166,7 @@ It is known that collecting memory data in an environment with glibc earlier tha
 --sys-hardware-mem-freq=<sys-hardware-mem-freq-value\>: Optional. Collection frequency of --sys-hardware-mem. Range: \[1,100\]. Default value: 50. Unit: Hz.
 
 <!-- npu="950" id19 -->
-For Ascend 950PR&950DT products, the maximum collection frequency supported by QoS and SoC is 10000, while the maximum collection frequency supported by other collection items remains 100. If the configured value exceeds the range, other collection items are collected at the maximum collection frequency of 100.
+For Ascend 950PR&950DT products, the maximum collection frequency supported by QoS and SoC can be configured to 10000, while the maximum collection frequency supported by other collection items remains 100. If the configured value exceeds the range, other collection items are collected at the maximum collection frequency of 100.
 <!-- end id19 -->
 
 To set this parameter, set `--sys-hardware-mem` to on.
@@ -238,9 +243,9 @@ Log in to the running environment and run the following command in any directory
 msprof --output=/home/projects/output --ascendcl=on --runtime-api=on --task-time=on --aicpu=on --ai-core=on /home/projects/MyApp/out/main
 ```
 
-In the Ascend EP scenario, a PROF_XXX directory is generated in the directory specified by --output to store the automatically parsed performance data. For details about the result files, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
+In the Ascend EP scenario, a **PROF_*XXX*** directory is generated in the directory specified by **--output** to store the automatically parsed performance data. For related result files, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
 
-In the Ascend RC scenario, a PROF_XXX directory is generated in the directory specified by --output. The files in this directory cannot be viewed without parsing. You need to upload the PROF_XXX directory to the development environment for data parsing. For details, see [Parsing, Querying, and Exporting Performance Data Using the msprof Command](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md).
+In the Ascend RC scenario, a **PROF_*XXX*** directory is generated in the directory specified by **--output**. The files in this directory cannot be viewed without parsing. You need to upload the **PROF_*XXX*** directory to the development environment for data parsing. For details, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md).
 <!-- end id27 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/ai_runtime_profile_data_res.md#id00004 -->

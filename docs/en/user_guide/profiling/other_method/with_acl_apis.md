@@ -1,6 +1,6 @@
 # Collecting Performance Data Using ACL C/C++ APIs
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T09:10:50.246Z pushedAt=2026-11-17T01:23:12.537Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:49:25.242Z pushedAt=2026-12-21T08:21:31.844Z nl=2 -->
 
 ## Overview
 
@@ -15,7 +15,7 @@ This section describes how to collect performance data through APIs in offline i
 |Method 3: Subscribe to operator information|Parse the collected performance data and write it to a pipe. The user reads it into memory and then calls an API to obtain the performance data.|
 
 <!-- npu="950,A3,910b,910,310p,310b" id22 -->
-Note: For API details, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
+Note: For the detailed API description, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
 <!-- end id22 -->
 
 > [!NOTE] Note
@@ -25,7 +25,7 @@ Note: For API details, see [Runtime API](https://gitcode.com/cann/runtime/blob/9
 
 ## Collecting and Persisting Performance Data
 
-The profile data collection function is enabled by calling APIs, so that raw performance data is automatically collected. After the raw performance data is successfully collected, you can copy the collected raw data to a development environment where the tool is installed to perform raw performance [data parsing](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md), and visually display the parsing result of the raw performance data.
+The profiling function is enabled by calling APIs, so that raw performance data is automatically collected. After the raw performance data is successfully collected, the collected raw data can be copied to a development environment where the tool is installed for raw performance [data parsing](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md), and the parsing result of the raw performance data is displayed through visualization.
 
 **API Overview**
 
@@ -44,7 +44,7 @@ The profile data collection function is enabled by calling APIs, so that raw per
 > [!NOTE] Note
 >For the persistence path of the collected performance data passed in by the aclprofInit API, ensure that the user process has read and write permissions.
 <!-- npu="950,A3,910b,910,310p,310b" id23 -->
->For API details, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
+>For the detailed API description, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
 <!-- end id23 -->
 
 **API Call Example**
@@ -93,9 +93,9 @@ aclprofFinalize();
 //......
 ```
 
-## Collecting and Persisting Performance Data Using the msproftx Extension Interface
+## Collecting and Persisting Performance Data Using the msproftx Extension API
 
-To obtain performance data of user and upper-layer framework programs, before Profiling enables the msproftx function, you need to call msproftx-related APIs in the program to instrument the user program so that the corresponding performance data is output.
+To obtain the performance data of the user and the upper-layer framework program, before the msproftx function is enabled in Profiling, the msproftx-related APIs need to be called within the program to perform logging on the user program so as to output the corresponding profile data.
 
 **API Overview**
 
@@ -116,7 +116,7 @@ To obtain performance data of user and upper-layer framework programs, before Pr
 > [!NOTE] Note
 >When only the msproftx function is enabled, set the deviceIdList parameter of the aclprofCreateConfig API to empty and the deviceNums parameter to 0.
 <!-- npu="950,A3,910b,910,310p,310b" id24 -->
->For API details, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
+>For the detailed API description, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
 <!-- end id24 -->
 
 **API Call Example**
@@ -317,13 +317,13 @@ By calling the message subscription API, the collected Profiling data is parsed 
 |aclprofDestroySubscribeConfig|Destroys the data of the aclprofSubscribeConfig type created through the aclprofCreateSubscribeConfig API. This is a synchronous API.|
 
 > [!NOTE] Note
->For API details, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
+>For the detailed API description, see [Runtime API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/README.md).
 
 ## Data Collection Description
 
 After performance data is collected, parse the raw data files and export them as visualized performance data files, which are saved in the PROF\_XXX/mindstudio\_profiler\_output directory.
 <!-- npu="950,A3,910b,910,310p,310b" id1 -->
-For details about parsing, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md).
+For the detailed parsing operations, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md).
 <!-- end id1 -->
 
 <!-- npu="950,A3,910b,910,310p,310b" id21 -->
@@ -391,7 +391,7 @@ The performance data files corresponding to each parameter are as follows:
 <!-- end id19 -->
 
 <!-- npu="950,A3,910b,910,310p,310b" id20 -->
-For detailed performance data information, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
+For detailed profile data information, see [Profile Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
 <!-- end id20 -->
 
 <!-- end id21 -->

@@ -1,11 +1,11 @@
 # Collecting msproftx Data
 
-<!-- md-trans-meta sourceCommit=1781bfe9dfb09251472d58ba6e8806766ea3753d translatedAt=2026-11-16T09:08:59.398Z pushedAt=2026-11-17T01:19:35.474Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:48:20.088Z pushedAt=2026-12-21T08:21:31.843Z nl=2 -->
 
 When you need to locate performance bottlenecks in an application or an upper-layer framework program, you can use specific APIs to record the time span of specific events during application execution and write the data to a performance data file.
 
 <!-- npu="950,A3,910b,910,310p,310b" id1 -->
-- General scenario: It is recommended to use [mstx API](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/en/custom_APIs/menu_Pytorch_API.md) (or optionally [msproftx API](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/19-02_msproftx_extension_apis.md)).
+- General scenario: It is recommended to use [mstx API](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/en/custom_APIs/menu_Pytorch_API.md) (or optionally [msproftx API](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/930/API/runtimeapi/docs/en/api_ref/19-02_msproftx_extension_apis.md)).
 - PyTorch scenario: Use [TorchNPU Profiler API](https://gitcode.com/Ascend/pytorch/blob/master/docs/en/developer_notes/ascend_pytorch_profiler_user_guide.md).
 <!-- end id1 -->
 
@@ -55,7 +55,7 @@ Log in to the runtime environment and run the following command in any directory
 msprof --msproftx=on /home/projects/MyApp/out/main
 ```
 
-A PROF_XXX directory is generated in the directory specified by --output to store the automatically parsed performance data. For details about the related result files, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
+A **PROF_*XXX*** directory is generated in the directory specified by **--output** to store the automatically parsed performance data. For related result files, see [Performance Data File Reference](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/profile_data_file_references.md).
 <!-- end id5 -->
 
 <!-- @ref: oam-tools/res/docs/zh/profiling/msprof_cmd/msproftx_data_res.md#id00002 -->

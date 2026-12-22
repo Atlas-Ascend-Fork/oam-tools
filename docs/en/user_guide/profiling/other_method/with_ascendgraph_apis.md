@@ -1,6 +1,6 @@
 # Collecting Performance Data Using the Ascend Graph API
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T09:12:15.094Z pushedAt=2026-11-17T01:27:37.870Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:51:19.672Z pushedAt=2026-12-21T08:21:31.846Z nl=2 -->
 
 The Ascend Graph API collects performance data during graph construction.
 
@@ -102,6 +102,6 @@ Call the APIs as shown in the following example to collect Profiling performance
 <!-- npu="950,A3,910b,910,310p,310b" id7 -->
 ## Data Collection Description
 
-After configuring Ascend Graph API-based collection, see [Parsing, Querying, and Exporting Performance Data Using the msprof Command](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md) to parse the raw data files and export them as visualized timeline and summary files.
+After configuring the Ascend Graph API collection method, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md) to parse the raw data files and export them as visualized timeline and summary files.
 
 <!-- end id7 -->

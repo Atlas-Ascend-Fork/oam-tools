@@ -1,6 +1,6 @@
 # Collecting Performance Data Using Environment Variables
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T09:16:53.681Z pushedAt=2026-11-17T01:28:05.516Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:51:54.242Z pushedAt=2026-12-21T08:21:31.847Z nl=2 -->
 
 The environment variable method applies to TensorFlow framework training and online inference scenarios. Unlike the method that directly uses TensorFlow framework APIs, the environment variable method inserts PROFILING\_OPTIONS environment variable configurations for performance data collection items directly into the training or online inference script.
 
@@ -32,5 +32,5 @@ For details about the **PROFILING\_OPTIONS** parameter and how to use it, see [P
 <!-- npu="950,A3,910b,910,310p,310b" id1 -->
 ## Collection Result Description
 
-After configuring the PROFILING\_OPTIONS parameter, see [Parsing, Querying, and Exporting Performance Data Using the msprof Command](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md) to parse the raw data files and export them as visualized performance data files, which are saved in the PROF\_XXX/mindstudio\_profiler\_output directory.
+After configuring the **PROFILING\_OPTIONS** parameter, see [Using the msprof Command to Parse, Query, and Export Performance Data](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/user_guide/msprof_parsing_instruct.md) to parse and export the original data file as a visualized performance data file, which is saved in the **PROF\_XXX/mindstudio\_profiler\_output** directory.
 <!-- end id1 -->

@@ -1,6 +1,6 @@
 # Tool Execution
 
-<!-- md-trans-meta sourceCommit=f3cf4115ddb0ce33467a62e425af1dd155a6419f translatedAt=2026-11-16T08:36:35.995Z pushedAt=2026-11-16T11:30:27.518Z nl=2 -->
+<!-- md-trans-meta sourceCommit=199ee4bb71fcfd91d54f979771e8bd9b3e5600b5 translatedAt=2026-12-08T02:43:22.050Z pushedAt=2026-12-21T08:21:31.837Z nl=2 -->
 
 ## Prerequisites
 
@@ -92,7 +92,7 @@
         export HCCL_BUFFSIZE=2048
         ```
 
-        For more environment variables, see "[Environment Variable Reference](https://gitcode.com/cann/hccl/blob/9.3.0/docs/en/user_guide/hccl_env/README.md)" in *HCCL Collective Communication Library*.
+        For more environment variables, see [Environment Variable Reference](https://gitcode.com/cann/hccl/blob/9.3.0/docs/en/user_guide/hccl_env/README.md) in *HCCL Collective Communication Library*.
 
     4. (Optional) Configure auxiliary environment variables for the HCCL Test tool.
        - Specify the Device to run HCCL Test.
@@ -102,25 +102,25 @@
          export HCCL_TEST_USE_DEVS="4,5,6,7"
          ```
 
-        - Collect performance data when executing HCCL Test.
+       - Collect performance data when executing HCCL Test.
 
-          ```bash
-          # Value: 0|1|off|all|L0|L1. Default: "0" (disabled); 1/all/L0/L1 enable profiling at the corresponding collection level.
-          export HCCL_TEST_PROFILING=L1
-          # Specify the path for storing profiling data. The default value is "/var/log/npu/profiling".
-          export HCCL_TEST_PROFILING_PATH=/home/profiling
-          ```
+         ```bash
+         # "1" enables profiling, and "0" disables profiling. The default value is "0". When profiling is enabled, profile data is collected during HCCL Test execution.
+         export HCCL_TEST_PROFILING=1
+         # Specify the path for storing profiling data. The default value is "/var/log/npu/profiling".
+         export HCCL_TEST_PROFILING_PATH=/home/profiling
+         ```
 
-         If HCCL_TEST_PROFILING is enabled, profiling data is generated in the directory specified by HCCL_TEST_PROFILING_PATH after HCCL Test execution is complete. For details about how to parse the performance data, see the "msProf Performance Data Parsing" section in *[Performance Tuning Tool](https://gitcode.com/cann/docs/blob/9.3.0/docs/en/profiling/profiling_menu.md)*.
+         If **HCCL_TEST_PROFILING** is enabled, profiling data is generated under the directory specified by **HCCL_TEST_PROFILING_PATH** after HCCL Test tool execution is complete. For details about how to parse the performance data, see the "msProf Performance Data Parsing" section in [Performance Tuning Tools](https://gitcode.com/cann/docs/blob/9.3.0/docs/en/profiling/profiling_menu.md).
 
-          > [!CAUTION] Caution
-          > Enabling profiling affects the performance of collective communication operators.
+         > [!CAUTION] Caution
+         > Enabling profiling affects the performance of collective communication operators.
 
 3. Configure the Hostfile.
 
     The Hostfile specifies the nodes on which communication processes are to be started. The Hostfile is a text file and must be customized by the user.
 
-    A default Hostfile template named "hostfile" already exists in the **$\{INSTALL_DIR\}/tools/hccl_test/** path. You can edit the template directly or customize the file storage path and name.
+    A default Hostfile template file named "hostfile" already exists under the "$\{INSTALL_DIR\}/tools/hccl_test/" path. It can be edited directly based on the template, or the file storage path and name can be customized.
 
     - In the MPICH installation scenario, only the IPv4 communication protocol is supported. The content format is as follows:
 
@@ -156,7 +156,7 @@
 
 4. Execute the HCCL Test tool.
 
-    Developers need to execute the HCCL Test tool in the “$\{INSTALL_DIR\}/tools/hccl_test” directory.
+    Developers need to execute the HCCL Test tool in the "$\{INSTALL_DIR\}/tools/hccl_test" directory.
 
     - In the scenario where MPICH is installed, the command format is as follows:
 
@@ -241,7 +241,7 @@ The meaning of each field is as follows:
 
 **data_size**: amount of data involved in collective communication on a single NPU. The unit is Bytes.
 
-**aveg_time**: time consumed by collective communication operator execution. The unit is us.
+**avg_time**: time consumed by collective communication operator execution. The unit is us.
 
 **alg_bandwidth**: bandwidth of collective communication operator execution. The unit is GB/s.
 
