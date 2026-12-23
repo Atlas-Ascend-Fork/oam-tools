@@ -121,6 +121,21 @@ def test_get_workspace_info_level1(mocker):
     assert AicoreErrorParser.get_workspace_info(1, ["w.npy"]) == 8
 
 
+def test_get_workspace_info_sums_all_dumps(mocker):
+    mocker.patch(
+        "ms_interface.aicore_error_parser.np.load",
+        side_effect=[np.ones(4, dtype=np.float16), np.zeros((2, 3), dtype=np.float32)],
+    )
+    # 4 * 2B + 6 * 4B = 32；修复前只会返回最后一个文件的大小 24
+    assert AicoreErrorParser.get_workspace_info(1, ["a.npy", "b.npy"]) == 32
+
+
+def test_get_workspace_info_empty_list(mocker):
+    load = mocker.patch("ms_interface.aicore_error_parser.np.load")
+    assert AicoreErrorParser.get_workspace_info(1, []) == 0
+    load.assert_not_called()
+
+
 def test_comment_cce_in_case(mocker):
     m = mocker.mock_open(read_data='config = {"cce_file": "x"}')
     mocker.patch("builtins.open", m)

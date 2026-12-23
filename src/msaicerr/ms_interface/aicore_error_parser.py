@@ -468,10 +468,10 @@ class AicoreErrorParser:
         if parse_level == 0:
             return 0
         else:
-            workspace_info = 1
-            for woskspace_npy in workspace_list:
-                workspace = np.load(woskspace_npy)
-                workspace_info = (
+            workspace_info = 0
+            for workspace_npy in workspace_list:
+                workspace = np.load(workspace_npy)
+                workspace_info += (
                     shape_utils.calc_shape_size(workspace.shape) * workspace.itemsize
                 )
             return workspace_info
