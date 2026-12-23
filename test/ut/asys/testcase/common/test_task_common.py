@@ -19,6 +19,7 @@
 import os
 import signal
 import time
+from unittest.mock import patch
 
 import pytest
 
@@ -27,6 +28,20 @@ from testcase.conftest import AssertTest
 
 
 class TestTaskCommon(AssertTest):
+    def test_result_poll_respects_remaining_budget(self):
+        with patch("common.task_common.multiprocessing.get_context") as get_ctx:
+            ctx = get_ctx.return_value
+            worker = ctx.Process.return_value
+            worker.is_alive.return_value = False
+            ctx.Queue.return_value.get.return_value = "done"
+            with patch(
+                "common.task_common.time.monotonic", side_effect=[0, 0.95, 0.98]
+            ):
+                assert timeout_decorator(1)(lambda: "done")() == "done"
+            ctx.Queue.return_value.get.assert_called_once_with(
+                timeout=pytest.approx(0.05)
+            )
+
     def test_target_count_ignores_non_bin_artefacts(self, tmp_path):
         # The trace collector only parses .bin, so the progress denominator
         # must not grow with the log/txt artefacts sitting next to them.

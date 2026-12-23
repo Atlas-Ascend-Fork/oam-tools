@@ -191,9 +191,12 @@ def timeout_decorator(timeout, raise_on_error=False):
             deadline = time.monotonic() + timeout
             ret = None
             got_result = False
-            while time.monotonic() < deadline:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
                 try:
-                    ret = result_queue.get(timeout=0.2)
+                    ret = result_queue.get(timeout=min(0.2, remaining))
                     got_result = True
                     break
                 except queue.Empty:
