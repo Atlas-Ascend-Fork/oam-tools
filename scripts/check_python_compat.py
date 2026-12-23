@@ -48,8 +48,7 @@ except/else/finally 分支里的导入不豁免。
 
 已知局限（不覆盖）：运行时赋值 x = list[int] 这类表达式、3.12 f-string
 同引号嵌套在 3.12+ 宿主上的检测、自定义同名方法（如自实现 removeprefix）
-会被按名字拦截、导入别名只按名字解析不追踪后续重新绑定；f-string 中的
-转义大括号（如 f"{{a=}}"）会被误判为调试语法。
+会被按名字拦截、导入别名只按名字解析不追踪后续重新绑定。
 
 用法：
   python3 scripts/check_python_compat.py [files...]   # 查指定文件（增量）
@@ -129,7 +128,8 @@ KEYWORD_CALLS = {
 # f-string 调试 '=' 语法（3.8+）。'=' 前排除 =!<>:（==/!=/>=/<= 比较与
 # '{a:=5}' 填充对齐格式），'=' 后只允许空白、可选的 !r/!s/!a 转换，再接 }
 # 或 :（格式说明），避免普通格式误报。
-FSTRING_DEBUG = r"\{[^{}\n]*[^={}!<>:]=\s*(?:![rsa])?\s*[}:]"
+# 连续左花括号中，每一对是字面量，剩余一个才是字段起点。
+FSTRING_DEBUG = r"(?<!\{)(?:\{\{)*\{[^{}\n]*[^={}!<>:]=\s*(?:![rsa])?\s*[}:]"
 
 # 注解中 3.9+ 的 builtin 泛型下标
 BUILTIN_GENERICS = frozenset(("list", "dict", "tuple", "set", "frozenset", "type"))

@@ -273,6 +273,9 @@ FSTRING_CASES = [
     # 跨行 f-string：首行同时含非 ASCII 字符，覆盖字节偏移与跨行截取的组合
     ("debug equals in multiline fstring", 'v = "采集失败" + f"""{a=}\n"""', True),
     ("normal interpolation", 'v = f"x={x}"', False),
+    ("escaped literal braces", 'v = f"{{a=}}"', False),
+    ("escaped literal braces before interpolation", 'v = f"{{a=}} {a}"', False),
+    ("debug expression within literal braces", 'v = f"{{{a=}}}"', True),
     ("fill align format", 'v = f"{a:=5}"', False),
     ("eq comparison", 'v = f"{a == 3}"', False),
     ("ne comparison", 'v = f"{a != 3}"', False),
