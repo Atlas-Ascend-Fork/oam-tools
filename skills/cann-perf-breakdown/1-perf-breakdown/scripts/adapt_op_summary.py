@@ -24,6 +24,7 @@ import bisect
 import csv
 import hashlib
 import json
+import math
 import os
 import statistics
 from pathlib import Path
@@ -72,6 +73,25 @@ def require_distinct_paths(parser, paths, first, second):
         parser.error(f"--{first_flag} {first_path} conflicts with --{second_flag} {second_path}")
 
 
+def task_start(row):
+    try:
+        value = float(clean(row["Task Start Time(us)"]))
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def add_duration(current, row, line):
+    raw = clean(row["Task Duration(us)"])
+    duration = float(raw or 0.0)
+    if duration < 0 or not math.isfinite(current + duration):
+        raise SystemExit(
+            f"invalid Task Duration(us) at line {line}: {raw!r}, "
+            "expected a non-negative duration and finite step total"
+        )
+    return current + duration
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Assign op_summary kernels to workload steps for perf breakdown"
@@ -107,9 +127,8 @@ def main():
         for row in reader:
             if clean(row.get("OP Type")) != args.boundary_anchor_op_type:
                 continue
-            try:
-                timestamp = float(clean(row["Task Start Time(us)"]))
-            except ValueError:
+            timestamp = task_start(row)
+            if timestamp is None:
                 continue
             if marks["decode_window_us"][0] - 100000 <= timestamp <= marks["decode_window_us"][1] + 100000:
                 anchor_candidates.append(timestamp)
@@ -146,9 +165,8 @@ def main():
             writer.writeheader()
             for row in reader:
                 total_rows += 1
-                try:
-                    timestamp = float(clean(row["Task Start Time(us)"]))
-                except ValueError:
+                timestamp = task_start(row)
+                if timestamp is None:
                     outside_rows += 1
                     continue
                 pos = bisect.bisect_right(anchors, timestamp) - 1
@@ -162,9 +180,9 @@ def main():
                 for name in reader.fieldnames:
                     if name not in ALIASES:
                         adapted[name] = clean(row[name])
+                durations[step_id] = add_duration(durations[step_id], row, reader.line_num)
                 writer.writerow(adapted)
                 counts[step_id] += 1
-                durations[step_id] += float(clean(row["Task Duration(us)"]) or 0.0)
 
     # The filesystem can resolve case-only aliases once the CSV exists.
     require_distinct_paths(parser, paths, "metadata", "output")
