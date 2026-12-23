@@ -34,9 +34,7 @@ def test_stackcore_run_reports_failure_when_all_files_fail(monkeypatch, tmp_path
         lambda _path: [(str(tmp_path), [], ["stackcore_sample.txt"])],
     )
     monkeypatch.setattr(parser, "check_tool_exists", lambda: True)
-    monkeypatch.setattr(
-        parser, "save_file_result", lambda *_args: _args[-1].append(False)
-    )
+    monkeypatch.setattr(parser, "start_parse_file", lambda *_args: False)
 
     assert parser.run(str(tmp_path / "stackcore")) is False
 
@@ -50,18 +48,13 @@ def test_stackcore_run_returns_true_when_any_file_succeeds(monkeypatch, tmp_path
     )
     monkeypatch.setattr(parser, "check_tool_exists", lambda: True)
     outcomes = iter([True, False])
-    monkeypatch.setattr(
-        parser, "save_file_result", lambda *_args: _args[-1].append(next(outcomes))
-    )
+    monkeypatch.setattr(parser, "start_parse_file", lambda *_args: next(outcomes))
 
     assert parser.run(str(tmp_path / "stackcore")) is True
 
 
 def test_stackcore_run_returns_false_without_files(monkeypatch, tmp_path):
     parser = stackcore_collect.ParseStackCore(["/symbols"])
-    # A directory that holds no processable (.txt) file: run() must reach the
-    # changed `return any(results)` with an empty results list, not return
-    # early at `if not stackcore_dirs`.
     monkeypatch.setattr(
         stackcore_collect.f,
         "walk_dir",
@@ -91,10 +84,14 @@ def test_stackcore_parse_does_not_reuse_mapping_from_previous_file(
     parser = stackcore_collect.ParseStackCore([])
     monkeypatch.setattr(parser, "check_tool_exists", lambda: True)
     monkeypatch.setattr(
-        stackcore_collect, "run_linux_cmd", lambda *_args, **_kwargs: False
+        stackcore_collect,
+        "run_cmd_output",
+        lambda *_args, **_kwargs: (True, "Type: DYN"),
     )
     monkeypatch.setattr(
-        parser, "get_source_location", lambda *_args: ["mapped_func", "sample.c:1"]
+        stackcore_collect.subprocess,
+        "check_output",
+        lambda *_a, **_k: b"mapped_func\nsample.c:1\n",
     )
 
     assert parser.start_parse_file(str(first))

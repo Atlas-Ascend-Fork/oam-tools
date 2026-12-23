@@ -1193,7 +1193,8 @@ class TestAnalyze(AssertTest):
             "--symbol_path=%s" % os.path.join(st_root_path, "data/coredump/"),
         ]
         mocker.patch(
-            "collect.stackcore.stackcore_collect.run_linux_cmd", return_value=False
+            "collect.stackcore.stackcore_collect.run_cmd_output",
+            return_value=(True, "Type: DYN"),
         )
         mocker.patch("subprocess.check_output", return_value=" main\n120 ".encode())
         ParamDict().set_env_type("EP")
@@ -1212,7 +1213,8 @@ class TestAnalyze(AssertTest):
             "--symbol_path=%s" % os.path.join(st_root_path, "data/coredump/"),
         ]
         mocker.patch(
-            "collect.stackcore.stackcore_collect.run_linux_cmd", return_value=False
+            "collect.stackcore.stackcore_collect.run_cmd_output",
+            return_value=(True, "Type: DYN"),
         )
         mocker.patch(
             "subprocess.check_output",
@@ -1234,7 +1236,8 @@ class TestAnalyze(AssertTest):
             "--symbol_path=%s" % os.path.join(st_root_path, "data/coredump/"),
         ]
         mocker.patch(
-            "collect.stackcore.stackcore_collect.run_linux_cmd", return_value=True
+            "collect.stackcore.stackcore_collect.run_cmd_output",
+            return_value=(True, "Type: EXEC"),
         )
         mocker.patch(
             "subprocess.check_output",

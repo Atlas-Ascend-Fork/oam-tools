@@ -16,36 +16,69 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
+import errno
 import os
 import re
 import shlex
 import subprocess
 import stat
 from concurrent.futures import ThreadPoolExecutor
+from itertools import count
 from threading import Lock
 
 from common import FileOperate as f
 from common import log_error, log_warning, log_debug
-from common.cmd_run import check_command, run_linux_cmd
+from common.cmd_run import check_command, run_cmd_output
 from common.task_common import out_progress_bar, str_to_hex, is_hexadecimal
 from common.const import ADDR_LEN_HEX, ADDR2LINE_TIMEOUT
 
+_ELF_TYPE_RE = re.compile(r"^[ \t]*Type:[ \t]+(EXEC|DYN|REL|CORE|NONE)\b", re.MULTILINE)
+_ADDR_LINE_RE = re.compile(r"^0[xX][0-9a-fA-F]+$")
+_STACK_FRAME_RE = re.compile(r"^#[0-9]+\S*\s+(\S+)\s+(\S+)\s+\S+")
+_MULTI_SPACE_RE = re.compile(r" +")
+_ADDR2LINE_ERRORS = (
+    OSError,
+    TypeError,
+    AttributeError,
+    subprocess.CalledProcessError,
+    subprocess.TimeoutExpired,
+    UnicodeDecodeError,
+)
+
 
 class ParseStackCore:
-    # Unbounded per-line threads multiplied by per-file threads could exhaust
-    # the process; a bounded pool caps the thread count. A hung addr2line/
-    # readelf subprocess is bounded by ADDR2LINE_TIMEOUT (#399, landed in
-    # this change set).
-    PARSE_LINE_WORKERS = 32
     PARSE_FILE_WORKERS = 8
+    ADDR2LINE_BATCH_SIZE = 128
+    MAX_SINGLE_TIMEOUTS = 2
 
     def __init__(self, symbol, file=None):
         self.file = file
-        self.symbol_path = symbol
+        self.symbol_path = (
+            (symbol,) if isinstance(symbol, str) and symbol else tuple(symbol or ())
+        )
         self.__readelf = "readelf"
         self.__addr2line = "addr2line"
         self.output_logs = {}
         self.lock = Lock()
+        self._binary_path_cache = {}
+        self._binary_valid_cache = {}
+        self._exec_cache = {}
+        self._symbol_cache = {}
+        self._binary_locks = {}
+
+    def _cached_lookup(self, cache, key, candidates):
+        with self.lock:
+            if key in cache:
+                return cache[key]
+        path, cacheable = self._scan_binary_paths(candidates)
+        if not cacheable:
+            return path
+        with self.lock:
+            return cache.setdefault(key, path)
+
+    def _get_binary_lock(self, binary_path):
+        with self.lock:
+            return self._binary_locks.setdefault(binary_path, Lock())
 
     def check_tool_exists(self):
         if not check_command(self.__readelf):
@@ -71,257 +104,455 @@ class ParseStackCore:
             log_error(msg)
 
     def warning(self, so_name, msg):
-        if self.file:
-            self.lock.acquire()  # Exclusive Locking
-            error_info = self.output_logs.get(so_name)
-            if not (error_info and msg == error_info):
+        if not self.file:
+            return
+        with self.lock:
+            if self.output_logs.get(so_name) != msg:
                 log_warning(msg)
                 self.output_logs[so_name] = msg
-            self.lock.release()  # Unlock
 
-    def get_source_location(self, so_name, address):
-        """Run the addr2line command to obtain the function name and the line where the function is located."""
+    def _filter_addr2line_output(self, so_name, output):
+        output_lines = output.decode(errors="replace").strip().split("\n")
+        result_lines = []
+        for line in output_lines:
+            if line.startswith(f"{self.__addr2line}: "):
+                warning_info = f"{so_name} {line.split(':')[-1]}"
+                self.warning(so_name, warning_info)
+                continue
+            result_lines.append(line)
+        return result_lines
+
+    def _invoke_addr2line(self, so_name, addresses, with_addr=False):
         try:
+            cmd = [self.__addr2line, "-e", so_name, "-f", "-C", "-s", "-i"]
+            if with_addr:
+                cmd.append("-a")
+            cmd.extend(hex(addr) for addr in addresses)
             output = subprocess.check_output(
-                [self.__addr2line, hex(address), "-e", so_name, "-f", "-C", "-s", "-i"],
-                stderr=subprocess.STDOUT,
-                timeout=ADDR2LINE_TIMEOUT,
+                cmd, stderr=subprocess.STDOUT, timeout=ADDR2LINE_TIMEOUT
             )
-            output_lines = output.decode(errors="replace").strip().split("\n")
-            result_lines = []
-            for line in output_lines:
-                if line.startswith(self.__addr2line):
-                    warning_info = f"{so_name} {line.split(':')[-1]}"
-                    self.warning(so_name, warning_info)
-                    continue
-                result_lines.append(line)
-            return result_lines
-        except (
-            OSError,
-            TypeError,
-            AttributeError,
-            subprocess.CalledProcessError,
-            subprocess.TimeoutExpired,
-            UnicodeDecodeError,
-        ) as e:
-            # Keep the warning text stable per so_name: warning() deduplicates
-            # by exact text, and str(e) of a CalledProcessError embeds the full
-            # argv including the per-frame hex address, which would defeat the
-            # dedup and print one warning per stack frame of the same so.
-            # The detailed message still goes to the debug log for diagnosis.
-            log_debug(f"{so_name} cannot be parsed by addr2line, error: {e}.")
-            self.warning(
-                so_name,
-                f"{so_name} cannot be parsed by addr2line, error: {type(e).__name__}.",
-            )
-            return []
+            return self._filter_addr2line_output(so_name, output), None
+        except _ADDR2LINE_ERRORS as e:
+            return None, e
 
     @staticmethod
-    def file_lines_add_stack_num(file_lines):
-        # stack add line num
-        file_lines_with_stack_num = []
-        stack_num = 0
-        for line in file_lines:
-            if line.endswith("Ignore\n"):
-                stack_str = f"#0{stack_num}" if stack_num < 10 else f"#{stack_num}"
-                file_lines_with_stack_num.append(
-                    f"{stack_str} {' ' * ADDR_LEN_HEX} Ignore\n"
-                )
-                stack_num += 1
-                continue
-            if line.startswith("Thread "):
-                stack_num = 0
-            if not line.startswith("### "):
-                file_lines_with_stack_num.append(line)
-                continue
+    def _valid_symbols(lines):
+        return bool(lines) and len(lines) % 2 == 0 and all(map(str.strip, lines))
 
-            for _line in line.split("\n"):
-                if not _line:
-                    continue
-                stack_str = f"#0{stack_num}" if stack_num < 10 else f"#{stack_num}"
-                file_lines_with_stack_num.append(f"{stack_str}{_line[3:]}\n")
-                stack_num += 1
-        return file_lines_with_stack_num
+    def _query_single_address(self, so_name, address):
+        lines, err = self._invoke_addr2line(so_name, (address,))
+        if err is not None:
+            log_debug(f"{so_name} cannot be parsed by addr2line, error: {err}.")
+            self.warning(
+                so_name,
+                f"{so_name} cannot be parsed by addr2line, error: {type(err).__name__}.",
+            )
+            return None, err
+        if not self._valid_symbols(lines):
+            log_debug(f"Invalid addr2line output for {so_name} at {address}.")
+            return None, None
+        return tuple(lines), None
+
+    def get_source_location(self, so_name, address):
+        symbols = self._resolve_binary_addresses(so_name, [address])
+        return list(symbols.get(address, ()))
+
+    @staticmethod
+    def _split_batch_groups(lines):
+        headers, groups = [], []
+        for line in lines:
+            if _ADDR_LINE_RE.fullmatch(line.strip()):
+                headers.append(int(line, 16))
+                groups.append([])
+            elif groups:
+                groups[-1].append(line)
+            else:
+                return [], []
+        return headers, groups
+
+    @classmethod
+    def _parse_batch_output(cls, addresses, lines):
+        headers, groups = cls._split_batch_groups(lines)
+        if headers != addresses or not all(map(cls._valid_symbols, groups)):
+            return None
+        return dict(zip(headers, map(tuple, groups)))
+
+    @staticmethod
+    def _can_batch_chunk(chunk):
+        return len(chunk) > 1 and min(chunk) >= 0
+
+    def _query_batch(self, binary_path, chunk):
+        if not self._can_batch_chunk(chunk):
+            return None
+        lines, error = self._invoke_addr2line(binary_path, chunk, with_addr=True)
+        if error is not None:
+            log_debug(f"Batch addr2line failed for {binary_path}: {error}.")
+            return None
+        symbols = self._parse_batch_output(chunk, lines)
+        if symbols is None:
+            log_debug(f"Invalid batch addr2line output for {binary_path}.")
+        return symbols
+
+    @staticmethod
+    def _remaining_timeout_budget(remaining, error):
+        if isinstance(error, subprocess.TimeoutExpired):
+            return remaining - 1
+        if isinstance(error, OSError) and error.errno in (
+            errno.ENOENT,
+            errno.EACCES,
+            errno.EPERM,
+            errno.EISDIR,
+            errno.ENOEXEC,
+            errno.ENOTDIR,
+        ):
+            return 0
+        return remaining
+
+    def _fallback_single_chunk(self, binary_path, chunk, cache, remaining):
+        for address in chunk:
+            lines, error = self._query_single_address(binary_path, address)
+            if lines:
+                cache[address] = lines
+                remaining = self.MAX_SINGLE_TIMEOUTS
+                continue
+            remaining = self._remaining_timeout_budget(remaining, error)
+            if not remaining:
+                log_debug(
+                    f"Stopping addr2line queries for {binary_path} in this file "
+                    f"after {type(error).__name__}."
+                )
+                break
+        return remaining
+
+    def _missing_chunks(self, addresses, cache):
+        missing = [addr for addr in addresses if addr not in cache]
+        size = max(1, self.ADDR2LINE_BATCH_SIZE)
+        for offset in range(0, len(missing), size):
+            yield missing[offset : offset + size]
+
+    def _resolve_uncached(self, binary_path, addresses, cache):
+        remaining = self.MAX_SINGLE_TIMEOUTS
+        for chunk in self._missing_chunks(addresses, cache):
+            symbols = self._query_batch(binary_path, chunk)
+            if symbols:
+                cache.update(symbols)
+                remaining = self.MAX_SINGLE_TIMEOUTS
+                continue
+            remaining = self._fallback_single_chunk(
+                binary_path, chunk, cache, remaining
+            )
+            if not remaining:
+                break
+
+    def _resolve_binary_addresses(self, binary_path, addresses):
+        with self._get_binary_lock(binary_path):
+            cache = self._symbol_cache.setdefault(binary_path, {})
+            self._resolve_uncached(binary_path, addresses, cache)
+            return {addr: cache[addr] for addr in addresses if addr in cache}
+
+    @staticmethod
+    def _number_stack_line(line, numbers):
+        if line.endswith("Ignore\n"):
+            yield f"#{next(numbers):02d} {' ' * ADDR_LEN_HEX} Ignore\n"
+        elif line.startswith("### "):
+            for frame in line.splitlines():
+                yield f"#{next(numbers):02d}{frame[3:]}\n"
+        else:
+            yield line
+
+    @classmethod
+    def file_lines_add_stack_num(cls, file_lines):
+        numbered = []
+        numbers = count()
+        for line in file_lines:
+            if line.startswith("Thread "):
+                numbers = count()
+            numbered.extend(cls._number_stack_line(line, numbers))
+        return numbered
+
+    @staticmethod
+    def _format_source_lines(all_func, stack_addr, so_name):
+        if not all_func:
+            return ""
+        chunks = []
+        indent = " " * len(stack_addr)
+        for i in range(0, len(all_func) - 1, 2):
+            prefix = stack_addr if i == 0 else indent
+            chunks.append(
+                f"### {prefix} {all_func[i]} in {all_func[i + 1]} from {so_name}\n"
+            )
+        return "".join(chunks)
 
     def _get_line_with_addr2line(self, binary_path, address, stack_addr, so_name):
         all_func = self.get_source_location(binary_path, address)
-        file_line = ""
-        if not all_func:
-            return file_line
-        for i in range(0, len(all_func) - 1, 2):
-            func_name, func_file = all_func[i], all_func[i + 1]
-            if i == 0:
-                file_line += (
-                    f"### {stack_addr} {func_name} in {func_file} from {so_name}\n"
-                )
-            else:
-                file_line += f"### {' ' * len(stack_addr)} {func_name} in {func_file} from {so_name}\n"
-        return file_line
+        return self._format_source_lines(all_func, stack_addr, so_name)
+
+    @staticmethod
+    def _check_binary_file(binary_path):
+        try:
+            mode = os.stat(binary_path).st_mode
+        except (OSError, ValueError) as error:
+            if isinstance(error, (ValueError, FileNotFoundError, NotADirectoryError)):
+                return False
+            if error.errno in (
+                errno.ENOENT,
+                errno.ENOTDIR,
+                errno.ENAMETOOLONG,
+                errno.ELOOP,
+            ):
+                return False
+            return None
+        return any(
+            (
+                stat.S_ISREG(mode),
+                stat.S_ISBLK(mode),
+                stat.S_ISCHR(mode),
+                stat.S_ISSOCK(mode),
+            )
+        )
+
+    def _scan_binary_paths(self, candidates):
+        cacheable = True
+        for candidate in candidates:
+            valid = self._check_binary_file(candidate)
+            if valid:
+                return candidate, cacheable
+            if valid is None:
+                cacheable = False
+        return "", cacheable
+
+    def _find_in_symbol_path(self, so_name):
+        candidates = (os.path.join(path, so_name) for path in self.symbol_path)
+        path = self._cached_lookup(self._binary_path_cache, so_name, candidates)
+        if not path:
+            self.warning(so_name, f"{so_name} not found in symbol_path directory.")
+        return path
+
+    def _resolve_binary_path(self, binary_path, delta_addr, maps_addr_binary_path):
+        so_name = os.path.basename(binary_path)
+        if self.symbol_path:
+            return so_name, self._find_in_symbol_path(so_name)
+        path = maps_addr_binary_path.get(str_to_hex(delta_addr), binary_path)
+        if not self._cached_lookup(self._binary_valid_cache, path, (path,)):
+            self.warning(so_name, f"{path} does not exist.")
+            return so_name, ""
+        return so_name, path
+
+    def _probe_elf_type(self, binary_path):
+        cmd = f"LC_ALL=C {self.__readelf} -h -- {shlex.quote(binary_path)}"
+        try:
+            ok, output = run_cmd_output(cmd, timeout=ADDR2LINE_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            log_warning(f"Failed to run readelf for {binary_path}: {error}.")
+            return None
+        if not ok:
+            log_warning(f"Failed to read the ELF header of {binary_path}.")
+            return None
+        match = _ELF_TYPE_RE.search(output)
+        if not match:
+            log_warning(f"Could not determine the ELF type of {binary_path}.")
+            return None
+        return match.group(1) == "EXEC"
+
+    def _is_exec_binary(self, binary_path):
+        with self._get_binary_lock(binary_path):
+            if binary_path in self._exec_cache:
+                return self._exec_cache[binary_path]
+            is_exec = self._probe_elf_type(binary_path)
+            if is_exec is not None:
+                self._exec_cache[binary_path] = is_exec
+            return is_exec
+
+    def _prepare_frame(self, index, line, file_lines, maps_addr_binary_path):
+        line_num, stack_addr, delta_addr, raw_bin = line.split()[:4]
+        file_lines[index] = line.replace(line_num, "###", 1)
+        so_name, binary_path = self._resolve_binary_path(
+            raw_bin, delta_addr, maps_addr_binary_path
+        )
+        return binary_path, stack_addr, delta_addr, so_name
+
+    @staticmethod
+    def _symbol_address(stack_addr, delta_addr, is_exec):
+        base = 0 if is_exec else str_to_hex(delta_addr)
+        return str_to_hex(stack_addr) - base
 
     def parse_line(self, index, line, file_lines, maps_addr_binary_path):
-        line_num, stack_addr, delta_addr, binary_path = line.strip("\n").split()[:4]
-        so_name = os.path.basename(binary_path)
-        # Obtain the actual binary file.
-        if self.symbol_path:
-            for path in self.symbol_path:
-                so_path = os.path.join(path, so_name)
-                binary_path = ""
-                if os.path.exists(so_path):
-                    binary_path = so_path
-                    break
-        else:
-            maps_binary_path = maps_addr_binary_path.get(str_to_hex(delta_addr))
-            if maps_binary_path:
-                binary_path = maps_binary_path
-
-        # if it does not exist or is not a file
-        if binary_path == "" or not os.path.exists(binary_path):
-            is_file = False
-        else:
-            _mode = os.stat(binary_path).st_mode
-            is_file = any(
-                [
-                    os.path.isfile(binary_path),
-                    stat.S_ISBLK(_mode),
-                    stat.S_ISCHR(_mode),
-                    stat.S_ISSOCK(_mode),
-                ]
-            )
-        if not is_file:
-            warning_info = (
-                f"{so_name} not found in symbol_path directory."
-                if self.symbol_path
-                else f"{binary_path} is not exists."
-            )
-            self.warning(so_name, warning_info)
-            file_lines[index] = line.replace(line_num, "###")
+        binary_path, stack_addr, delta_addr, so_name = self._prepare_frame(
+            index, line, file_lines, maps_addr_binary_path
+        )
+        if not binary_path:
             return False
-        if run_linux_cmd(
-            f"{self.__readelf} -h {shlex.quote(binary_path)} | grep EXEC",
-            timeout=ADDR2LINE_TIMEOUT,
-        ):
-            address = str_to_hex(stack_addr)
-        else:
-            address = str_to_hex(stack_addr) - str_to_hex(delta_addr)
-
+        is_exec = self._is_exec_binary(binary_path)
+        if is_exec is None:
+            return False
+        address = self._symbol_address(stack_addr, delta_addr, is_exec)
         line_with_addr = self._get_line_with_addr2line(
             binary_path, address, stack_addr, so_name
         )
-        file_lines[index] = (
-            line_with_addr if line_with_addr else line.replace(line_num, "###")
-        )
+        if line_with_addr:
+            file_lines[index] = line_with_addr
         return True
 
     @staticmethod
-    def get_maps_addr_binary_path(file_lines):
-        maps_addr_binary_path = {}
-        start_up = False
+    def _add_mapping(line, mappings):
+        fields = line.split()
+        if len(fields) != 6 or not fields[-1].startswith("/"):
+            return
+        start = fields[0].split("-")[0]
+        if is_hexadecimal(start):
+            mappings[str_to_hex(start)] = fields[-1]
+
+    @classmethod
+    def get_maps_addr_binary_path(cls, file_lines):
+        mappings = {}
+        in_maps = False
         for line in file_lines:
             if line.startswith("["):
-                # get [maps] info
-                if not start_up and line.startswith("[map"):
-                    start_up = True
-                else:
-                    start_up = False
-                continue
-            if not start_up:
-                continue
-            line_list = [i.strip() for i in line.strip("\n").split(" ") if i.strip()]
-            if len(line_list) != 6 or not line_list[-1].startswith("/"):
-                continue
-            addr, _, _, _, _, binary_path = line_list
-            start_addr = addr.split("-")[0]
-            if not is_hexadecimal(start_addr):
-                continue
-            start_addr_int = str_to_hex(start_addr)
-            maps_addr_binary_path[start_addr_int] = binary_path
-        return maps_addr_binary_path
+                in_maps = line.startswith("[map")
+            elif in_maps:
+                cls._add_mapping(line, mappings)
+        return mappings
 
-    def start_parse_file(self, stackcore_file, count=0):
-        """Parsing a single file"""
-        stackcore_file_name = stackcore_file.split(os.sep)[-1]
-        if not stackcore_file_name.startswith("stackcore"):
-            log_error(f"The {stackcore_file} file is not in stackcore format.")
-            return False
-        # Check whether the readelf and addr2line tools exist.
-        if not self.check_tool_exists():
-            return False
+    def _read_file_lines(self, stackcore_file):
         try:
             with open(stackcore_file, "r", encoding="utf-8") as fp:
                 file_lines = fp.readlines()
         except OSError as e:
             self.error(e)
-            return False
+            return None
         if not file_lines:
             self.error(f"The {stackcore_file} file is empty.")
+            return None
+        return file_lines
+
+    def _read_stackcore_lines(self, stackcore_file):
+        if not os.path.basename(stackcore_file).startswith("stackcore"):
+            log_error(f"The {stackcore_file} file is not in stackcore format.")
+            return None
+        if not self.check_tool_exists():
+            return None
+        return self._read_file_lines(stackcore_file)
+
+    @staticmethod
+    def _normalize_stack_frame_line(line):
+        normalized = _MULTI_SPACE_RE.sub(" ", line.strip())
+        match = _STACK_FRAME_RE.match(normalized)
+        if not match:
+            return None
+        if is_hexadecimal(match.group(1)) and is_hexadecimal(match.group(2)):
+            return normalized
+        return None
+
+    def _scan_stack_line(self, index, line, in_stack, parse_tasks):
+        if not in_stack:
+            return line.startswith("[stack]")
+        if line.startswith("["):
             return False
+        normalized = self._normalize_stack_frame_line(line)
+        if normalized is not None:
+            parse_tasks.append((index, normalized))
+        return True
 
-        maps_addr_binary_path = (
-            {} if self.symbol_path else self.get_maps_addr_binary_path(file_lines)
-        )
-
-        start_up = False
+    def _collect_parse_tasks(self, file_lines, count):
+        in_stack = False
         parse_tasks = []
-        if self.file:
-            count = len(file_lines)
         for index, line in enumerate(file_lines):
             if self.file:
                 out_progress_bar(count, index)
-            if line.startswith("["):
-                # If [stack] is found, the parsing of the next line starts. Otherwise, the parsing ends.
-                if not start_up and line.startswith("[stack]"):
-                    start_up = True
-                else:
-                    start_up = False
-                continue
-            line = re.sub(r" +", " ", line.strip().strip("\n"))
-            # If it is not started and is not in stackcore format, it is not processed.
-            if not start_up or not re.match("#[0-9]+?", line) or len(line.split()) < 4:
-                continue
-            _, stack_addr, delta_addr, _ = line.split()[:4]
-            if not (is_hexadecimal(stack_addr) and is_hexadecimal(delta_addr)):
-                continue
-            parse_tasks.append((index, line, file_lines))
-        # This bounds the per-line concurrency only; a hung addr2line is
-        # bounded per call by ADDR2LINE_TIMEOUT (#399), so it cannot block the
-        # pool shutdown indefinitely.
-        with ThreadPoolExecutor(max_workers=self.PARSE_LINE_WORKERS) as line_pool:
-            for task in parse_tasks:
-                line_pool.submit(self.parse_line, *task, maps_addr_binary_path)
+            in_stack = self._scan_stack_line(index, line, in_stack, parse_tasks)
+        return parse_tasks
+
+    def _resolve_frames_batched(self, parse_tasks, file_lines, maps_addr_binary_path):
+        pending = {}
+        for index, line in parse_tasks:
+            binary_path, stack_addr, delta_addr, so_name = self._prepare_frame(
+                index, line, file_lines, maps_addr_binary_path
+            )
+            if binary_path:
+                pending.setdefault(binary_path, []).append(
+                    (index, stack_addr, delta_addr, so_name)
+                )
+        for binary_path, frames in pending.items():
+            self._resolve_binary_frames(binary_path, frames, file_lines)
+
+    def _resolve_binary_frames(self, binary_path, frames, file_lines):
+        is_exec = self._is_exec_binary(binary_path)
+        if is_exec is None:
+            return
+        by_address = {}
+        for index, stack_addr, delta_addr, so_name in frames:
+            address = self._symbol_address(stack_addr, delta_addr, is_exec)
+            by_address.setdefault(address, []).append((index, stack_addr, so_name))
+        symbols = self._resolve_binary_addresses(binary_path, by_address)
+        for address, lines in symbols.items():
+            self._apply_resolved_frames(by_address[address], lines, file_lines)
+
+    def _apply_resolved_frames(self, frames, lines, file_lines):
+        for index, stack_addr, so_name in frames:
+            file_lines[index] = self._format_source_lines(lines, stack_addr, so_name)
+
+    def start_parse_file(self, stackcore_file, count=0):
+        """Parsing a single file"""
+        file_lines = self._read_stackcore_lines(stackcore_file)
+        if file_lines is None:
+            return False
+        maps_addr_binary_path = (
+            {} if self.symbol_path else self.get_maps_addr_binary_path(file_lines)
+        )
+        if self.file:
+            count = len(file_lines)
+        parse_tasks = self._collect_parse_tasks(file_lines, count)
+        self._resolve_frames_batched(parse_tasks, file_lines, maps_addr_binary_path)
         file_lines = self.file_lines_add_stack_num(file_lines)
         return self.write_res_file(stackcore_file, file_lines)
 
-    def save_file_result(self, stackcore_file, count, num, results):
+    def save_file_result(self, stackcore_file, count, num):
         ret = self.start_parse_file(stackcore_file, count)
         out_progress_bar(count, num)
         if not ret:
             log_error(f"Failed to analyze the '{stackcore_file}' file.")
-        results.append(ret)
+        return ret
 
-    def run(self, stack_core_path, count=0):
-        stackcore_dirs = f.walk_dir(stack_core_path)
-        if not stackcore_dirs:
-            return False
-        if not self.check_tool_exists():
-            return False
+    @staticmethod
+    def _collect_file_tasks(stackcore_dirs):
         num = 0
-        results = []
         file_tasks = []
         for dirs, _, files in stackcore_dirs:
-            for file in files:
-                if not file.endswith(".txt"):
+            for file_name in files:
+                if not file_name.endswith(".txt"):
                     # Same rule as the denominator: only .txt is parsed, and a
                     # skipped file must not advance the progress numerator.
                     continue
-                stackcore_file = os.path.join(dirs, file)
                 num += 1
-                file_tasks.append((stackcore_file, num))
-        # This bounds the per-file concurrency only; a hung worker cannot
-        # block the pool shutdown indefinitely (per-call timeout, #399).
-        with ThreadPoolExecutor(max_workers=self.PARSE_FILE_WORKERS) as file_pool:
-            for stackcore_file, file_num in file_tasks:
-                file_pool.submit(
-                    self.save_file_result, stackcore_file, count, file_num, results
+                file_tasks.append((os.path.join(dirs, file_name), num))
+        return file_tasks
+
+    @staticmethod
+    def _harvest_file_futures(futures):
+        results = []
+        for stackcore_file, future in futures:
+            try:
+                results.append(future.result())
+            except Exception as e:  # noqa: BLE001
+                log_error(
+                    f"Failed to analyze the '{stackcore_file}' file, error detail: {e}."
                 )
-        out_progress_bar(count, count)
         return any(results)
+
+    def _run_file_tasks(self, file_tasks, count):
+        max_workers = max(1, min(self.PARSE_FILE_WORKERS, len(file_tasks)))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [
+                (path, pool.submit(self.save_file_result, path, count, num))
+                for path, num in file_tasks
+            ]
+            return self._harvest_file_futures(futures)
+
+    def run(self, stack_core_path, count=0):
+        stackcore_dirs = f.walk_dir(stack_core_path)
+        if not stackcore_dirs or not self.check_tool_exists():
+            return False
+        file_tasks = self._collect_file_tasks(stackcore_dirs)
+        success = self._run_file_tasks(file_tasks, count) if file_tasks else False
+        out_progress_bar(count, count)
+        return success

@@ -27,39 +27,14 @@ sys.path.insert(0, str(ASYS_SRC))
 from collect.stackcore import stackcore_collect  # noqa: E402
 
 
-def test_readelf_command_is_escaped(monkeypatch):
-    """A binary path with shell metacharacters must not break out of the pipe.
-
-    The path goes through ``bash -c "readelf -h <path> | grep EXEC"``; without
-    shlex.quote an unquoted ``;`` ends the readelf command and lets the rest of
-    the path run as a separate shell command.
-    """
+def test_readelf_command_is_escaped(mocker, tmp_path):
+    binary = tmp_path / "dir;with spaces;" / "libldsvo.so"
     parser = stackcore_collect.ParseStackCore([])
-    parser.file = "stackcore.txt"  # make self.warning() emit through log_warning
-    seen = {}
-
-    def fake_run_linux_cmd(cmd, cmp_str="", timeout=None):  # noqa: ARG001
-        seen["cmd"] = cmd
-        return False
-
-    monkeypatch.setattr(stackcore_collect, "run_linux_cmd", fake_run_linux_cmd)
-    # The existence checks only gate the readelf branch; bypass them because
-    # the crafted path does not exist on disk.
-    monkeypatch.setattr(stackcore_collect.os.path, "exists", lambda _p: True)
-    monkeypatch.setattr(stackcore_collect.os.path, "isfile", lambda _p: True)
-    monkeypatch.setattr(
-        stackcore_collect.os,
-        "stat",
-        lambda _p, **_kw: type("S", (), {"st_mode": 0})(),
+    probe = mocker.patch.object(
+        stackcore_collect, "run_cmd_output", return_value=(True, "Type: DYN")
     )
-
-    line = "0 00007f 00007f /tmp/dir;rm-rf;/libldsvo.so\n"
-    parser.parse_line(0, line, [line], {})
-
-    cmd = seen["cmd"]
-    assert cmd.startswith("readelf -h ")
-    # The metacharacter path must appear as one shell-escaped token.
-    assert "'/tmp/dir;rm-rf;/libldsvo.so'" in cmd
+    assert parser._is_exec_binary(str(binary)) is False
+    assert probe.call_args[0][0] == f"LC_ALL=C readelf -h -- '{binary}'"
 
 
 def test_get_source_location_reports_real_error(monkeypatch, caplog):

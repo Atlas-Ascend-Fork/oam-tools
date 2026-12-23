@@ -148,6 +148,11 @@ class PopenMockError(ReapingPopen):
         return gdb_str, 0
 
 
+@pytest.fixture
+def coretrace_tool(mocker):
+    mocker.patch("collect.coretrace.coretrace_collect.check_command", return_value=True)
+
+
 class TestAsysAnalyze(AssertTest):
     @staticmethod
     def setup_method():
@@ -248,8 +253,7 @@ class TestAsysAnalyze(AssertTest):
         )
         ParamDict().set_args(args)
         create_out_timestamp_dir()
-        mocker.patch("os.path.exists", return_value=True)
-        mocker.patch.object(ParseStackCore, "parse_line", return_value=True)
+        mocker.patch.object(ParseStackCore, "check_tool_exists", return_value=True)
         self.assertTrue(AsysAnalyze().run())
 
     def test_asys_analyze_stackcore_binary_path_from_maps(self, mocker):
@@ -272,8 +276,7 @@ class TestAsysAnalyze(AssertTest):
         )
         ParamDict().set_args(args)
         create_out_timestamp_dir()
-        mocker.patch("os.path.exists", return_value=True)
-        mocker.patch.object(ParseStackCore, "parse_line", return_value=True)
+        mocker.patch.object(ParseStackCore, "check_tool_exists", return_value=True)
         self.assertTrue(AsysAnalyze().run())
 
     def test_asys_analyze_stackcore_path(self, mocker):
@@ -293,9 +296,10 @@ class TestAsysAnalyze(AssertTest):
         )
         ParamDict().set_args(args)
         create_out_timestamp_dir()
+        mocker.patch.object(ParseStackCore, "check_tool_exists", return_value=True)
         self.assertTrue(AsysAnalyze().run())
 
-    def test_asys_analyze_stackcore_no_symbol_path(self):
+    def test_asys_analyze_stackcore_no_symbol_path(self, mocker):
         coredump_file = os.path.join(ut_root_path, "data/coredump/")
         args = Namespace(
             subparser_name="analyze",
@@ -312,6 +316,7 @@ class TestAsysAnalyze(AssertTest):
         )
         ParamDict().set_args(args)
         create_out_timestamp_dir()
+        mocker.patch.object(ParseStackCore, "check_tool_exists", return_value=True)
         self.assertTrue(AsysAnalyze().run())
 
     def test_asys_analyze_stackcore_not_path(self, mocker):
@@ -333,6 +338,7 @@ class TestAsysAnalyze(AssertTest):
         self.assertTrue(not AsysAnalyze().run())
 
     def test_asys_analyze_coredump_thread_stacks(self, mocker, capsys):
+        mocker.patch("analyze.coredump_analyze.machine", return_value="x86_64")
         coredump_file = os.path.join(
             ut_root_path, "data/coredump/coredump_reg_info.txt"
         )
@@ -882,7 +888,7 @@ class TestAsysAnalyze(AssertTest):
             in caplog.text
         )
 
-    def test_asys_analyze_coretrace(self, mocker):
+    def test_asys_analyze_coretrace(self, mocker, coretrace_tool):
         coredump_file = os.path.join(
             ut_root_path, "data/coredump/coretrace_1738757896_22994_test"
         )
@@ -904,7 +910,7 @@ class TestAsysAnalyze(AssertTest):
         mocker.patch("os.path.exists", return_value=True)
         self.assertTrue(AsysAnalyze().run())
 
-    def test_asys_analyze_coretrace_with_binary(self, mocker):
+    def test_asys_analyze_coretrace_with_binary(self, mocker, coretrace_tool):
         coredump_file = os.path.join(
             ut_root_path, "data/coredump/coretrace_1738757896_22994_test"
         )
@@ -931,7 +937,9 @@ class TestAsysAnalyze(AssertTest):
         mocker.patch("os.path.exists", return_value=True)
         self.assertTrue(AsysAnalyze().run())
 
-    def test_asys_analyze_coretrace_run_addr2line_failed(self, mocker, caplog):
+    def test_asys_analyze_coretrace_run_addr2line_failed(
+        self, mocker, caplog, coretrace_tool
+    ):
         coredump_file = os.path.join(
             ut_root_path, "data/coredump/coretrace_1738757896_22994_test"
         )
@@ -986,7 +994,7 @@ class TestAsysAnalyze(AssertTest):
             in caplog.text
         )
 
-    def test_asys_analyze_coretrace_dir(self, mocker, caplog):
+    def test_asys_analyze_coretrace_dir(self, mocker, caplog, coretrace_tool):
         coretrace_path = os.path.join(ut_root_path, "data/coredump/")
         args = Namespace(
             subparser_name="analyze",
@@ -1028,7 +1036,7 @@ class TestAsysAnalyze(AssertTest):
         self.assertTrue(not AsysAnalyze().run())
         self.assertTrue("not in coretrace format" in caplog.text)
 
-    def test_asys_analyze_coretrace_empty_file(self, mocker, caplog):
+    def test_asys_analyze_coretrace_empty_file(self, mocker, caplog, coretrace_tool):
         coredump_file = os.path.join(ut_root_path, "data/coredump/coretrace_empty")
         with open(coredump_file, "w", encoding="utf-8"):
             pass
@@ -1051,7 +1059,7 @@ class TestAsysAnalyze(AssertTest):
         self.assertTrue(not AsysAnalyze().run())
         self.assertTrue("file is empty" in caplog.text)
 
-    def test_asys_analyze_coretrace_parse_failed(self, mocker, caplog):
+    def test_asys_analyze_coretrace_parse_failed(self, mocker, caplog, coretrace_tool):
         coredump_file = os.path.join(ut_root_path, "data/coredump/coretrace_error")
         args = Namespace(
             subparser_name="analyze",

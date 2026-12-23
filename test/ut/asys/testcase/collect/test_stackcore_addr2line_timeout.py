@@ -64,16 +64,19 @@ class TestStackcoreAddr2lineTimeout(AssertTest):
         parser.get_source_location("/lib/libc.so", 4096)
         self.assertTrue(seen.get("timeout") == ADDR2LINE_TIMEOUT)
 
-    def test_get_source_location_timeout_degrades_to_empty(self, monkeypatch, caplog):
+    def test_get_source_location_timeout_degrades_to_empty(self, mocker, caplog):
         # 挂死的 addr2line：TimeoutExpired 走既有"该 so 解析失败"降级路径
         # 返回 []，告警文本与其他异常同构（按异常类型去重）。
         caplog.set_level("DEBUG")
 
-        def fake_check_output(*_args, **_kwargs):
-            raise subprocess.TimeoutExpired(cmd="addr2line", timeout=60)
-
-        monkeypatch.setattr(
-            stackcore_collect.subprocess, "check_output", fake_check_output
+        query = mocker.patch.object(
+            stackcore_collect.subprocess,
+            "check_output",
+            side_effect=[
+                subprocess.TimeoutExpired(cmd="addr2line", timeout=60),
+                b"truncated\n",
+                b"??\n??:0\n",
+            ],
         )
         parser = stackcore_collect.ParseStackCore([])
         parser.file = "stackcore.txt"
@@ -81,30 +84,21 @@ class TestStackcoreAddr2lineTimeout(AssertTest):
         assert parser.get_source_location("/lib/libc.so", 4096) == []
         assert "cannot be parsed by addr2line" in caplog.text
         assert "error: TimeoutExpired." in caplog.text
+        assert parser.get_source_location("/lib/libc.so", 4096) == []
+        assert parser.get_source_location("/lib/libc.so", 4096) == ["??", "??:0"]
+        assert parser.get_source_location("/lib/libc.so", 4096) == ["??", "??:0"]
+        assert query.call_count == 3
 
-    def test_readelf_probe_passes_the_budget(self, monkeypatch):
-        # parse_line 里的 readelf 探测同样吃 1 分钟预算（run_linux_cmd 转发）。
-        seen = {}
-
-        def fake_run_linux_cmd(cmd, cmp_str="", timeout=None, **_kwargs):
-            seen["timeout"] = timeout
-            return False
-
-        monkeypatch.setattr(stackcore_collect, "run_linux_cmd", fake_run_linux_cmd)
-        monkeypatch.setattr(stackcore_collect.os.path, "exists", lambda _p: True)
-        monkeypatch.setattr(stackcore_collect.os.path, "isfile", lambda _p: True)
-        monkeypatch.setattr(
-            stackcore_collect.os,
-            "stat",
-            lambda _p, **_kw: type("S", (), {"st_mode": 0})(),
+    def test_readelf_probe_passes_the_budget(self, mocker, tmp_path):
+        binary = tmp_path / "libc.so"
+        binary.touch()
+        probe = mocker.patch.object(
+            stackcore_collect, "run_cmd_output", return_value=(True, "Type: DYN")
         )
-        monkeypatch.setattr(
-            stackcore_collect.subprocess,
-            "check_output",
-            lambda *_a, **_k: b"main\n??:?\n",
+        mocker.patch.object(
+            stackcore_collect.subprocess, "check_output", return_value=b"main\n??:?\n"
         )
         parser = stackcore_collect.ParseStackCore([])
-        parser.file = "stackcore.txt"
-        line = "0 00007f 00007f /lib/libc.so\n"
-        parser.parse_line(0, line, [line], {})
-        self.assertTrue(seen.get("timeout") == ADDR2LINE_TIMEOUT)
+        line = f"0 00007f 00007f {binary}\n"
+        assert parser.parse_line(0, line, [line], {})
+        assert probe.call_args[1]["timeout"] == ADDR2LINE_TIMEOUT

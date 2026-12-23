@@ -42,8 +42,7 @@ class TestProgressNumerator(AssertTest):
         for name in ("core_a.txt", "core_b.txt", "notes.log"):
             (tmp_path / name).write_text("", encoding="utf-8")
 
-        instance = object.__new__(ParseStackCore)
-        instance.symbol_path = None
+        instance = ParseStackCore([])
         mocker.patch.object(ParseStackCore, "check_tool_exists", return_value=True)
         mocker.patch.object(ParseStackCore, "start_parse_file", return_value=True)
         seen = []
