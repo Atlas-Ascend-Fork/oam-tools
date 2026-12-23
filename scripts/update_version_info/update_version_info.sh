@@ -30,6 +30,7 @@ if [ ! -f "${INPUT_FILE}" ];then
     exit 1
 fi
 
+TIME_STAMP_ENV=""
 if [ -n "${tagInfo}" ];then
     TIME_STAMP_ENV=$(echo "${tagInfo}" | sed -n 's/.*\([0-9]\{8\}_[0-9]\{9\}\).*/\1/p')
     if [ -z "${TIME_STAMP_ENV}" ];then

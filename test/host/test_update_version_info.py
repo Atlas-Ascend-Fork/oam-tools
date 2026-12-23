@@ -8,7 +8,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""update_version_info.sh 的参数校验、路径边界与 tagInfo 回退行为回归。"""
+"""update_version_info.sh 的参数校验、路径边界、父环境继承与 tagInfo 回退行为回归。"""
 
 import os
 import re
@@ -26,7 +26,7 @@ BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None, reason="bash is not available")
 
 
-def _run(tmp_path, args, tag_info=None):
+def _run(tmp_path, args, tag_info=None, extra_env=None):
     env = {
         key: value
         for key, value in os.environ.items()
@@ -35,6 +35,8 @@ def _run(tmp_path, args, tag_info=None):
     env["PATH"] = "/usr/bin:/bin"
     if tag_info is not None:
         env["tagInfo"] = tag_info
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run(
         [str(BASH), str(SCRIPT), *args],
         cwd=str(tmp_path),
@@ -163,3 +165,21 @@ def test_empty_input_yields_only_timestamp_line(tmp_path):
     lines = content.splitlines()
     assert len(lines) == 1
     assert TIMESTAMP_LINE.match(lines[0]), content
+
+
+def test_inherited_time_stamp_env_is_ignored_without_taginfo(tmp_path):
+    input_file = tmp_path / "input.txt"
+    input_file.write_text("version=1\n", encoding="utf-8")
+    injected = "20200101_000000000"
+
+    result = _run(
+        tmp_path,
+        [str(input_file), str(tmp_path / "output.txt")],
+        extra_env={"TIME_STAMP_ENV": injected},
+    )
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+    content = (tmp_path / "output.txt").read_text(encoding="utf-8")
+    assert content.splitlines()[0] == "version=1"
+    assert _timestamp_line(content) != f"timestamp={injected}"
