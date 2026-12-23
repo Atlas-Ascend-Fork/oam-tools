@@ -17,11 +17,12 @@
 # ----------------------------------------------------------------------------
 
 import datetime
+import subprocess
 import sys
 
 import numpy as np
 
-from conftest import MSAICERR_PATH
+from conftest import MSAICERR_PATH, ori_data_path
 from ms_interface.aicore_error_parser import AicoreErrorParser
 from ms_interface.aic_error_info import AicErrorInfo
 from ms_interface.constant import Constant, RetCode
@@ -366,7 +367,16 @@ def test_update_dumpinfo_concurrent_second_error(mocker):
 
 def test_parse_no_info(mocker):
     parser = _mocked_parser(mocker, info=None)
+    parser.collect_path = str(ori_data_path / "collect/l1")
+    popen = mocker.spy(subprocess, "Popen")
+
+    def read_tiling():
+        assert parser._get_tiling_l1("GatherV3") == (10330, 2)
+        assert parser._get_tiling_data_l1("GatherV3")
+
+    parser.get_op_info.side_effect = read_tiling
     assert parser.parse() == Constant.MS_AICERR_INVALID_SLOG_DATA_ERROR
+    assert popen.call_count == 1
 
 
 def test_parse_collect_fail(mocker):

@@ -28,7 +28,7 @@ import pytest
 from conftest import CommonAssert, cur_abspath, ori_data_path
 from ms_interface import utils
 from ms_interface.aic_error_info import AicErrorInfo
-from ms_interface.aicore_error_parser import AicoreErrorParser
+from ms_interface.aicore_error_parser import AicoreErrorParser, _read_dump_failure
 from ms_interface.collection import Collection
 from ms_interface.constant import Constant, RegexPattern, RetCode
 from ms_interface.dump_data_parser import DumpDataParser
@@ -397,6 +397,51 @@ class TestUtilsMethods(CommonAssert):
         res = getattr(parser, "_get_custom_dump_files")(str(dump_dir))
         self.assertEqual(res, [str(direct_file), str(mapped_file)])
 
+    @pytest.mark.parametrize(
+        "mapped_name", ["1234567890123456", "1234567890123456.bin"]
+    )
+    def test_primary_custom_dump_message(self, tmp_path, mocker, mapped_name):
+        dump_dir = tmp_path / "collection/dump"
+        subdir = dump_dir / "dsl"
+        subdir.mkdir(parents=True)
+        primary = subdir / mapped_name
+        auxiliary = subdir / "aux.custom.2"
+        auxiliary.touch()
+        header = b"D2H failed"
+        primary.write_bytes(len(header).to_bytes(8, sys.byteorder) + header)
+        name = "n" * 260 + ".custom.1"
+        (subdir / "mapping.csv").write_text(f"{mapped_name},{name}\n", encoding="utf-8")
+        plog = tmp_path / "collection/plog"
+        plog.mkdir()
+        (plog / "host.log").write_text(
+            "".join(
+                f"2024-09-12-16:40:08.360.22{i} [tid:1] [Dump][Exception] "
+                f"dump custom exception to file, file: extra-info/data-dump/0/dsl/{file}\n"
+                for i, file in enumerate((name, auxiliary.name))
+            ),
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(tmp_path))
+        info = AicErrorInfo()
+        info.data_name = parser.get_dump_data_info()[0][1]
+        info.node_name = "Other"
+        dump_parser = parser._build_dump_parser(str(dump_dir), info)
+        assert dump_parser.primary_dump_files == [str(primary)]
+        assert dump_parser.custom_dump_files == [str(auxiliary)]
+        parse = mocker.patch("ms_interface.dump_data_parser.BigDumpDataParser.parse")
+        if not mapped_name.endswith(".bin"):
+            parse.side_effect = [{"dfx_message": "primary"}, {"dfx_message": "aux"}]
+            dump_parser.parse()
+            assert dump_parser.get_dfx_message() == "primary"
+        parse.side_effect = RuntimeError("Invalid dump")
+        read = mocker.patch(
+            "ms_interface.aicore_error_parser._read_dump_failure",
+            wraps=_read_dump_failure,
+        )
+        dump_parser.parse()
+        read.assert_called_once_with(str(primary))
+        assert dump_parser.get_dfx_message() == "D2H failed"
+
     def test_resolve_primary_custom_dump_file_in_subdir(self, tmp_path):
         """替代解析的自定义dump位于相对子目录时，按日志记录定位到子目录文件"""
         collect_path = tmp_path.joinpath("info")
@@ -604,6 +649,12 @@ class TestUtilsMethods(CommonAssert):
             f"Use custom dump file {primary_file} as the exception dump file.",
         )
 
+    @staticmethod
+    def _write_runtime_plog(tmp_path):
+        plog = tmp_path / "collection/plog"
+        plog.mkdir(parents=True)
+        (plog / "host.log").write_text("RUNTIME blockDim=8\n", encoding="utf-8")
+
     def test_get_op_info_custom_dump_tid_mismatch_uses_earliest_error(
         self, tmp_path, mocker
     ):
@@ -618,12 +669,7 @@ class TestUtilsMethods(CommonAssert):
             return_value=[{"thread_id": "2", "err_time": "2024-09-12-16:40:08.0"}],
         )
 
-        def fake_execute(cmd, file_out=None):
-            if "RUNTIME" in cmd:
-                return 0, "blockDim=8"
-            return 1, ""
-
-        mocker.patch("ms_interface.utils.execute_command", side_effect=fake_execute)
+        self._write_runtime_plog(tmp_path)
         set_info_mock = mocker.patch.object(parser, "set_info", return_value="info")
         res = parser.get_op_info()
         self.assertEqual(res, "info")
@@ -670,12 +716,7 @@ class TestUtilsMethods(CommonAssert):
         ]
         mocker.patch("ms_interface.utils.get_inquire_result", return_value=err_records)
 
-        def fake_execute(cmd, file_out=None):
-            if "RUNTIME" in cmd:
-                return 0, "blockDim=8"
-            return 1, ""
-
-        mocker.patch("ms_interface.utils.execute_command", side_effect=fake_execute)
+        self._write_runtime_plog(tmp_path)
         set_info_mock = mocker.patch.object(parser, "set_info", return_value="info")
         res = parser.get_op_info()
         self.assertEqual(res, "info")
@@ -716,12 +757,7 @@ class TestUtilsMethods(CommonAssert):
         ]
         mocker.patch("ms_interface.utils.get_inquire_result", return_value=err_records)
 
-        def fake_execute(cmd, file_out=None):
-            if "RUNTIME" in cmd:
-                return 0, "blockDim=8"
-            return 1, ""
-
-        mocker.patch("ms_interface.utils.execute_command", side_effect=fake_execute)
+        self._write_runtime_plog(tmp_path)
         set_info_mock = mocker.patch.object(parser, "set_info", return_value="info")
         res = parser.get_op_info()
         self.assertEqual(res, "info")
@@ -944,6 +980,43 @@ class TestUtilsMethods(CommonAssert):
         res = parser.parse()
         self.assertEqual(res, 101)
 
+    @pytest.mark.parametrize("directory", ["logs", "2026-12-22T12:30:00"])
+    def test_check_plog_info(self, directory):
+        root = self.temp / directory
+        root.mkdir()
+        parser = AicoreErrorParser(str(root))
+        (root / "binary.log").write_bytes(b"\0[AIC_INFO] dev_func:fake")
+        (root / "report.json").write_text(
+            "host.log:19: [AIC_INFO] dev_func:Fake\n"
+            "host.log:20: fftsplus task execute failed\n"
+            "host.log:21: Begin to dump callback exception\n",
+            encoding="utf-8",
+        )
+        parser.check_plog_info()
+        assert (parser.ffts_flag, parser.is_sk, parser.parse_level) == (False, False, 0)
+        (root / "host.log").write_text(
+            "fftsplus task execute failed\nBegin to dump callback exception\n"
+            "[AIC_INFO] dev_func:Op\n",
+            encoding="utf-8",
+        )
+        parser.check_plog_info()
+        assert (parser.ffts_flag, parser.is_sk, parser.parse_level) == (True, True, 1)
+
+    @pytest.mark.parametrize("reverse, expected", [(16, 64), (128, 128)])
+    def test_runtime_block_dim(self, reverse, expected):
+        (self.temp / "host.log").write_bytes(
+            b"RUNTIME: \xff blockDim=64\nOTHER blockDim=999\nRUNTIME blockDim=8\n"
+            + f"blockDim={reverse} RUNTIME\n".encode()
+        )
+        (self.temp / "dump.bin").write_bytes(b"\0RUNTIME blockDim=4096\n")
+        assert AicoreErrorParser._get_runtime_block_dim(self.temp) == expected
+
+    def test_find_binary_kernel(self):
+        kernel = self.temp / "Op.o"
+        kernel.write_bytes(b"\x7fELF\0Op\0")
+        parser = AicoreErrorParser(str(self.temp))
+        assert str(kernel) in parser._find_kernel_file_list("Op")
+
     def test_check_dump_result_dump_fail(self):
         info = AicErrorInfo()
         dfx_message = ""
@@ -962,14 +1035,123 @@ class TestUtilsMethods(CommonAssert):
         res = parser.check_dump_result(dfx_message, info)
         self.assertEqual(res, False)
 
-    def test_check_dump_result_invalid_addr(self):
+    @pytest.mark.parametrize("error", ["D2H failed", "the address maybe invalid"])
+    def test_dump_header_failure(self, error, monkeypatch):
+        monkeypatch.setattr(utils.ExceptionRootCause(), "causes", [])
         info = AicErrorInfo()
-        dfx_message = "[Dump][Exception] the address maybe invalid"
+        dfx_message = f"[Dump][Exception] {error}"
         parser = AicoreErrorParser(
             os.path.join(cur_abspath, "../res/ori_data/collect/ffts1/")
         )
         res = parser.check_dump_result(dfx_message, info)
         self.assertEqual(res, False)
+        assert not parser._get_data_dump_result(dfx_message)
+
+    @pytest.mark.parametrize(
+        "padding, error",
+        [
+            (1024 * 1024 - len(b"D2H failed"), b"D2H failed"),
+            (64 * 1024 - len(b"D2H "), b"D2H failed"),
+            (1024 * 1024 - 1, b"the address maybe invalid"),
+        ],
+    )
+    def test_dump_header_boundary(self, padding, error):
+        dump = self.temp / "dump"
+        header = b"\0" * padding + error
+        dump.write_bytes(len(header).to_bytes(8, sys.byteorder) + header)
+        assert _read_dump_failure(str(dump)) == error.decode()
+
+    @pytest.mark.parametrize("size", [0, 1, 2**64 - 1])
+    def test_dump_header_scan_limit(self, size, mocker):
+        warn = mocker.patch.object(utils, "print_warn_log")
+        dump = self.temp / "dump"
+        limit = size if size == 1 else Constant.MAX_READ_FILE_BYTES
+        data = b"\0" * limit + b"D2H failed"
+        dump.write_bytes(size.to_bytes(8, sys.byteorder) + data)
+        assert _read_dump_failure(str(dump)) == ""
+        assert warn.called is (size != 1)
+
+    @pytest.mark.parametrize("stage", ["parse", "save"])
+    def test_binary_dump_failure(self, stage, mocker, monkeypatch):
+        monkeypatch.setattr(utils.ExceptionRootCause(), "causes", [])
+        info = AicErrorInfo()
+        info.node_name = info.data_name = "exception_info.42.1"
+        dump = self.temp / info.data_name
+        header = b"[Dump][Exception] D2H failed"
+        dump.write_bytes(len(header).to_bytes(8, sys.byteorder) + header)
+        parser = AicoreErrorParser(str(self.temp))
+        dump_parser = parser._build_dump_parser(str(self.temp), info)
+        parse = mocker.patch("ms_interface.dump_data_parser.BigDumpDataParser.parse")
+        if stage == "parse":
+            parse.side_effect = RuntimeError("Invalid dump")
+        else:
+            parse.return_value = {"dfx_message": header.decode()}
+            mocker.patch.object(
+                dump_parser, "_save_data_to_bin_file", side_effect=OSError("Disk full")
+            )
+        dump_parser.parse()
+        message = dump_parser.get_dfx_message()
+        assert parser.check_dump_result(message, info) is False
+        assert parser._get_data_dump_result(message) is False
+
+    def test_l1_skipped_dump_failure(self, monkeypatch):
+        monkeypatch.setattr(utils.ExceptionRootCause(), "causes", [])
+        plog = self.temp / "collection/plog"
+        plog.mkdir(parents=True)
+        (plog / "host.log").write_text(
+            "[AIC_INFO] node_name:Other, stream_id:1, task_id:2\n"
+            "[AIC_INFO] node_name:Target, stream_id:42, task_id:1\n"
+            "[AIC_INFO] dev_func:Target\n"
+            " stream_id=42, task_id=1, fault kernel_name=Target, hash=1\n"
+            "2024-09-12-16:40:08.360.226 [tid:42] dump exception to file "
+            "extra-info/data-dump/0/Target.42.1\n",
+            encoding="utf-8",
+        )
+        parser = AicoreErrorParser(str(self.temp))
+        parser.check_plog_info()
+        info = AicErrorInfo()
+        info.node_name = parser.get_node_and_kernel_name_l1().node_name
+        info.data_name = parser.get_dump_data_info()[0][1]
+        assert parser.parse_level == 1
+        assert (info.node_name, info.data_name) == ("Other", "Target.42.1")
+        dump = self.temp / "collection/dump"
+        dump.mkdir()
+        header = b"D2H failed"
+        (dump / info.data_name).write_bytes(
+            len(header).to_bytes(8, sys.byteorder) + header
+        )
+        dump_parser = parser._build_dump_parser(str(dump), info)
+        dump_parser.parse()
+        message = dump_parser.get_dfx_message()
+        assert message == "D2H failed"
+        assert parser._get_data_dump_result(message) is False
+
+    def test_binary_dump_fallback_scope(self, mocker, monkeypatch):
+        monkeypatch.setattr(utils.ExceptionRootCause(), "causes", [])
+        info = AicErrorInfo()
+        info.node_name = info.data_name = "exception_info.42.1"
+        parser = AicoreErrorParser(str(self.temp))
+        dump_parser = parser._build_dump_parser(str(self.temp), info)
+        read = mocker.patch("ms_interface.aicore_error_parser._read_dump_failure")
+        parse = mocker.patch("ms_interface.dump_data_parser.BigDumpDataParser.parse")
+        parse.return_value = {}
+        (self.temp / info.data_name).touch()
+        dump_parser.parse()
+        parse.side_effect = RuntimeError("Invalid dump")
+        dump_parser.parse_dump_data(str(self.temp / (info.data_name + "2")))
+        read.assert_not_called()
+        assert dump_parser.get_dfx_message() == ""
+
+    def test_l0_ignores_other_thread_invalid_address(self):
+        info = AicErrorInfo()
+        info.aic_error_info["thread_id"] = "42"
+        (self.temp / "host.log").write_text(
+            "[tid:99] [Dump][Exception] the address maybe invalid\n", encoding="utf-8"
+        )
+        parser = AicoreErrorParser(str(self.temp))
+        assert parser.check_dump_result("begin to load normal tensor, index:1", info)
+        assert info.ffts_addrs_num == 1
+        assert not parser._get_data_dump_result()
 
     def test_check_dump_result_valid(self):
         info = AicErrorInfo()

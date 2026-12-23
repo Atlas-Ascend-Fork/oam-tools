@@ -22,6 +22,7 @@ import pytest
 import sys
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 from pathlib import Path
 
@@ -131,6 +132,115 @@ class TestUtilsMethods(CommonAssert):
     def test_get_01_from_hexstr(self):
         hexstr_value = utils.get_01_from_hexstr("0x15", 3, 0)
         self.assertEqual(hexstr_value, "0101")
+
+    @pytest.mark.parametrize("pattern, status", [("old", 0), ("new", 1)])
+    def test_command_cache_scope(self, tmp_path, pattern, status):
+        log = tmp_path / "plog.log"
+        cmd = ["grep", pattern, log]
+        log.write_text("old\n", encoding="utf-8")
+        with pytest.raises(RuntimeError), utils.command_cache():
+            original = utils.execute_command(cmd)
+            assert original[0] == status
+            log.write_text("new\n", encoding="utf-8")
+            with utils.command_cache():
+                assert utils.execute_command(["grep", pattern, str(log)]) == original
+            with ThreadPoolExecutor(1) as pool:
+                fresh = pool.submit(utils.execute_command, cmd).result()
+            assert fresh[0] != status and utils.execute_command(cmd) == original
+            raise RuntimeError
+        assert utils.execute_command(cmd) == fresh
+
+    @pytest.mark.parametrize(
+        "cmd, status, redirect",
+        [
+            ("grep x", 0, True),
+            ("grep x", 2, False),
+            ("find / -name x", 1, False),
+            ("find . -name x", 0, False),
+            ("find / -name x -exec true ;", 0, False),
+            ("echo x", 0, False),
+        ],
+    )
+    def test_command_cache_bypass(self, mocker, tmp_path, cmd, status, redirect):
+        popen = mocker.patch("subprocess.Popen")
+        popen.return_value.returncode = status
+        with utils.command_cache():
+            for name in ("a", "b"):
+                out = tmp_path / name if redirect else None
+                utils.execute_command(cmd.split(), file_out=out)
+        assert popen.call_count == 2
+
+    @pytest.mark.parametrize(
+        "size, patterns, calls",
+        [
+            (256 * 1024 + 1, ["large", "large"], 2),
+            (220 * 1024, ["a", "b", "c", "d", "overflow", "a", "overflow"], 6),
+        ],
+        ids=["single_result", "total"],
+    )
+    def test_command_cache_limits(self, mocker, size, patterns, calls):
+        result = (0, "x" * size)
+        run = mocker.patch.object(utils, "_run_subprocess_command", return_value=result)
+        with utils.command_cache():
+            for pattern in patterns:
+                assert utils.execute_command(["grep", pattern]) == result
+        assert run.call_count == calls
+
+    @pytest.mark.parametrize("filename", ["host.LoG", "host.TXT", "host.log:1:x.txt"])
+    def test_scan_log_markers_only_logs(self, tmp_path, filename):
+        marker = "[AIC_INFO] dev_func:"
+        (tmp_path / "report.json").write_text(
+            f"host.log:19: {marker}Fake\n", encoding="utf-8"
+        )
+        log = tmp_path / filename
+        log.write_text(f"/a/other.log:2: {marker}Op\n", encoding="utf-8")
+        assert utils.scan_log_markers(str(tmp_path), {"hit": marker}) == {
+            "hit": [str(log)]
+        }
+
+    @pytest.mark.parametrize("relative", [True, False])
+    def test_scan_log_markers_colon_path(self, tmp_path, monkeypatch, relative):
+        monkeypatch.chdir(tmp_path)
+        root = Path("2026-12-22T12:30:00") / "archive.log"
+        if not relative:
+            root = tmp_path / root
+        root.mkdir(parents=True)
+        log = root / "host.txt"
+        log.write_text("Marker /a/other.log:2: detail\n", encoding="utf-8")
+        assert utils.scan_log_markers(str(root), {"hit": "marker"}) == {
+            "hit": [str(log)]
+        }
+
+    def test_scan_log_markers_dense_log(self, tmp_path):
+        log = tmp_path / "log\nhost.log"
+        log.write_bytes(b"First\r\n" * 100_000 + b"first: SECOND")
+        markers = {"a": "first", "b": "second"}
+        assert utils.scan_log_markers(str(tmp_path), markers) == {
+            "a": [str(log)],
+            "b": [str(log)],
+        }
+
+    @pytest.mark.parametrize("status, warned", [(1, False), (2, True)])
+    def test_scan_log_markers_exit_status(self, mocker, status, warned):
+        popen = mocker.patch.object(subprocess, "Popen")
+        proc = popen.return_value.__enter__.return_value
+        proc.returncode = status
+        proc.stdout = iter([b"partial.log\x001:marker\n"] if status == 2 else [])
+        warn = mocker.patch.object(utils, "print_warn_log")
+        assert utils.scan_log_markers("/logs", {"hit": "marker"}) == {"hit": []}
+        assert warn.called is warned
+        if warned:
+            cmd = popen.call_args[0][0]
+            warn.assert_called_once_with(
+                f"Failed to execute command: {cmd}, returncode=2, expected in (0, 1)."
+            )
+
+    def test_grep_distinct_patterns(self, tmp_path):
+        log = tmp_path / "plog.log"
+        log.write_text("-inr\n", encoding="utf-8")
+        with utils.command_cache():
+            assert utils.execute_command(["grep", "-ie", "-rni", log])[0] == 1
+            assert utils.execute_command(["grep", "-ie", "-inr", log])[0] == 0
 
     def test_execute_command(self, mocker):
         with pytest.raises(utils.AicErrException) as error:

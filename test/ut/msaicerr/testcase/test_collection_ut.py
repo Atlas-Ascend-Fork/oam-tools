@@ -17,6 +17,7 @@
 # ----------------------------------------------------------------------------
 
 import os
+import subprocess
 import pytest
 
 from conftest import (
@@ -56,7 +57,7 @@ class TestUtilsMethods(CommonAssert):
             ("ori_data/asys_output_20240912164014958", 1, True),
         ],
     )
-    def test_collect_func(self, input_path, collect_level, expected):
+    def test_collect_func(self, input_path, collect_level, expected, mocker):
         """
         测试collect 主函数
         """
@@ -64,8 +65,12 @@ class TestUtilsMethods(CommonAssert):
         input_path = RES_PATH.joinpath(input_path)
         collection = Collection(input_path, output_path)
         collection.collect_level = collect_level
+        popen = mocker.spy(subprocess, "Popen")
         res = collection.collect()
         self.assertEqual(res, expected)
+        dump = "exception_info.42.1.1726159207469285"
+        finds = [c[0][0] for c in popen.call_args_list if c[0][0][0] == "find"]
+        assert sum(dump in cmd for cmd in finds) == 1
 
     def test_collect_check_host_and_device_kernel_name_failed(self, mocker):
         """
@@ -112,13 +117,14 @@ class TestUtilsMethods(CommonAssert):
         res = list(output_path.rglob("*.log"))
         self.assertEqual(len(res), 2)
 
-    def test_collect_plog_file_have_exception_dump(self):
+    def test_collect_plog_file_have_exception_dump(self, mocker):
         output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
         input_path = self.temp.joinpath(f"asys_output_{CUR_TIME_STR}")
         input_path.mkdir(parents=True, exist_ok=True)
         input_path.joinpath("exception_dump.log").write_text(
-            "[Dump][Exception]", encoding="utf-8"
+            "progress\r[dump][Exception] /a/other.log:2: more", encoding="utf-8"
         )
+        input_path.joinpath("binary.log").write_bytes(b"\0[Dump][Exception]")
         input_path.joinpath("aic_info.txt").write_text(
             "[AIC_INFO] dev_func:", encoding="utf-8"
         )
@@ -127,13 +133,30 @@ class TestUtilsMethods(CommonAssert):
         )
         collection = Collection(input_path, output_path)
         collection.check_argument_valid()
+        scan = mocker.spy(subprocess, "Popen")
         collection.collect_plog_file()
+        assert scan.call_count == 1 and scan.call_args[1]["stdout"] == subprocess.PIPE
+        assert not list(output_path.rglob("binary.log"))
+        assert list(output_path.rglob("aicore_error/exception_dump.log"))
+        assert "other.log" not in self.debug_info.read_text(encoding="utf-8")
         self.assertEqual(
             bool(list(output_path.rglob("exception_dump/args_data.log"))), True
         )
         self.assertEqual(
             bool(list(output_path.rglob("exception_dump/aic_info.txt"))), True
         )
+
+    def test_collect_plog_newline_filename(self):
+        report = self.temp / "report"
+        report.mkdir()
+        (self.temp / "host.log").write_bytes(b"unrelated")
+        log = report / "log\nhost.log"
+        log.write_bytes(b"[Dump][Exception]\n")
+        output = self.temp / "output"
+        Collection(report, output).collect_plog_file()
+        dest = output / "collection/plog/aicore_error"
+        assert list(dest.iterdir()) == [dest / log.name]
+        assert (dest / log.name).read_bytes() == log.read_bytes()
 
     @pytest.mark.parametrize(
         "collect_level, plog, err_time_res, device_id_res, data_name_res",
@@ -1367,6 +1390,12 @@ class TestUtilsMethods(CommonAssert):
         self.assertEqual(kernel_name, "Add_sk_kernel_900016000")
         self.assertEqual(node_name, "GatherV2.GatherV21.1.1733469426252033")
 
+    def test_collect_binary_kernel(self):
+        (self.temp / "Op.o").write_bytes(b"\x7fELF\0Op\0")
+        (self.temp / "Op.json").write_text('{"name":"Op"}', encoding="utf-8")
+        Collection(self.temp, self.temp / "out").collect_kernel_file("Op")
+        assert (self.temp / "out/collection/compile/Op.o").is_file()
+
     def test_collect_kernel_file(self):
         kernel_name1 = "FlashAttentionScore_5881aeec01e51adb01fb1db8be1c04f0_10000000000022420943_mix_aic"
         kernel_name = (
@@ -1948,20 +1977,19 @@ class TestUtilsMethods(CommonAssert):
         input_path = self.temp.joinpath("input_plog_order")
         input_path.mkdir(parents=True, exist_ok=True)
         output_path = self.temp.joinpath(f"info_{CUR_TIME_STR}")
-        raw_files = [
-            "/fake/plog/z_err.log",
-            "/fake/plog/a_err.log",
-            "/fake/plog/m_err.log",
-            "/fake/plog/a_err.log",
-        ]
+        a, m, z = [str(input_path / f"{key}_err.log") for key in "amz"]
+        extra = str(input_path / "extra.txt")
+        outside = input_path / "0.log"
+        outside.symlink_to(self.temp / "host.log")
         copied = []
 
-        def fake_inquire(cmd, regexp):
-            if r"\[Dump\]\[Exception\]" in cmd[1]:
-                return list(raw_files)
-            return []
+        def fake_scan_markers(search_path, markers):
+            result = {name: [] for name in markers}
+            result["dump_exception"] = [z, a, m, a, str(outside)]
+            result["dev_func"] = result["dump_args"] = [str(outside), extra]
+            return result
 
-        monkeypatch.setattr(utils, "get_inquire_result", fake_inquire)
+        monkeypatch.setattr(utils, "scan_log_markers", fake_scan_markers)
         monkeypatch.setattr(
             utils, "copy_src_to_dest", lambda src, dst: copied.append((list(src), dst))
         )
@@ -1969,20 +1997,9 @@ class TestUtilsMethods(CommonAssert):
         collection = Collection(input_path, output_path)
         collection.collect_plog_file()
 
+        assert copied.pop()[0] == [extra]
         expected_dest = os.path.join(output_path, "collection", "plog", "aicore_error")
-        self.assertEqual(
-            copied,
-            [
-                (
-                    [
-                        "/fake/plog/a_err.log",
-                        "/fake/plog/m_err.log",
-                        "/fake/plog/z_err.log",
-                    ],
-                    expected_dest,
-                )
-            ],
-        )
+        assert copied == [([a, m, z], expected_dest)]
 
     def test_collect_kernel_file_sorts_deduplicated_files(self, monkeypatch):
         """验证 collect_kernel_file 遍历及传给 copy_src_to_dest 的列表均按字典序排列。"""

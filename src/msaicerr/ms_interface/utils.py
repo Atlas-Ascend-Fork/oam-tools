@@ -33,14 +33,19 @@ import time
 import re
 import stat
 import importlib
+import threading
 
 from collections import namedtuple
+from contextlib import contextmanager
 from datetime import datetime
 from functools import wraps
 
 from ms_interface.constant import Constant
 
 GLOBAL_RESULT = True
+_COMMAND_CACHE_LOCAL = threading.local()
+_MAX_QUERY_BYTES = 256 * 1024
+_MAX_CACHE_BYTES = 1024 * 1024
 
 
 def singleton(cls):
@@ -257,13 +262,39 @@ def _output_file_opener(path: str, flags: int) -> int:
     return os.open(path, flags, Constant.WRITE_MODES)
 
 
-def execute_command(cmd: list, file_out: str = None) -> tuple:
-    """
-    execute command
-    :param cmd: the command to execute
-    :param file_out: the stdout file
-    :return: status and data
-    """
+def _is_cacheable_result(args: tuple, status: int) -> bool:
+    if args[0] == "grep":
+        return status in (0, 1)
+    return status == 0 and _is_cacheable_find(args)
+
+
+def _is_cacheable_find(args: tuple) -> bool:
+    return (
+        len(args) == 4
+        and args[0] == "find"
+        and os.path.isabs(args[1])
+        and args[2] == "-name"
+    )
+
+
+@contextmanager
+def command_cache():
+    """Scope a thread-local cache for read-only grep/find command results."""
+    existing = getattr(_COMMAND_CACHE_LOCAL, "cache", None)
+    if existing is not None:
+        yield existing
+        return
+    cache = {}
+    _COMMAND_CACHE_LOCAL.cache = cache
+    _COMMAND_CACHE_LOCAL.remaining = _MAX_CACHE_BYTES
+    try:
+        yield cache
+    finally:
+        cache.clear()
+        _COMMAND_CACHE_LOCAL.cache = None
+
+
+def _run_subprocess_command(cmd: list, file_out: str = None) -> tuple:
     try:
         with tempfile.SpooledTemporaryFile() as out_temp:
             file_no = out_temp.fileno()
@@ -287,8 +318,36 @@ def execute_command(cmd: list, file_out: str = None) -> tuple:
     except FileNotFoundError as error:
         print_error_log("Failed to execute cmd %s. %s" % (cmd, error))
         raise AicErrException(Constant.MS_AICERR_EXECUTE_COMMAND_ERROR) from error
-    finally:
-        pass
+
+
+def execute_command(
+    cmd: list, file_out: str = None, *, use_cache: bool = True
+) -> tuple:
+    """
+    execute command
+    :param cmd: the command to execute
+    :param file_out: the stdout file
+    :param use_cache: reuse query results within the current command cache
+    :return: status and data
+    """
+    cache = getattr(_COMMAND_CACHE_LOCAL, "cache", None) if use_cache else None
+    if cache is None or file_out is not None:
+        return _run_subprocess_command(cmd, file_out)
+    return _cached_query(cache, cmd)
+
+
+def _cached_query(cache: dict, cmd: list) -> tuple:
+    key = tuple(map(os.fspath, cmd))
+    if key in cache:
+        return cache[key]
+    result = _run_subprocess_command(cmd)
+    if not _is_cacheable_result(key, result[0]):
+        return result
+    size = sys.getsizeof(result[1])
+    if size <= min(_MAX_QUERY_BYTES, _COMMAND_CACHE_LOCAL.remaining):
+        cache[key] = result
+        _COMMAND_CACHE_LOCAL.remaining -= size
+    return result
 
 
 def run_cmd_output(command, cwd=None, env=None) -> bool:
@@ -531,6 +590,64 @@ def regexp_match_dict(regexp, data):
     pattern = re.compile(regexp)
     result_map = [m.groupdict() for m in pattern.finditer(data)]
     return result_map
+
+
+def _iter_grep_matches(stream):
+    # grep --null 只用 NUL 结束路径，此前的换行仍属于文件名。
+    path = bytearray()
+    for line in stream:
+        part, separator, record = line.partition(b"\0")
+        path.extend(part)
+        if not separator:
+            continue
+        number, _, body = record.partition(b":")
+        if number.isdigit():
+            yield bytes(path), body.lower()
+        path.clear()
+
+
+def _collect_marker_matches(stream, markers: dict) -> dict:
+    results = {name: {} for name in markers}
+    lowered = {name: marker.encode().lower() for name, marker in markers.items()}
+    for path, body in _iter_grep_matches(stream):
+        for name, marker in lowered.items():
+            if marker in body:
+                results[name][path] = None
+    return {name: list(map(os.fsdecode, paths)) for name, paths in results.items()}
+
+
+def _marker_grep_command(search_path: str, markers: dict) -> list:
+    cmd = [
+        "grep",
+        "-HinrIF",
+        "--null",
+        "--include=*.[lL][oO][gG]",
+        "--include=*.[tT][xX][tT]",
+    ]
+    for marker in markers.values():
+        cmd.extend(["-e", marker])
+    return cmd + ["--", search_path]
+
+
+def scan_log_markers(search_path: str, markers: dict) -> dict:
+    """Scan text log files once for multiple case-insensitive literal markers."""
+    if not markers:
+        return {}
+    cmd = _marker_grep_command(search_path, markers)
+    try:
+        with subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        ) as proc:
+            results = _collect_marker_matches(proc.stdout, markers)
+    except FileNotFoundError as error:
+        print_error_log(f"Failed to execute cmd {cmd}. {error}")
+        raise AicErrException(Constant.MS_AICERR_EXECUTE_COMMAND_ERROR) from error
+    if proc.returncode not in (0, 1):
+        print_warn_log(
+            f"Failed to execute command: {cmd}, returncode={proc.returncode}, "
+            "expected in (0, 1)."
+        )
+    return results if proc.returncode == 0 else {name: [] for name in markers}
 
 
 def get_inquire_result(grep_cmd, regexp, match_dict=False):

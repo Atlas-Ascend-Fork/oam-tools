@@ -417,16 +417,20 @@ class TestUtilsMethods(CommonAssert):
         mocker.patch.object(
             collection, "check_host_and_device_kernel_name", return_value=True
         )
+        plog_file = str(
+            input_path.joinpath(
+                "dfx/log/host/run/plog/plog-1592007_20240912163952762.log"
+            )
+        )
         mocker.patch.object(
             utils,
             "get_inquire_result",
-            return_value=[
-                str(
-                    input_path.joinpath(
-                        "dfx/log/host/run/plog/plog-1592007_20240912163952762.log"
-                    )
-                )
-            ],
+            return_value=[plog_file],
+        )
+        mocker.patch.object(
+            utils,
+            "scan_log_markers",
+            side_effect=lambda _path, markers: {name: [plog_file] for name in markers},
         )
         collection.collect()
         self.assertEqual(collection.collect_level, 1)

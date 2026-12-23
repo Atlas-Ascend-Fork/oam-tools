@@ -56,6 +56,94 @@ from ms_interface.dsmi_interface import DSMIInterface
 from ms_interface.single_op_test_frame.single_op_case import SingleOpCase
 from ms_interface.utils import screen_error
 
+_PARSER_PLOG_MARKERS = {
+    "dev_func": "[AIC_INFO] dev_func:",
+    "ffts": "fftsplus task execute failed",
+    "sk": "Begin to dump callback exception",
+}
+_DUMP_FAILURES = ("D2H failed", "the address maybe invalid")
+_DUMP_FAILURE_PATTERN = re.compile("|".join(_DUMP_FAILURES).encode())
+_DUMP_HEADER_CHUNK = 64 * 1024
+
+
+def _scan_dump_header(stream, remaining: int) -> str:
+    overlap = max(map(len, _DUMP_FAILURES)) - 1
+    tail = b""
+    while remaining > 0:
+        chunk = stream.read(min(remaining, _DUMP_HEADER_CHUNK))
+        if not chunk:
+            raise OSError("Unexpected end of dump header")
+        remaining -= len(chunk)
+        data = tail + chunk
+        match = _DUMP_FAILURE_PATTERN.search(data)
+        if match:
+            return match.group().decode()
+        tail = data[-overlap:]
+    return ""
+
+
+def _read_dump_failure(dump_file: str) -> str:
+    try:
+        utils.check_path_valid(dump_file)
+        with open(dump_file, "rb") as stream:
+            size = int.from_bytes(stream.read(Constant.UINT64_SIZE), sys.byteorder)
+            available = os.fstat(stream.fileno()).st_size - stream.tell()
+            if not 0 < size <= available:
+                utils.print_warn_log(
+                    f"Invalid dump header size {size} bytes in {dump_file}, "
+                    f"expected 0 < size <= {available} bytes"
+                )
+                size = min(available, Constant.MAX_READ_FILE_BYTES)
+            return _scan_dump_header(stream, size)
+    except (OSError, utils.AicErrException) as error:
+        utils.print_warn_log(f"Failed to read dump header {dump_file}: {error}")
+        return ""
+
+
+class _ErrorDumpDataParser(DumpDataParser):
+    def _error_dump_names(self):
+        name = self.info.data_name or self.info.node_name
+        yield name
+        yield self._load_name_mapping().get(name)
+
+    def _is_error_dump(self, dump_file):
+        if self.primary_dump_files:
+            return dump_file in self.primary_dump_files
+        return (
+            not self._is_auxiliary_custom_dump(dump_file)
+            and os.path.basename(dump_file) in self._error_dump_names()
+        )
+
+    def parse(self):
+        self.dfx_message = None
+        super().parse()
+        if self.dfx_message is not None:
+            return
+        if self.primary_dump_files:
+            self.dfx_message = _read_dump_failure(self.primary_dump_files[0])
+        else:
+            self.dfx_message = self._read_skipped_dump_failure()
+
+    def _read_skipped_dump_failure(self) -> str:
+        names = set(self._error_dump_names())
+        for root, _, files in os.walk(self.dump_path):
+            for name in names.intersection(files):
+                path = os.path.join(root, name)
+                if path not in self.custom_dump_files:
+                    return _read_dump_failure(path)
+        return ""
+
+    def parse_dump_data(self, dump_file):
+        previous = self.dfx_message
+        # _save_dfx_message writes even an empty string after successful tensor saves.
+        self.dfx_message = None
+        result = super().parse_dump_data(dump_file)
+        if not self._is_error_dump(dump_file):
+            self.dfx_message = previous
+        elif self.dfx_message is None:
+            self.dfx_message = _read_dump_failure(dump_file)
+        return result
+
 
 def _load_kernel_io_counts(info: AicErrorInfo) -> None:
     """读一次 kernel json 的输入/输出数量，缓存到 info.kernel_io_counts。
@@ -268,7 +356,7 @@ class AicoreErrorParser:
     def get_sk_kernel_name(plog_dir) -> str:
         # SK场景标志性打印中的kernelName才是正确的算子名
         sk_marker = "Begin to dump callback exception"
-        sk_cmd = ["grep", sk_marker, "-inrE", plog_dir]
+        sk_cmd = ["grep", sk_marker, "-inrEI", plog_dir]
         sk_regexp = r"kernelName=([^\n]*?)\.\s*$"
         sk_ret = utils.get_inquire_result(sk_cmd, sk_regexp)
         if sk_ret:
@@ -291,7 +379,7 @@ class AicoreErrorParser:
         )
         if not self.ffts_flag:
             error_log = "Aicore kernel execute failed|AI Core kernel execution failed"
-            kernel_name_cmd = ["grep", error_log, "-inrE", plog_dir]
+            kernel_name_cmd = ["grep", error_log, "-inrEI", plog_dir]
 
             kernel_name_regexp = (
                 r" stream_id=(\d+),.*?task_id=(\d+),.*?fault kernel_name=(.*?),.*?"
@@ -326,7 +414,7 @@ class AicoreErrorParser:
             kernel_name_cmd = [
                 "grep",
                 "fftsplus task execute failed",
-                "-inrE",
+                "-inrEI",
                 plog_dir,
             ]
             kernel_name_regexp = r" stream_id=(\d+),.*?task_id=(\d+),.*?fault kernel_name=(.*?),.*?hash=(\d+)"
@@ -371,39 +459,11 @@ class AicoreErrorParser:
             return self.get_kernel_name_l0(data_name)
 
     def check_plog_info(self: any):
-        find_path_cmd = ["grep", r"\[AIC_INFO\] dev_func:", "-inrE", self.collect_path]
-        find_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        plog_path_ret = utils.get_inquire_result(find_path_cmd, find_path_regexp)
-
-        ffts_check_path_cmd = [
-            "grep",
-            "fftsplus task execute failed",
-            "-inrE",
-            self.collect_path,
-        ]
-        ffts_check_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        ffts_check_path_ret = utils.get_inquire_result(
-            ffts_check_path_cmd, ffts_check_path_regexp
-        )
-        if ffts_check_path_ret:
+        marker_hits = utils.scan_log_markers(self.collect_path, _PARSER_PLOG_MARKERS)
+        if marker_hits["ffts"]:
             self.ffts_flag = True
-        if plog_path_ret:
-            self.parse_level = 1
-        else:
-            self.parse_level = 0
-
-        # SK场景标志性打印，命中则只生成host.o，没有device .o/.json/.cce
-        sk_check_path_cmd = [
-            "grep",
-            "Begin to dump callback exception",
-            "-inrE",
-            self.collect_path,
-        ]
-        sk_check_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        sk_check_path_ret = utils.get_inquire_result(
-            sk_check_path_cmd, sk_check_path_regexp
-        )
-        if sk_check_path_ret:
+        self.parse_level = 1 if marker_hits["dev_func"] else 0
+        if marker_hits["sk"]:
             self.is_sk = True
 
     @staticmethod
@@ -430,7 +490,7 @@ class AicoreErrorParser:
 
     def _get_v300_error_code(self: any) -> list:
         plog_path = os.path.join(self.collect_path, "collection", "plog")
-        cmd = ["grep", "The extend info: errcode:", "-nr", plog_path]
+        cmd = ["grep", "The extend info: errcode:", "-nrI", plog_path]
         regexp = r"\(([0-9xa-fA-F]+),\s*([0-9xa-fA-F]+),\s*([0-9xa-fA-F]+)\)"
         ret = utils.get_inquire_result(cmd, regexp)
         new_code = 0
@@ -482,7 +542,7 @@ class AicoreErrorParser:
 
     def _get_regular_dump_data_info(self):
         plog_dir = os.path.join(self.collect_path, "collection", "plog")
-        dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
+        dump_data_cmd = ["grep", "dump exception to file", "-inrEI", plog_dir]
         if self.parse_level == 1:
             adump_dump_data_regexp = (
                 r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).*?"
@@ -514,7 +574,7 @@ class AicoreErrorParser:
 
     def _get_custom_dump_log_records(self):
         plog_dir = os.path.join(self.collect_path, "collection", "plog")
-        dump_data_cmd = ["grep", "dump custom exception to file", "-inrE", plog_dir]
+        dump_data_cmd = ["grep", "dump custom exception to file", "-inrEI", plog_dir]
         dump_data_regexp = (
             r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+)[^\r\n]*?"
             r"tid\:(\d+)[^\r\n]*?dump custom exception to file, file: ([^\r\n]+)"
@@ -658,7 +718,7 @@ class AicoreErrorParser:
             utils.print_info_log(
                 f"Use custom dump file {primary_dump_file} as the exception dump file."
             )
-        return DumpDataParser(
+        return _ErrorDumpDataParser(
             collect_dump_data,
             info,
             custom_dump_files=custom_dump_files,
@@ -673,7 +733,7 @@ class AicoreErrorParser:
         thread_id 锁定主记录、pc_corrector 按核身份过滤的既有口径一致）。
         同线程多条命中取首条；全部失配返回空串不追加（宁漏勿错配）。
         """
-        cmd = ["grep", r"\[Dump\]\[Exception\]", "-inrE", plog_path]
+        cmd = ["grep", r"\[Dump\]\[Exception\]", "-inrEI", plog_path]
         rets = utils.get_inquire_result(
             cmd, RegexPattern.ADUMP_PCIE_THROUGH, match_dict=True
         )
@@ -828,6 +888,20 @@ class AicoreErrorParser:
 
         return info
 
+    @staticmethod
+    def _get_runtime_block_dim(plog_path: str) -> Optional[int]:
+        pattern = r"RUNTIME.*blockDim=|blockDim=.*RUNTIME"
+        cmd = ["env", "LC_ALL=C", "grep", "-rhEI", pattern, plog_path]
+        _, rts_info = utils.execute_command(cmd)
+        block_dim_ret = re.findall(r"blockDim=(\d+)", rts_info, re.M)
+        if not block_dim_ret:
+            utils.print_error_log(
+                f"Get runtime block_dim failed, no blockDim found in "
+                f"the RUNTIME logs of {plog_path}."
+            )
+            return None
+        return max(int(block_dim_num) for block_dim_num in block_dim_ret)
+
     def get_op_info(self: any) -> Optional[AicErrorInfo]:
         try:
             dump_data_info_list = self.get_dump_data_info()
@@ -835,7 +909,7 @@ class AicoreErrorParser:
             return None
 
         plog_path = os.path.join(self.collect_path, "collection", "plog")
-        aicore_err_cmd = ["grep", "error info:", "-inrE", plog_path]
+        aicore_err_cmd = ["grep", "error info:", "-inrEI", plog_path]
         aic_err_rets = utils.get_inquire_result(
             aicore_err_cmd, RegexPattern.AICORE_ERR_OCCUR, match_dict=True
         )
@@ -895,22 +969,9 @@ class AicoreErrorParser:
             )
             return None
 
-        rts_info_cmd = ["grep", "-r", "RUNTIME", plog_path]
-        _, rts_info = utils.execute_command(rts_info_cmd)
-        block_dim_regexp = r"blockDim=(\d+)"
-        block_dim_ret = re.findall(block_dim_regexp, rts_info, re.M)
-        if not block_dim_ret:
-            utils.print_error_log(
-                f"Get runtime block_dim failed, no blockDim found in "
-                f"the RUNTIME logs of {plog_path}."
-            )
+        rts_block_dim = self._get_runtime_block_dim(plog_path)
+        if rts_block_dim is None:
             return None
-
-        block_dim = 0
-        for block_dim_num in block_dim_ret:
-            if block_dim <= int(block_dim_num):
-                block_dim = int(block_dim_num)
-        rts_block_dim = block_dim
         # 只保留与主记录同线程的寄存器错误：跨线程的 err_time/dev_id 混入会
         # 并成一组错误，报告头写的是主记录时间却列出别的线程的错误码。
         same_thread = [
@@ -925,7 +986,7 @@ class AicoreErrorParser:
     @staticmethod
     def _get_args(plog_path) -> list:
         key_word_list = []
-        get_args_cmd = ["grep", "after execute:", "-inrE", plog_path]
+        get_args_cmd = ["grep", "after execute:", "-inrEI", plog_path]
         get_args_regexp = (
             r"(args\(0 to .*?\) after execute:.*?)after execute:args print end"
         )
@@ -954,7 +1015,7 @@ class AicoreErrorParser:
 
     @staticmethod
     def _get_para_base(plog_path) -> int:
-        para_base_cmd = ["grep", "para base", "-inrE", plog_path]
+        para_base_cmd = ["grep", "para base", "-inrEI", plog_path]
         para_base_regexp = r"para base:\s+(.*?)\."
         param_base_ret = utils.get_inquire_result(para_base_cmd, para_base_regexp)
         if not param_base_ret or len(param_base_ret) == 0:
@@ -971,7 +1032,7 @@ class AicoreErrorParser:
         sub_ptr_addrs = []
         dynamic_tensor_count = []
         de_deplicate = []
-        get_io_cmd = ["grep", r"\[Dump\]\[Exception\]", "-inrE", plog_path]
+        get_io_cmd = ["grep", r"\[Dump\]\[Exception\]", "-inrEI", plog_path]
         get_io_regexp = r"begin to load .*? tensor.*?end to load .*? tensor"
         get_io_ret = utils.get_inquire_result(get_io_cmd, get_io_regexp)
         idx = 0
@@ -1108,7 +1169,7 @@ class AicoreErrorParser:
         utils.execute_command(print_info_cmd)
 
     def _get_atomic_err_log(self: any) -> list:
-        cmd = ["grep", "dha status 1", "-nr", self.collect_path]
+        cmd = ["grep", "dha status 1", "-nrI", self.collect_path]
         status, _ = utils.execute_command(cmd)
         if status == 0:
             utils.print_debug_log("#" * 70)
@@ -1123,7 +1184,7 @@ class AicoreErrorParser:
         plog_path = os.path.join(self.collect_path, "collection", "plog")
         aic_info_cmd = [
             "grep",
-            "-r",
+            "-rI",
             "-C",
             "1024",
             f"\\[AIC_INFO\\] dev_func:{kernel_name}",
@@ -1160,7 +1221,7 @@ class AicoreErrorParser:
     def _get_tiling_l0(self, kernel_name="") -> tuple:
         if not self.ffts_flag:
             plog_path = os.path.join(self.collect_path, "collection", "plog")
-            aic_info_cmd = ["grep", "-r", "tilingKey =", plog_path]
+            aic_info_cmd = ["grep", "-rI", "tilingKey =", plog_path]
             _, aic_info = utils.execute_command(aic_info_cmd)
             tiling_key_regexp = r"tilingKey = (.*?),"
             tiling_key_ret = re.findall(tiling_key_regexp, aic_info, re.M)
@@ -1184,7 +1245,7 @@ class AicoreErrorParser:
             return tiling_key, block_dim
         else:
             plog_path = os.path.join(self.collect_path, "collection", "plog")
-            aic_info_cmd = ["grep", "-r", "fftsplus aivector error", plog_path]
+            aic_info_cmd = ["grep", "-rI", "fftsplus aivector error", plog_path]
             _, aic_info = utils.execute_command(aic_info_cmd)
             kernel_name_regexp = r"kernel_name=(.*?),"
             kernel_name_ret = re.findall(kernel_name_regexp, aic_info, re.M)
@@ -1293,7 +1354,7 @@ class AicoreErrorParser:
 
     def get_ffts_addrs_num(self):
         plog_path = os.path.join(self.collect_path, "collection", "plog")
-        get_idx_cmd = ["grep", "begin to load normal tensor", "-inrE", plog_path]
+        get_idx_cmd = ["grep", "begin to load normal tensor", "-inrEI", plog_path]
         get_idx_regexp = r".*?index:(\d+)"
         get_idx_ret = utils.get_inquire_result(get_idx_cmd, get_idx_regexp)
         if not get_idx_ret:
@@ -1418,7 +1479,7 @@ class AicoreErrorParser:
     def _update_err_pc(err_pc: str, decompile_file: str, kernel_name: str) -> None:
         # 模板类算子是多个.o合成需找到对应的行号
         utils.print_debug_log(f"Start to update err pc: {err_pc}.")
-        update_pc_cmd = ["grep", f"{kernel_name}$local", decompile_file]
+        update_pc_cmd = ["grep", "-I", f"{kernel_name}$local", decompile_file]
         update_pc_regexp = r"([0-9A-Za-z]*?)\s+<{}\$local>".format(kernel_name)
         update_pc_ret = utils.get_inquire_result(update_pc_cmd, update_pc_regexp)
         if not update_pc_ret:
@@ -1688,75 +1749,41 @@ exit()"""
         utils.write_file(info_file, analyse_result)
         utils.print_info_log(f"Analysis info is saved in {info_file}")
 
-    def _get_data_dump_result(self: any):
-        try:
-            data_dump_failed_cmd = [
-                "grep",
-                "exception_dumper.cc.*Dump exception.*failed",
-                "-nr",
-                self.collect_path,
-            ]
-            data_dump_ret, _ = utils.execute_command(data_dump_failed_cmd)
-            if data_dump_ret == 0:
-                utils.print_warn_log(
-                    "Data dump failed in exception dump. Please contact GE to resolve it!"
-                )
-                return False
-        except utils.AicErrException as e:
-            utils.print_error_log(f"Failed to dump data! Error Detail: {e}.")
-        try:
-            data_dump_failed_cmd1 = [
-                "grep",
-                r"\[Dump\]\[Exception\] D2H failed",
-                "-nr",
-                self.collect_path,
-            ]
-            data_dump_failed_cmd2 = [
-                "grep",
-                r"\[Exception\] the address maybe invalid",
-                "-nr",
-                self.collect_path,
-            ]
-            data_dump_ret1, _ = utils.execute_command(data_dump_failed_cmd1)
-            data_dump_ret2, _ = utils.execute_command(data_dump_failed_cmd2)
-            if data_dump_ret1 == 0 or data_dump_ret2 == 0:
-                utils.print_warn_log(
-                    "Data dump failed. Maybe memory is invalid. Search 'D2H failed' in plog!"
-                )
-                return False
-        except utils.AicErrException as e:
-            utils.print_error_log(f"Failed to dump data! Error Detail: {e}.")
-        return True
+    def _has_plog_copy_error(self, check_address: bool) -> bool:
+        cmd = ["grep", "-nrIF", "-e", "[Dump][Exception] D2H failed"]
+        if check_address:
+            cmd.extend(["-e", "[Exception] the address maybe invalid"])
+        status, _ = utils.execute_command(cmd + [self.collect_path])
+        return status == 0
 
-    def check_dump_result(self: any, dfx_message: str, info: AicErrorInfo) -> bool:
-        data_dump_failed_cmd = [
-            "grep",
-            "exception_dumper.cc.*Dump exception.*failed",
-            "-nr",
-            self.collect_path,
-        ]
-        data_dump_ret, _ = utils.execute_command(data_dump_failed_cmd)
-        if data_dump_ret == 0:
-            utils.print_error_log(
+    def _dump_failure_message(
+        self, dfx_message: str, *, check_plog_address: bool
+    ) -> str:
+        copy_error = "Data dump failed. Check for D2H failure or an invalid address."
+        if any(failure in dfx_message for failure in _DUMP_FAILURES):
+            return copy_error
+        pattern = "exception_dumper.cc.*Dump exception.*failed"
+        status, _ = utils.execute_command(["grep", "-nrI", pattern, self.collect_path])
+        if status == 0:
+            return (
                 "Data dump failed in exception dump. Please contact GE to resolve it!"
             )
-            return False
-        data_dump_copy_failed_cmd = [
-            "grep",
-            r"\[Dump\]\[Exception\] D2H failed",
-            "-nr",
-            self.collect_path,
-        ]
-        data_dump_copy_ret, _ = utils.execute_command(data_dump_copy_failed_cmd)
-        if data_dump_copy_ret == 0:
-            utils.print_error_log(
-                "Data dump failed. Copying data from device to host failed!"
-            )
-            return False
-        memory_failed_str = r"\[Dump\]\[Exception\] the address maybe invalid"
-        memory_faided_ret = re.findall(memory_failed_str, dfx_message)
-        if memory_faided_ret:
-            utils.print_error_log("Data dump failed. Maybe memory is invalid!")
+        return copy_error if self._has_plog_copy_error(check_plog_address) else ""
+
+    def _get_data_dump_result(self, dfx_message: str = "") -> bool:
+        try:
+            failure = self._dump_failure_message(dfx_message, check_plog_address=True)
+        except utils.AicErrException as e:
+            utils.print_error_log(f"Failed to dump data! Error Detail: {e}.")
+            return True
+        if failure:
+            utils.print_warn_log(failure)
+        return not failure
+
+    def check_dump_result(self: any, dfx_message: str, info: AicErrorInfo) -> bool:
+        failure = self._dump_failure_message(dfx_message, check_plog_address=False)
+        if failure:
+            utils.print_error_log(failure)
             return False
         ffts_addr_num_str = r"begin to load normal tensor, index:(\d+)"
         ffts_addr_num_ret = re.findall(ffts_addr_num_str, dfx_message)
@@ -1797,7 +1824,7 @@ exit()"""
             cmd = [
                 "grep",
                 f"AtomicLaunchKernelWithFlag_{info.node_name}",
-                "-nr",
+                "-nrI",
                 self.collect_path,
             ]
             status, _ = utils.execute_command(cmd)
@@ -1810,12 +1837,11 @@ exit()"""
         return True
 
     def _get_args_from_info(self: any, key_words: str) -> list:
-        args_exec_cmd = ["grep", key_words, "-nr", self.collect_path]
+        args_exec_cmd = ["grep", key_words, "-EnrI", self.collect_path]
         args_exec_regexp = r":([x0-9a-fA-F,\s]+)addr"
         args_exec_rets = utils.get_inquire_result(args_exec_cmd, args_exec_regexp)
 
         if not args_exec_rets:
-            args_exec_cmd = ["grep", key_words, "-Enr", self.collect_path]
             args_exec_regexp = r"args.*?after execute:([x0-9a-fA-F,\s]+)"
             args_exec_rets = utils.get_inquire_result(args_exec_cmd, args_exec_regexp)
 
@@ -1860,7 +1886,7 @@ exit()"""
         直接定型。同一 index 以最后一条标记为准（与 IDEDD 顺序打印一致）。
         """
         plog_path = os.path.join(self.collect_path, "collection", "plog")
-        cmd = ["grep", r"\[Dump\]\[Exception\] begin to load", "-inrE", plog_path]
+        cmd = ["grep", r"\[Dump\]\[Exception\] begin to load", "-inrEI", plog_path]
         regexp = (
             r"begin to load (input tensor|output tensor|normal tensor|workspace|tiling data)"
             r", index:(\d+)"
@@ -2062,7 +2088,7 @@ exit()"""
 
     def check_hash_id(self, hash_id, single_op_log_path) -> bool:
         error_log = "Aicore kernel execute failed|AI Core kernel execution failed"
-        kernel_name_cmd = ["grep", error_log, "-inrE", single_op_log_path]
+        kernel_name_cmd = ["grep", error_log, "-inrEI", single_op_log_path]
         kernel_name_regexp = r".*?hash=(\d+)"
         kernel_name_ret = utils.get_inquire_result(kernel_name_cmd, kernel_name_regexp)
         if not kernel_name_ret:
@@ -2167,7 +2193,8 @@ exit()"""
             # 如果编译临时文件存在，则删除临时文件夹
             shutil.rmtree(compile_temp_dir)
 
-    def parse(self: any) -> None:
+    @utils.command_cache()
+    def parse(self: any) -> int:
         """
         parse by collection info
         """
@@ -2263,11 +2290,11 @@ exit()"""
         collect_dump_data = os.path.join(self.collect_path, "collection", "dump")
         dump_parser = self._build_dump_parser(collect_dump_data, info)
         dump_parser.parse()
+        dfx_message = dump_parser.get_dfx_message()
         if self.parse_level == 1:
-            info.data_dump_result = self._get_data_dump_result()
+            info.data_dump_result = self._get_data_dump_result(dfx_message)
             info.ffts_addrs_num = self.get_ffts_addrs_num()
         else:
-            dfx_message = dump_parser.get_dfx_message()
             info.data_dump_result = self.check_dump_result(dfx_message, info)
         if info.data_dump_result:
             info.input_list = dump_parser.get_input_data()
@@ -2413,7 +2440,7 @@ exit()"""
             utils.print_info_log(f"The log path {log_path} does not exist.")
             return result
 
-        isconcurrentexe_data_cmd = ["grep", "isconcurrentexe", "-inrE", log_path]
+        isconcurrentexe_data_cmd = ["grep", "isconcurrentexe", "-inrEI", log_path]
         regex_str = (
             r"^.*\[(?:[^:]+:\d+)\](\d+).*?first taskid:\s*(\d+).*?first streamid:\s*(\d+)"
             r".*?second taskid:\s*(\d+).*?second streamid:\s*(\d+).*?isconcurrentexe:\s*(\d+)"
@@ -2468,7 +2495,7 @@ exit()"""
     def get_node_and_kernel_name_l1(self: any) -> Optional[tuple]:
         plog_dir = os.path.join(self.collect_path, "collection", "plog")
         # 获取kernel_name
-        kernel_name_cmd = ["grep", r"\[AIC_INFO\] dev_func:", "-inrE", plog_dir]
+        kernel_name_cmd = ["grep", r"\[AIC_INFO\] dev_func:", "-inrEI", plog_dir]
         kernel_name_regexp = r"dev_func:([a-zA-Z0-9_]{0,})$"
         kernel_name_ret = utils.get_inquire_result(kernel_name_cmd, kernel_name_regexp)
         if not kernel_name_ret:
@@ -2484,7 +2511,7 @@ exit()"""
             kernel_name = kernel_name_ret[0]
 
         # 获取node_name、stream_id、task_id
-        node_name_cmd = ["grep", r"\[AIC_INFO\] node_name:", "-inrE", plog_dir]
+        node_name_cmd = ["grep", r"\[AIC_INFO\] node_name:", "-inrEI", plog_dir]
         regexp = r".+?node_name:(.*?),.*stream_id:(\d+)\s*.+?\s*task_id:(\d+)\s*"
         result = utils.get_inquire_result(node_name_cmd, regexp)
         if not result:
@@ -2494,7 +2521,7 @@ exit()"""
             return None
         node_name, stream_id, task_id = result[0]
         node_name = node_name.replace("/", "_").replace(".", "_")
-        hash_id_cmd = ["grep", "hash=", "-inrE", plog_dir]
+        hash_id_cmd = ["grep", "hash=", "-inrEI", plog_dir]
         hash_id_regexp = (
             r" stream_id=(\d+),.*?task_id=(\d+),.*?fault kernel_name=.*?,.*?hash=(\d+)"
         )
@@ -2550,6 +2577,7 @@ exit()"""
         return KernelFile(host_file, "", "")
 
     def _find_kernel_file_list(self: any, kernel_name: str) -> list:
+        # Keep binary matching enabled: compiled .o kernel files are binary.
         find_path_cmd = ["grep", kernel_name, "-inrE", self.collect_path]
         regexp = r"([_\-/0-9a-zA-Z.]{1,}\.json|[_\-/0-9a-zA-Z.]{1,}\.o|[_\-/0-9a-zA-Z.]{1,}\.cce)"
         kernel_file_list = utils.get_inquire_result(find_path_cmd, regexp)

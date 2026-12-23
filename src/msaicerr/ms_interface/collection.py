@@ -20,6 +20,14 @@ import os
 from ms_interface import utils
 from ms_interface.constant import Constant
 
+_PLOG_COLLECT_MARKERS = {
+    "dump_exception": "[Dump][Exception]",
+    "ffts": "fftsplus task execute failed",
+    "sk": "Begin to dump callback exception",
+    "dev_func": "[AIC_INFO] dev_func:",
+    "dump_args": "exception info dump args data",
+}
+
 
 def is_sub_path(path, parent_path):
     path = os.path.realpath(path)
@@ -48,7 +56,7 @@ class Collection:
     def get_sk_kernel_name(plog_dir) -> str:
         # SK场景标志性打印中的kernelName才是正确的算子名
         sk_marker = "Begin to dump callback exception"
-        sk_cmd = ["grep", sk_marker, "-inrE", plog_dir]
+        sk_cmd = ["grep", sk_marker, "-inrEI", plog_dir]
         sk_regexp = r"kernelName=([^\n]*?)\.\s*$"
         sk_ret = utils.get_inquire_result(sk_cmd, sk_regexp)
         if sk_ret:
@@ -62,7 +70,7 @@ class Collection:
     def get_node_and_kernel_name_l1(self: any) -> tuple:
         plog_dir = os.path.join(self.output_path, "collection", "plog")
         # 获取kernel_name
-        kernel_name_cmd = ["grep", r"\[AIC_INFO\] dev_func:", "-inrE", plog_dir]
+        kernel_name_cmd = ["grep", r"\[AIC_INFO\] dev_func:", "-inrEI", plog_dir]
         kernel_name_regexp = r"dev_func:([a-zA-Z0-9_]{0,})$"
         kernel_name_ret = utils.get_inquire_result(kernel_name_cmd, kernel_name_regexp)
         if not kernel_name_ret:
@@ -78,7 +86,7 @@ class Collection:
             kernel_name = kernel_name_ret[0]
 
         # 获取node_name、stream_id、task_id
-        node_name_cmd = ["grep", r"\[AIC_INFO\] node_name:", "-inrE", plog_dir]
+        node_name_cmd = ["grep", r"\[AIC_INFO\] node_name:", "-inrEI", plog_dir]
         regexp = r".+?node_name:(.*?),"
         result = utils.get_inquire_result(node_name_cmd, regexp)
         if not result:
@@ -102,7 +110,7 @@ class Collection:
             return sk_kernel_name, data_name
         if not self.ffts_flag:
             error_log = "Aicore kernel execute failed|AI Core kernel execution failed"
-            kernel_name_cmd = ["grep", error_log, "-inrE", plog_dir]
+            kernel_name_cmd = ["grep", error_log, "-inrEI", plog_dir]
             kernel_name_regexp = (
                 r".*?fault kernel_name=(.*?),.*?fault kernel info ext=(.*?),"
             )
@@ -126,7 +134,7 @@ class Collection:
             kernel_name_cmd = [
                 "grep",
                 "fftsplus task execute failed",
-                "-inrE",
+                "-inrEI",
                 plog_dir,
             ]
             kernel_name_regexp = r".*?fault kernel_name=(.*?),"
@@ -155,7 +163,7 @@ class Collection:
     def _get_regular_dump_data_info(self):
         plog_dir = os.path.join(self.output_path, "collection", "plog")
         if self.collect_level == 1:
-            dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
+            dump_data_cmd = ["grep", "dump exception to file", "-inrEI", plog_dir]
             adump_dump_data_regexp = (
                 r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).+?tid\:\d+"
                 r".*?extra-info\/data-dump\/(\d+)\/([\w.\-]+)"
@@ -176,7 +184,7 @@ class Collection:
                 return sorted(ge_dump_data_ret, key=lambda x: x[0])[0]
             return None
 
-        dump_data_cmd = ["grep", "dump exception to file", "-inrE", plog_dir]
+        dump_data_cmd = ["grep", "dump exception to file", "-inrEI", plog_dir]
         dump_data_regexp = (
             r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+).+?tid\:\d+"
             r".*?extra-info\/data-dump\/(\d+)\/([\w.\-]+)"
@@ -188,7 +196,7 @@ class Collection:
 
     def _get_custom_dump_records(self):
         plog_dir = os.path.join(self.output_path, "collection", "plog")
-        dump_data_cmd = ["grep", "dump custom exception to file", "-inrE", plog_dir]
+        dump_data_cmd = ["grep", "dump custom exception to file", "-inrEI", plog_dir]
         dump_data_regexp = (
             r"(\d+-\d+-\d+-\d+:\d+:\d+\.\d+\.\d+)[^\r\n]*?"
             r"dump custom exception to file, file: ([^\r\n]+)"
@@ -346,60 +354,22 @@ class Collection:
         self.dump_file_rename = rename
         return rename
 
-    def collect_plog_file(self):
-        find_path_cmd = ["grep", r"\[Dump\]\[Exception\]", "-inrE", self.report_path]
-        find_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        plog_path_ret = utils.get_inquire_result(find_path_cmd, find_path_regexp)
-        if not plog_path_ret:
-            utils.print_error_log(
-                f"Adump log '[Dump][Exception]' cannot be found in {self.report_path}."
-            )
+    @staticmethod
+    def _copy_first_extra_plog(candidates: list, excluded: set, dest_dir: str) -> None:
+        if not candidates:
+            return
+        original_file = min(candidates)
+        if original_file not in excluded:
+            utils.copy_src_to_dest([original_file], dest_dir)
+            excluded.add(original_file)
 
-        ffts_check_path_cmd = [
-            "grep",
-            "fftsplus task execute failed",
-            "-inrE",
-            self.report_path,
-        ]
-        ffts_check_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        ffts_check_path_ret = utils.get_inquire_result(
-            ffts_check_path_cmd, ffts_check_path_regexp
-        )
-        if ffts_check_path_ret:
+    def _update_plog_flags(self, marker_hits: dict) -> None:
+        if marker_hits["ffts"]:
             self.ffts_flag = True
-
-        # SK场景标志性打印，命中则只生成host.o，没有device .o/.json/.cce
-        sk_check_path_cmd = [
-            "grep",
-            "Begin to dump callback exception",
-            "-inrE",
-            self.report_path,
-        ]
-        sk_check_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        sk_check_path_ret = utils.get_inquire_result(
-            sk_check_path_cmd, sk_check_path_regexp
-        )
-        if sk_check_path_ret:
+        if marker_hits["sk"]:
             self.is_sk = True
-
-        original_files = sorted(set(plog_path_ret))
-        dest_path = os.path.join(self.output_path, "collection", "plog")
-        utils.check_path_valid(dest_path, isdir=True, output=True)
-        utils.copy_src_to_dest(original_files, os.path.join(dest_path, "aicore_error"))
-
-        find_path_cmd = ["grep", r"\[AIC_INFO\] dev_func:", "-inrE", self.report_path]
-        find_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        plog_path_ret_1 = utils.get_inquire_result(find_path_cmd, find_path_regexp)
-        if plog_path_ret_1:
+        if marker_hits["dev_func"]:
             self.collect_level = 1
-            original_file = sorted(plog_path_ret_1)[0]
-            if original_file not in plog_path_ret:
-                utils.copy_src_to_dest(
-                    [
-                        original_file,
-                    ],
-                    os.path.join(dest_path, "exception_dump"),
-                )
         else:
             utils.print_debug_log(
                 f"'[AIC_INFO] dev_func:' cannot be found in {self.report_path}. "
@@ -407,25 +377,29 @@ class Collection:
             )
         utils.print_debug_log(f"Debug Level is {self.collect_level}")
 
-        find_path_cmd = [
-            "grep",
-            "exception info dump args data",
-            "-inrE",
-            self.report_path,
-        ]
-        find_path_regexp = r"(/[_\-/0-9a-zA-Z.]{1,}.[log|txt]):"
-        plog_path_ret_2 = utils.get_inquire_result(find_path_cmd, find_path_regexp)
+    def collect_plog_file(self):
+        marker_hits = utils.scan_log_markers(self.report_path, _PLOG_COLLECT_MARKERS)
+        for name, paths in marker_hits.items():
+            marker_hits[name] = [p for p in paths if is_sub_path(p, self.report_path)]
+        plog_path_ret = marker_hits["dump_exception"]
+        if not plog_path_ret:
+            utils.print_error_log(
+                f"Adump log '[Dump][Exception]' cannot be found in {self.report_path}."
+            )
 
-        if plog_path_ret_2:
-            original_file = sorted(plog_path_ret_2)[0]
-            if original_file not in plog_path_ret:
-                utils.copy_src_to_dest(
-                    [
-                        original_file,
-                    ],
-                    os.path.join(dest_path, "exception_dump"),
-                )
+        self._update_plog_flags(marker_hits)
+        copied_plogs = set(plog_path_ret)
+        dest_path = os.path.join(self.output_path, "collection", "plog")
+        utils.check_path_valid(dest_path, isdir=True, output=True)
+        utils.copy_src_to_dest(
+            sorted(copied_plogs), os.path.join(dest_path, "aicore_error")
+        )
 
+        exception_dump_dir = os.path.join(dest_path, "exception_dump")
+        for name in ("dev_func", "dump_args"):
+            self._copy_first_extra_plog(
+                marker_hits[name], copied_plogs, exception_dump_dir
+            )
         return dest_path
 
     def collect_kernel_file(self, kernel_name):
@@ -434,6 +408,7 @@ class Collection:
             .replace("_mix_aic", "")
             .replace("_mix_aiv", "")
         )
+        # Keep binary matching enabled: compiled .o kernel files are binary.
         find_path_cmd = ["grep", kernel_name, "-inrE", self.report_path]
         regexp = r"([_\-/0-9a-zA-Z.]{1,}\.json|[_\-/0-9a-zA-Z.]{1,}\.o|[_\-/0-9a-zA-Z.]{1,}\.cce)"
         kernel_file_list = utils.get_inquire_result(find_path_cmd, regexp)
@@ -726,6 +701,7 @@ class Collection:
             return False
         return True
 
+    @utils.command_cache()
     def collect(self: any) -> bool:
         """
         collect info
