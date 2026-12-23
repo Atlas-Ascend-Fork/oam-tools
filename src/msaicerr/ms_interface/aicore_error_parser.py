@@ -1038,12 +1038,12 @@ class AicoreErrorParser:
 
     def _get_graph_file(self: any) -> str:
         utils.print_debug_log("Start to get graph file.")
+        file_name_pattern = re.compile(r"^ge_proto_(.*?)_Build\.txt$")
         match_list = []
         for top, _, files in os.walk(
             os.path.join(self.collect_path, "collection", "graph")
         ):
             for name in files:
-                file_name_pattern = re.compile(r"^ge_proto_(.*?)_Build\.txt$")
                 pattern_match = file_name_pattern.match(name)
                 if pattern_match:
                     match_list.append((pattern_match.group(1), os.path.join(top, name)))
