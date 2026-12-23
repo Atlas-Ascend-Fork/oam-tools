@@ -653,10 +653,18 @@ main() {
     while [[ $# -gt 0 ]]; do
         case $1 in
             --cann-version)
+                if [ $# -lt 2 ] || [ -z "$2" ]; then
+                    log_error "--cann-version requires a non-empty value"
+                    exit 1
+                fi
                 CANN_VERSION="$2"
                 shift 2
                 ;;
             --chip-type)
+                if [ $# -lt 2 ] || [ -z "$2" ]; then
+                    log_error "--chip-type requires a non-empty value"
+                    exit 1
+                fi
                 CHIP_TYPE="$2"
                 shift 2
                 ;;

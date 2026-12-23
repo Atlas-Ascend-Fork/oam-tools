@@ -69,6 +69,7 @@ def _run(
     nonroot_id=False,
     empty_environment=False,
     cann_path=None,
+    option_args=None,
 ):
     project = tmp_path / "script project"
     caller = tmp_path / "caller directory"
@@ -180,6 +181,8 @@ done
             arguments.extend(("--install-path", value))
         elif root_mode == "environment":
             env["INSTALL_PATH"] = str(root)
+    if option_args:
+        arguments.extend(option_args)
     if nonroot_id:
         # Root CI reports `id -u` 0, which makes the script default to the
         # system root and leaves the HOME precedence cases uncovered. A stub
@@ -497,6 +500,26 @@ def test_explicit_empty_path_has_clear_error_before_installation(tmp_path):
     assert result.returncode == 1
     assert "[ERROR]" in output
     assert "--install-path requires a non-empty value" in output
+    assert "BOUNDARY=" not in output
+    assert not observed
+
+
+@pytest.mark.parametrize("option_args", [["--cann-version"], ["--cann-version", ""]])
+def test_cann_version_missing_or_empty_has_clear_error(tmp_path, option_args):
+    result, output, observed, _, _ = _run(tmp_path, option_args=option_args)
+    assert result.returncode == 1
+    assert "[ERROR]" in output
+    assert "--cann-version requires a non-empty value" in output
+    assert "BOUNDARY=" not in output
+    assert not observed
+
+
+@pytest.mark.parametrize("option_args", [["--chip-type"], ["--chip-type", ""]])
+def test_chip_type_missing_or_empty_has_clear_error(tmp_path, option_args):
+    result, output, observed, _, _ = _run(tmp_path, option_args=option_args)
+    assert result.returncode == 1
+    assert "[ERROR]" in output
+    assert "--chip-type requires a non-empty value" in output
     assert "BOUNDARY=" not in output
     assert not observed
 
