@@ -194,7 +194,7 @@ void HcclOpBaseReduceTest::is_data_overflow()
         if (dtype == HCCL_DATA_TYPE_INT32 && rank_size >= RANKSIZE_TH_INT32) {
             no_verification();
         }
-        if (dtype == HCCL_DATA_TYPE_INT64 && rank_size >= RANKSIZE_TH_INT64) {
+        if ((dtype == HCCL_DATA_TYPE_INT64 || dtype == HCCL_DATA_TYPE_UINT64) && rank_size >= RANKSIZE_TH_INT64) {
             no_verification();
         }
     } else if (op_type == HCCL_REDUCE_SUM) {

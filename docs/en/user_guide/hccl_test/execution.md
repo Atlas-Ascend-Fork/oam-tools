@@ -262,13 +262,14 @@ The meaning of each field is as follows:
         <tr>
           <th rowspan="2">Operation Type</th>
           <th rowspan="2">Operator Type</th>
-          <th colspan="7">Data Type</th>
+          <th colspan="8">Data Type</th>
         </tr>
         <tr>
           <th>INT8</th>
           <th>INT16</th>
           <th>INT32</th>
           <th>INT64</th>
+          <th>UINT64</th>
           <th>FP32</th>
           <th>FP16</th>
           <th>BF16</th>
@@ -281,6 +282,7 @@ The meaning of each field is as follows:
       <td rowspan="3">6</td>
       <td rowspan="3">14</td>
       <td rowspan="3">30</td>
+      <td rowspan="3">62</td>
       <td rowspan="3">62</td>
       <td rowspan="3">127</td>
       <td rowspan="3">15</td>
@@ -299,6 +301,7 @@ The meaning of each field is as follows:
       <td rowspan="2">16383</td>
       <td rowspan="2">~1e9</td>
       <td rowspan="2">~1e18</td>
+      <td rowspan="2">~1e18</td>
       <td rowspan="2">~1e6</td>
       <td rowspan="2">511</td>
       <td rowspan="2">63</td>
@@ -312,6 +315,7 @@ The meaning of each field is as follows:
       <td>181</td>
       <td>46340</td>
       <td>~1e9</td>
+      <td>~1e9</td>
       <td>2896</td>
       <td>31</td>
       <td>11</td>
@@ -321,6 +325,7 @@ The meaning of each field is as follows:
       <td>11</td>
       <td>181</td>
       <td>46340</td>
+      <td>~1e9</td>
       <td>~1e9</td>
       <td>2896</td>
       <td>31</td>
