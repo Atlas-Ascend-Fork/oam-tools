@@ -39,6 +39,10 @@ OAM_BUNDLE_KNOWN_BRANCHES = ("master", "9.1.0")
 OAM_BUNDLE_RELEASE_REF_REGEX = re.compile(r"^\d+\.\d+\.\d+(-beta\.\d+)?$")
 # 需预置的目标架构；离线机器无法预知目标架构，两种都下以覆盖 x86_64 / aarch64 构建。
 OAM_BUNDLE_ARCHES = ("x86_64", "aarch64")
+# 特殊发布线的闭源包映射（与 install_bundle.cmake 的 OAM_BUNDLE_WEEKLY_PINNED_DIRS 同步）：
+# OBS 上没有这些分支的独立包目录，固定使用 ascend-cann bucket 中指定日期的周集成包目录。
+OAM_BUNDLE_WEEKLY_PINNED_DIRS = {"9.3.0-beta.3": "20261111"}
+OAM_BUNDLE_WEEKLY_BASE_URL = "https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN"
 
 
 def map_ref_to_obs_branch(ref):
@@ -83,10 +87,16 @@ def detect_bundle_branch():
     best_ahead = None
     best_behind = None
     for ref in listed.stdout.split():
-        mapped = map_ref_to_obs_branch(ref)
-        # 只比较 OBS 上确有包的分支，避免探测出必然触发白名单报错的发布线。
-        if mapped is None or mapped not in OAM_BUNDLE_KNOWN_BRANCHES:
-            continue
+        name = ref.split("/", 1)[-1]
+        if name in OAM_BUNDLE_WEEKLY_PINNED_DIRS:
+            # 特殊发布线以完整分支名作为取包标识（包来自映射表指定的周集成包目录），
+            # 不做去掉 -beta.N 的归一，否则会被下面的白名单过滤掉而回退 master。
+            mapped = name
+        else:
+            mapped = map_ref_to_obs_branch(ref)
+            # 只比较 OBS 上确有包的分支，避免探测出必然触发白名单报错的发布线。
+            if mapped is None or mapped not in OAM_BUNDLE_KNOWN_BRANCHES:
+                continue
         count = subprocess.run(
             [git_path, "rev-list", "--count", f"{ref}..HEAD"],
             capture_output=True,
@@ -120,12 +130,62 @@ def detect_bundle_branch():
     return best_branch
 
 
-def resolve_bundle_branch(explicit=None):
-    """解析要预置的 bundle 分支：显式指定 > git 探测 > master 兜底。
+def env_bundle_branch():
+    """读取流水线导出的目标分支环境变量，返回可直接使用的分支名；没有或不可用时返回 None。
 
-    与 install_bundle.cmake 一致，并对结果做白名单硬校验，避免拼出无对应包的地址。
+    编译作业导出 target_branch，UT 作业导出 TARGET_BRANCH，两个都识别。取值可能带 -beta.N
+    后缀（如 9.1.0-beta.3），先按与 git 探测相同的规则归一化，再判断能否使用：属于映射表中
+    的特殊发布线或白名单中的分支时返回它，否则返回 None，由调用方继续按 git 探测。
+    与 install_bundle.cmake 的 oam_bundle_target_branch 采用同一规则。
     """
-    branch = explicit if explicit else (detect_bundle_branch() or "master")
+    name = os.environ.get("target_branch") or os.environ.get("TARGET_BRANCH")
+    if not name:
+        return None
+    if name in OAM_BUNDLE_WEEKLY_PINNED_DIRS:
+        return name
+    mapped = map_ref_to_obs_branch(name)
+    if mapped is not None and mapped in OAM_BUNDLE_KNOWN_BRANCHES:
+        return mapped
+    return None
+
+
+def current_branch_name():
+    """当前所在的分支名；git 不可用或处于 detached HEAD 时返回 None。"""
+    git_path = shutil.which("git")
+    if not git_path:
+        return None
+    result = subprocess.run(
+        [git_path, "rev-parse", "--abbrev-ref", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    name = result.stdout.strip()
+    return None if name in ("", "HEAD") else name
+
+
+def resolve_bundle_branch(explicit=None):
+    """解析要预置的 bundle 分支。
+
+    顺序与 install_bundle.cmake 的 oam_bundle_target_branch 一致：
+    显式指定 > 环境变量 target_branch / TARGET_BRANCH > 当前分支名在映射表中 > git 探测 > master 兜底。
+    并对结果做白名单硬校验，避免拼出无对应包的地址。
+    """
+    if explicit:
+        branch = explicit
+    else:
+        branch = env_bundle_branch()
+    if not branch:
+        name = current_branch_name()
+        if name in OAM_BUNDLE_WEEKLY_PINNED_DIRS:
+            branch = name
+    if not branch:
+        branch = detect_bundle_branch() or "master"
+    if branch in OAM_BUNDLE_WEEKLY_PINNED_DIRS:
+        # 特殊发布线使用映射表指定的周集成包，OBS 上没有以分支名命名的包目录，不做白名单校验。
+        return branch
     if branch not in OAM_BUNDLE_KNOWN_BRANCHES:
         known = ", ".join(OAM_BUNDLE_KNOWN_BRANCHES)
         raise ValueError(
@@ -135,7 +195,16 @@ def resolve_bundle_branch(explicit=None):
 
 
 def bundle_urls(branch):
-    """按分支拼各架构的 bundle 下载地址（下载路径恒为 release 包）。"""
+    """按分支拼各架构的 bundle 下载地址（下载路径恒为 release 包）。
+
+    特殊发布线取映射表指定的周集成包目录，与 install_bundle.cmake 的取包地址保持一致。
+    """
+    pinned_date = OAM_BUNDLE_WEEKLY_PINNED_DIRS.get(branch)
+    if pinned_date:
+        base = f"{OAM_BUNDLE_WEEKLY_BASE_URL}/{pinned_date}_newest"
+        return [
+            (f"{base}/cann-oam-tools-release-{arch}.tar.gz",) for arch in OAM_BUNDLE_ARCHES
+        ]
     return [
         (f"{OAM_BUNDLE_BASE_URL}/{branch}/cann-oam-tools-release-{arch}.tar.gz",)
         for arch in OAM_BUNDLE_ARCHES
@@ -245,18 +314,28 @@ def download_files_native(url_list):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="离线预置 oam-tools 编译依赖（第三方库 + 闭源 bundle 包 + 子仓）"
+        description=(
+            "Prestage the oam-tools build dependencies offline: third-party libraries, "
+            "the closed-source bundle and submodules."
+        )
     )
     parser.add_argument(
         "--bundle_branch",
         default=None,
-        help="预置哪个分支的闭源 bundle 包（可选 master / 9.1.0）。"
-        "不指定则按当前 git 提交自动探测所属发布分支，探测不出时回退 master。"
-        "须与联编时 build.sh --bundle_branch / install_bundle.cmake 的解析结果一致。",
+        help=(
+            "Branch whose closed-source bundle is prestaged: master, 9.1.0, or a special "
+            "release line from the mapping table such as 9.3.0-beta.3. If not given, the "
+            "branch is resolved in this order: the target branch exported by the pipeline "
+            "(target_branch or TARGET_BRANCH), the current branch name when it is a special "
+            "release line in the mapping table, then the release branch detected from the "
+            "current git commit; master is used when detection fails. It must match the "
+            "branch resolved at build time by build.sh / install_bundle.cmake."
+        ),
     )
     args = parser.parse_args()
 
-    # bundle 分支解析与 install_bundle.cmake 同规则：显式 > git 探测 > master 兜底 + 白名单校验。
+    # bundle 分支解析与 install_bundle.cmake 同规则：显式 > 环境变量 target_branch / TARGET_BRANCH
+    # > 当前分支名命中映射表 > git 探测 > master 兜底，并对结果做白名单校验。
     bundle_branch = resolve_bundle_branch(args.bundle_branch)
     logging.info("prefetch bundle for branch: %s", bundle_branch)
 

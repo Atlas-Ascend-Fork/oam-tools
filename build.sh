@@ -118,8 +118,10 @@ usage() {
     echo "    --cann_3rd_lib_path=<PATH>"
     echo "                   Set ascend third_party package install path, default ./third_party"
     echo "    --bundle_branch=<NAME>"
-    echo "                   Set the branch whose closed-source bundle to download (e.g. master, 9.1.0)."
-    echo "                   Default: auto-detected from git; falls back to master."
+    echo "                   Set the branch whose closed-source bundle to download (e.g. master, 9.1.0, 9.3.0-beta.3)."
+    echo "                   Default: the target branch exported by the pipeline, then the current"
+    echo "                   branch name if it is a special release line, then auto-detected from git;"
+    echo "                   falls back to master."
     echo "    --extra-cmake-args=<ARGS>"
     echo "                   Optional CMake variable in NAME=VALUE format, e.g. PROFILING_ANALYSIS=OFF."
     echo "                   May be specified multiple times; applies to the main OAM tools build."
@@ -439,7 +441,8 @@ build_oam_tools() {
     if [[ -n "${EFFECTIVE_BUILD_TARGET}" ]]; then
         CMAKE_ARGS="${CMAKE_ARGS} -DOAM_BUILD_TARGET=${EFFECTIVE_BUILD_TARGET}"
     fi
-    # 仅在用户显式指定 --bundle_branch 时透传；不传则由 cmake 配置期 git 探测决定。
+    # 仅在用户显式指定 --bundle_branch 时透传；不传则由 cmake 配置期按 oam_bundle_target_branch
+    # 的顺序确定（流水线导出的目标分支环境变量 > 当前分支名命中映射表 > git 探测 > master 兜底）。
     # 不给取值加引号：CMAKE_ARGS 在 cmake_generate_make 里是 cmake ${cmake_args} .. 非引号展开，
     # 引号会作为字面量进入 CMake（OAM_BUNDLE_BRANCH 变成 "9.1.0" 而非 9.1.0），白名单校验必然失配。
     # 取值合法性已在 --bundle_branch 解析处校验，此处无需再防 shell 元字符。

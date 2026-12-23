@@ -262,7 +262,7 @@ git clone -b ${branch} https://gitcode.com/cann/oam-tools.git
 python cmake/download_libs.py
 ```
 
-闭源二进制包按分支拉取，脚本默认根据当前 git 提交自动探测所属发布分支（探测不出时回退 `master`），与联编时 `build.sh` / `install_bundle.cmake` 的分支解析规则一致。如需预置指定分支的包，用 `--bundle_branch` 显式指定（当前可选 `master`、`9.1.0`，其它值会报错）：
+闭源二进制包按分支拉取，脚本不指定分支时按以下顺序确定：流水线导出的目标分支环境变量（`target_branch` 或 `TARGET_BRANCH`）、当前分支名是否为映射表中的特殊发布线、当前 git 提交所属发布分支（探测不出时回退 `master`），与联编时 `build.sh` / `install_bundle.cmake` 的分支解析规则一致。如需预置指定分支的包，用 `--bundle_branch` 显式指定（当前可选 `master`、`9.1.0`，以及映射表中的特殊发布线，如 `9.3.0-beta.3`，其它值会报错；`9.3.0-beta.3` 固定预置 `20261111_newest` 周集成包）：
 
 ```bash
 # 显式预置 9.1.0 分支的闭源包；须与后续联编时 build.sh --bundle_branch=9.1.0 保持一致

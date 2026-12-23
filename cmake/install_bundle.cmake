@@ -33,6 +33,22 @@ set(OAM_BUNDLE_WEEKLY_BASE_URL
 # （已核实：截至当前仅 master、9.1.0 两条路径可下载，其余返回 403。）
 set(OAM_BUNDLE_KNOWN_BRANCHES "master" "9.1.0")
 
+# 特殊发布线的闭源包映射。OBS 上没有这些分支的独立包目录，构建时固定使用 ascend-cann bucket 中
+# 指定日期的周集成包目录（<日期>_newest/，均已确认可下载）。后续有类似分支时在此追加一项，
+# 格式为 "<分支名>=<周集成包日期>"，判定方式见 oam_bundle_target_branch。
+set(OAM_BUNDLE_WEEKLY_PINNED_DIRS "9.3.0-beta.3=20261111")
+# 映射表中各条目的分支名，供分支解析把特殊发布线作为候选（见 oam_resolve_bundle_branch）。
+# 逐条校验格式：条目应为 "<分支名>=<周集成包日期 YYYYMMDD>"，任何一条写错都在配置阶段报错，
+# 避免写错的条目被静默跳过而回退到其他分支的包。日期逐位展开：CMake 的正则不支持 {n} 重复次数。
+set(OAM_BUNDLE_PINNED_LINES "")
+foreach(_entry IN LISTS OAM_BUNDLE_WEEKLY_PINNED_DIRS)
+    if(NOT _entry MATCHES "^([^=]+)=([0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])$")
+        message(FATAL_ERROR "invalid entry '${_entry}' in OAM_BUNDLE_WEEKLY_PINNED_DIRS; "
+            "expected <branch>=<weekly date YYYYMMDD>, e.g. 9.3.0-beta.3=20261111")
+    endif()
+    list(APPEND OAM_BUNDLE_PINNED_LINES "${CMAKE_MATCH_1}")
+endforeach()
+
 # 记录 bundle/ 内容来自哪个分支。解压产物本身不含分支信息，切分支后复用旧 bundle
 # 无从分辨，故取包成功后在此落一份元数据，下次命中已有 bundle 时据它校验。
 set(OAM_BUNDLE_META_NAME ".bundle_branch")
@@ -92,18 +108,24 @@ function(oam_resolve_bundle_branch RESULT_VAR)
         foreach(_ref IN LISTS _remote_refs)
             # 去掉 remote 名前缀（origin/ 或 upstream/ 等），只看分支名本身。
             string(REGEX REPLACE "^[^/]+/" "" _name "${_ref}")
-            # 归一化成 OBS 路径名：master 原样；发布线去掉 -beta.N 后缀（9.1.0-beta.3 -> 9.1.0）。
-            if(_name STREQUAL "master")
-                set(_mapped "master")
-            elseif(_name MATCHES "${OAM_BUNDLE_RELEASE_REF_REGEX}")
-                string(REGEX REPLACE "-beta\\.[0-9]+$" "" _mapped "${_name}")
+            if(_name IN_LIST OAM_BUNDLE_PINNED_LINES)
+                # 特殊发布线（OAM_BUNDLE_WEEKLY_PINNED_DIRS 中的分支）以完整分支名作为候选：
+                # 它的包来自映射表指定的周集成包目录，不做去掉 -beta.N 的归一。
+                set(_mapped "${_name}")
             else()
-                continue()
-            endif()
-            # 只保留 OBS 上确有包的分支作为候选：其余发布线（如尚未上传包的 9.2.0）
-            # 直接忽略而非纳入比较，避免探测出一个必然触发白名单报错的分支。
-            if(NOT _mapped IN_LIST OAM_BUNDLE_KNOWN_BRANCHES)
-                continue()
+                # 归一化成 OBS 路径名：master 原样；发布线去掉 -beta.N 后缀（9.1.0-beta.3 -> 9.1.0）。
+                if(_name STREQUAL "master")
+                    set(_mapped "master")
+                elseif(_name MATCHES "${OAM_BUNDLE_RELEASE_REF_REGEX}")
+                    string(REGEX REPLACE "-beta\\.[0-9]+$" "" _mapped "${_name}")
+                else()
+                    continue()
+                endif()
+                # 只保留 OBS 上确有包的分支作为候选：其余发布线（如尚未上传包的 9.2.0）
+                # 直接忽略而非纳入比较，避免探测出一个必然触发白名单报错的分支。
+                if(NOT _mapped IN_LIST OAM_BUNDLE_KNOWN_BRANCHES)
+                    continue()
+                endif()
             endif()
             # 领先提交数 = merge-base(HEAD, ref)..HEAD 的提交数。
             execute_process(
@@ -249,6 +271,84 @@ function(oam_previous_wednesday RESULT_VAR)
     set(${RESULT_VAR} "${_y}${_m}${_d}" PARENT_SCOPE)
 endfunction()
 
+# 本次构建的 bundle 目标分支，写入 RESULT_VAR（PARENT_SCOPE）。判定顺序：
+#   1. 显式 -DOAM_BUNDLE_BRANCH；
+#   2. 流水线导出的环境变量 target_branch 或 TARGET_BRANCH（目标分支；CI 检出 PR 的合并提交时
+#      处于 detached HEAD，取不到当前分支名）。
+#   显式指定的分支原样使用；环境变量的取值先归一化，属于映射表中的发布线或白名单中的分支时
+#   才以它为准，即使按血缘探测离其他发布线更近。取值不可用时与第 1 项无关，继续往下判断。
+#   3. 当前分支名在映射表 OAM_BUNDLE_WEEKLY_PINNED_DIRS 中时，就是该发布线；
+#   4. 其余情况按 git 血缘探测所属发布线（见 oam_resolve_bundle_branch），探测不出时回退 master。
+# 结果可能是映射表中的发布线名（如 9.3.0-beta.3），它同时作为 bundle 的来源标识写入元数据，
+# 复用已有 bundle、校验预置包时都以它为准，不会与 master 等其他来源的包混用。
+# cmake/download_libs.py 的 --bundle_branch 与自动探测采用同样的取值。
+function(oam_bundle_target_branch RESULT_VAR)
+    set(_target "${OAM_BUNDLE_BRANCH}")
+    if(NOT _target STREQUAL "")
+        # 显式指定的分支原样使用，取值不合法时由后面的白名单校验报错（原有行为）。
+        set(${RESULT_VAR} "${_target}" PARENT_SCOPE)
+        return()
+    endif()
+    # 编译作业导出的是 target_branch，UT 作业导出的是 TARGET_BRANCH，两个都识别。
+    # 流水线导出的是目标分支名，可能带 -beta.N 后缀（如 9.1.0-beta.3）。先按与血缘探测
+    # 相同的规则归一化，再判断能否直接使用：属于映射表中的发布线或白名单中的分支时以它为准，
+    # 否则不看环境变量，继续按当前分支名和血缘探测，与不带环境变量时一致。
+    set(_env_target "$ENV{target_branch}")
+    if(_env_target STREQUAL "")
+        set(_env_target "$ENV{TARGET_BRANCH}")
+    endif()
+    if(NOT _env_target STREQUAL "")
+        if(_env_target IN_LIST OAM_BUNDLE_PINNED_LINES)
+            set(${RESULT_VAR} "${_env_target}" PARENT_SCOPE)
+            return()
+        endif()
+        if(_env_target MATCHES "${OAM_BUNDLE_RELEASE_REF_REGEX}")
+            string(REGEX REPLACE "-beta\\.[0-9]+$" "" _env_target "${_env_target}")
+        endif()
+        if(_env_target IN_LIST OAM_BUNDLE_KNOWN_BRANCHES)
+            set(${RESULT_VAR} "${_env_target}" PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+    if(NOT GIT_EXECUTABLE)
+        find_package(Git QUIET)
+    endif()
+    if(NOT GIT_EXECUTABLE)
+        find_program(GIT_EXECUTABLE git)
+    endif()
+    if(GIT_EXECUTABLE)
+        set(_rc 1)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" rev-parse --abbrev-ref HEAD
+            WORKING_DIRECTORY "${OAM_TOOLS_DIR}"
+            OUTPUT_VARIABLE _head
+            RESULT_VARIABLE _rc
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+        if(_rc EQUAL 0 AND _head IN_LIST OAM_BUNDLE_PINNED_LINES)
+            set(${RESULT_VAR} "${_head}" PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+    oam_resolve_bundle_branch(_resolved)
+    set(${RESULT_VAR} "${_resolved}" PARENT_SCOPE)
+endfunction()
+
+# 目标分支属于映射表 OAM_BUNDLE_WEEKLY_PINNED_DIRS 时，把对应的周集成包目录（如
+# 20261111_newest）写入 DIR_VAR（PARENT_SCOPE）；否则 DIR_VAR 为空。
+# 条目格式已在文件开头的派生循环中逐条校验。
+function(oam_bundle_pinned_weekly_dir BRANCH DIR_VAR)
+    set(${DIR_VAR} "" PARENT_SCOPE)
+    list(FIND OAM_BUNDLE_PINNED_LINES "${BRANCH}" _index)
+    if(_index EQUAL -1)
+        return()
+    endif()
+    list(GET OAM_BUNDLE_WEEKLY_PINNED_DIRS ${_index} _entry)
+    string(REGEX MATCH "=[0-9]+$" _date "${_entry}")
+    string(REGEX REPLACE "^=" "" _date "${_date}")
+    set(${DIR_VAR} "${_date}_newest" PARENT_SCOPE)
+endfunction()
+
 function(oam_install_bundle)
     set(_bundle_dir "${OAM_TOOLS_DIR}/bundle")
     set(_bundle_meta "${_bundle_dir}/${OAM_BUNDLE_META_NAME}")
@@ -262,7 +362,9 @@ function(oam_install_bundle)
             # 复用已有 bundle 前必须核对它来自哪个分支：从 master 构建后切到 9.1.0
             # 直接 build.sh 会命中这里，若不校验就会继续混用 master 的闭源包，
             # 这正是本改动要修的场景（连显式 --bundle_branch 也会被静默忽略）。
-            oam_resolve_bundle_branch(_bundle_branch)
+            # 特殊发布线（映射表指定的周集成包）的来源标识是发布线名，同样按此核对。
+            oam_bundle_target_branch(_bundle_branch)
+            oam_bundle_pinned_weekly_dir("${_bundle_branch}" _pinned_dir)
             if(EXISTS "${_bundle_meta}")
                 file(READ "${_bundle_meta}" _present_branch)
                 string(STRIP "${_present_branch}" _present_branch)
@@ -334,7 +436,8 @@ function(oam_install_bundle)
         if(EXISTS "${_local_tar}.branch")
             file(READ "${_local_tar}.branch" _local_tar_branch)
             string(STRIP "${_local_tar_branch}" _local_tar_branch)
-            oam_resolve_bundle_branch(_bundle_branch)
+            oam_bundle_target_branch(_bundle_branch)
+            oam_bundle_pinned_weekly_dir("${_bundle_branch}" _pinned_dir)
             if(NOT _local_tar_branch STREQUAL _bundle_branch)
                 message(FATAL_ERROR
                     "local bundle tarball branch mismatch: ${_local_tar} is from "
@@ -355,10 +458,12 @@ function(oam_install_bundle)
     else()
         # 仅在确需下载时才解析分支：bundle 已就绪或命中本地预置包时不会走到这里，
         # 从而避免无谓的 git 探测，以及"有缓存却因分支校验失败"的误报。
-        oam_resolve_bundle_branch(_bundle_branch)
+        oam_bundle_target_branch(_bundle_branch)
+        oam_bundle_pinned_weekly_dir("${_bundle_branch}" _pinned_dir)
         # 白名单硬校验：拼出的分支若 OBS 上没有对应包，立即报错，
         # 避免下载到 403 空包后把失败推迟到后续 install() 阶段更难定位。
-        if(NOT _bundle_branch IN_LIST OAM_BUNDLE_KNOWN_BRANCHES)
+        # 目标分支属于映射表（特殊发布线）时固定使用指定的周集成包目录，不需要按分支名做白名单校验。
+        if(_pinned_dir STREQUAL "" AND NOT _bundle_branch IN_LIST OAM_BUNDLE_KNOWN_BRANCHES)
             string(REPLACE ";" ", " _known "${OAM_BUNDLE_KNOWN_BRANCHES}")
             # 提示里逐个列出 --bundle_branch=<name>，不用 <...> 包裹取值列表：
             # 尖括号是 shell 重定向元字符，用户整行复制到终端会被解析为重定向而报错。
@@ -376,7 +481,10 @@ function(oam_install_bundle)
         # master 分支优先取 ascend-cann bucket 按最近周三日期命名的集成包，
         # 取不到再回退同 bucket 中按同一规则命名的上一周目录；发布线分支仍走原地址。
         set(_urls "")
-        if(_bundle_branch STREQUAL "master")
+        if(NOT _pinned_dir STREQUAL "")
+            list(APPEND _urls
+                "${OAM_BUNDLE_WEEKLY_BASE_URL}/${_pinned_dir}/${_release_tar_name}|weekly ${_pinned_dir}")
+        elseif(_bundle_branch STREQUAL "master")
             oam_recent_wednesday(_wed)
             oam_previous_wednesday(_prev_wed)
             list(APPEND _urls

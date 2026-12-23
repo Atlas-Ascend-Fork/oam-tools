@@ -26,6 +26,7 @@ cmake 部分不做字符串匹配，而是真正跑 cmake 求值 oam_resolve_bun
 这样 ahead-count 探测、白名单校验等逻辑的实际行为才被覆盖。
 """
 
+import os
 import re
 import runpy
 import shutil
@@ -357,7 +358,15 @@ def test_existing_bundle_dir_branch_is_verified():
     )
     assert skip_block is not None, "应有 bundle 已存在时跳过下载的分支"
     body = skip_block.group("body")
-    assert "oam_resolve_bundle_branch" in body, "复用已有 bundle 前应先解析目标分支"
+    assert "oam_bundle_target_branch" in body, "复用已有 bundle 前应先解析目标分支"
+    target_branch = re.search(
+        r"^function\(oam_bundle_target_branch\b.*?^endfunction\(\)",
+        content,
+        re.M | re.S,
+    )
+    assert target_branch and "oam_resolve_bundle_branch" in target_branch.group(), (
+        "没有显式指定分支时，目标分支应按 git 血缘探测解析"
+    )
     assert "existing bundle at" in body and "FATAL_ERROR" in body, (
         "已有 bundle 分支与目标分支不一致时应在配置阶段报错"
     )
@@ -492,3 +501,260 @@ def test_cann_cmake_066_syncs_fetch_script_and_docs():
     assert "pkg/makeself-2.5.0.patch" not in downloader
     assert "pkg/backport-CVE-2025-0838.patch" not in downloader
     assert "both patches" not in zh
+
+
+# ------------------------------------- 特殊发布线的闭源包映射（与 install_bundle.cmake 同步）
+
+
+def _download_libs():
+    return runpy.run_path(str(REPO_ROOT / "cmake" / "download_libs.py"))
+
+
+def _git_repo_with_remote_refs(tmp_path, refs):
+    """建一个临时 git 仓，并在 refs/remotes/ 下造出指定的远端分支。"""
+    subprocess.run([GIT, "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run([GIT, "config", "user.email", "t@t"], cwd=tmp_path, check=True)
+    subprocess.run([GIT, "config", "user.name", "t"], cwd=tmp_path, check=True)
+    (tmp_path / "f").write_text("1", encoding="utf-8")
+    subprocess.run([GIT, "add", "."], cwd=tmp_path, check=True)
+    subprocess.run([GIT, "commit", "-qm", "base"], cwd=tmp_path, check=True)
+    for ref in refs:
+        subprocess.run(
+            [GIT, "update-ref", f"refs/remotes/{ref}", "HEAD"], cwd=tmp_path, check=True
+        )
+
+
+@pytest.mark.skipif(not GIT, reason="git is required")
+def test_pinned_release_line_is_detected_without_explicit_branch(tmp_path, monkeypatch):
+    # 不带 --bundle_branch 时，9.3.0-beta.3 的检出不能被归一成 9.3.0 后回退 master。
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git_repo_with_remote_refs(repo, ("origin/9.3.0-beta.3",))
+    monkeypatch.chdir(repo)
+    # 流水线的 UT 作业会导出目标分支环境变量，这里验证的是不带环境变量时的探测。
+    monkeypatch.delenv("target_branch", raising=False)
+    monkeypatch.delenv("TARGET_BRANCH", raising=False)
+    module = _download_libs()
+    assert module["detect_bundle_branch"]() == "9.3.0-beta.3"
+    assert module["resolve_bundle_branch"]() == "9.3.0-beta.3"
+
+
+@pytest.mark.parametrize(
+    "name, value, expected",
+    [
+        ("TARGET_BRANCH", "master", "master"),
+        ("target_branch", "9.1.0-beta.3", "9.1.0"),
+        ("TARGET_BRANCH", "9.3.0-beta.3", "9.3.0-beta.3"),
+        # 不可用的取值（OBS 上没有包的分支）不看环境变量，交给 git 探测。
+        ("TARGET_BRANCH", "9.2.0", None),
+    ],
+)
+@pytest.mark.skipif(not GIT, reason="git is required")
+def test_env_target_branch_is_normalized_before_use(
+    tmp_path, monkeypatch, name, value, expected
+):
+    # 与 install_bundle.cmake 的 oam_bundle_target_branch 采用同一规则。
+    for key in ("target_branch", "TARGET_BRANCH"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv(name, value)
+    module = _download_libs()
+    assert module["env_bundle_branch"]() == expected
+    # 可用的取值要真正接到 resolve_bundle_branch() 上，并且优先于 git 探测：
+    # 仓库里只有 origin/master，探测的结果是 master，环境变量给出的是另一个分支。
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    _git_repo_with_remote_refs(repo, ("origin/master",))
+    monkeypatch.chdir(repo)
+    resolved = module["resolve_bundle_branch"]()
+    assert resolved == (expected if expected else "master")
+
+
+@pytest.mark.skipif(not GIT, reason="git is required")
+def test_pinned_release_line_is_resolved_from_current_branch_name(
+    tmp_path, monkeypatch
+):
+    # 直接在 9.3.0-beta.3 分支上预置，本地没有该发布线的远端分支可比时，按当前分支名命中，
+    # 与 install_bundle.cmake 的 oam_bundle_target_branch 一致。
+    for key in ("target_branch", "TARGET_BRANCH"):
+        monkeypatch.delenv(key, raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    _git_repo_with_remote_refs(repo, ("origin/master",))
+    subprocess.run([GIT, "checkout", "-q", "-b", "9.3.0-beta.3"], cwd=repo, check=True)
+    monkeypatch.chdir(repo)
+    module = _download_libs()
+    assert module["detect_bundle_branch"]() == "master"
+    assert module["resolve_bundle_branch"]() == "9.3.0-beta.3"
+
+
+def test_bundle_urls_use_pinned_weekly_dir():
+    module = _download_libs()
+    base = "https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/20261111_newest"
+    assert [url for (url,) in module["bundle_urls"]("9.3.0-beta.3")] == [
+        f"{base}/cann-oam-tools-release-x86_64.tar.gz",
+        f"{base}/cann-oam-tools-release-aarch64.tar.gz",
+    ]
+
+
+def test_prestaged_metadata_records_pinned_release_line(tmp_path):
+    module = _download_libs()
+    tar = tmp_path / "cann-oam-tools-release-x86_64.tar.gz"
+    tar.write_bytes(b"bundle")
+    module["write_bundle_branch_metadata"]("9.3.0-beta.3", [str(tar)])
+    meta = tmp_path / "cann-oam-tools-release-x86_64.tar.gz.branch"
+    # 来源标识是发布线名，联编时 install_bundle.cmake 按同一个名字校验预置包。
+    assert meta.read_text(encoding="utf-8") == "9.3.0-beta.3\n"
+
+
+# 流水线的 UT 作业会导出目标分支环境变量；cmake 侧用例都从这个基础环境出发，
+# 需要环境变量的用例自己显式设置。
+CLEAN_ENV = {
+    key: value
+    for key, value in os.environ.items()
+    if key not in ("target_branch", "TARGET_BRANCH")
+}
+
+
+def _run_pinned(tmp_path, *, variables=None, env=None, refs=(), branch=None):
+    """用 cmake -P 真正求值目标分支和映射表目录，返回 cmake 进程结果。
+
+    输出形如 "-- PINNED=<目标分支>|<周集成包目录>"。refs 用来在临时 git 仓里造出远端分支，
+    branch 用来指定当前所在的分支名。
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    _git_repo_with_remote_refs(repo, refs)
+    if branch:
+        subprocess.run([GIT, "checkout", "-q", "-b", branch], cwd=repo, check=True)
+    content = INSTALL_BUNDLE_CMAKE.read_text(encoding="utf-8")
+
+    def _function_source(name):
+        match = re.search(
+            rf"^function\({name}\b.*?^endfunction\(\)",
+            content,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert match, f"function {name} not found in install_bundle.cmake"
+        return match.group()
+
+    # 只取函数定义之前的配置和三个函数，不执行文件末尾的 oam_install_bundle()。
+    driver = tmp_path / "pinned.cmake"
+    defines = "".join(f'set({k} "{v}")\n' for k, v in (variables or {}).items())
+    driver.write_text(
+        "cmake_minimum_required(VERSION 3.18)\n"
+        + content[: content.index("function(oam_resolve_bundle_branch")]
+        + "\n"
+        + "\n".join(
+            _function_source(name)
+            for name in (
+                "oam_resolve_bundle_branch",
+                "oam_bundle_target_branch",
+                "oam_bundle_pinned_weekly_dir",
+            )
+        )
+        + f'\nset(OAM_TOOLS_DIR "{repo.as_posix()}")\n'
+        + defines
+        + "oam_bundle_target_branch(_target)\n"
+        + 'oam_bundle_pinned_weekly_dir("${_target}" _dir)\n'
+        + 'message(STATUS "PINNED=${_target}|${_dir}")\n',
+        encoding="utf-8",
+    )
+    if env is None:
+        # 流水线的 UT 作业会导出目标分支环境变量；不显式传入环境时把它剔除，
+        # 否则目标分支会被环境变量直接决定，探测逻辑得不到验证。
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("target_branch", "TARGET_BRANCH")
+        }
+    return subprocess.run(
+        [CMAKE, "-P", str(driver)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+def _pinned_output(result):
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    return re.search(r"^-- PINNED=(.*)$", result.stdout, re.MULTILINE).group(1)
+
+
+@pytest.mark.skipif(not GIT or not CMAKE, reason="git and cmake are required")
+def test_pinned_dir_follows_explicit_branch_then_env(tmp_path):
+    # 仓库里离得最近的发布线是映射表中的 9.3.0-beta.3，但显式分支和环境变量是权威的。
+    refs = ("origin/9.3.0-beta.3",)
+    output = _pinned_output(
+        _run_pinned(
+            tmp_path / "explicit", variables={"OAM_BUNDLE_BRANCH": "master"}, refs=refs
+        )
+    )
+    assert output == "master|"
+    for name in ("target_branch", "TARGET_BRANCH"):
+        env = dict(CLEAN_ENV, **{name: "master"})
+        output = _pinned_output(_run_pinned(tmp_path / name, env=env, refs=refs))
+        assert output == "master|"
+    env = dict(CLEAN_ENV, target_branch="9.3.0-beta.3")
+    output = _pinned_output(_run_pinned(tmp_path / "pinned", env=env, refs=refs))
+    assert output == "9.3.0-beta.3|20261111_newest"
+    # 目标分支名带 -beta.N 后缀时先去掉后缀，再判断是否可用。
+    env = dict(CLEAN_ENV, TARGET_BRANCH="9.1.0-beta.3")
+    output = _pinned_output(
+        _run_pinned(tmp_path / "beta", env=env, refs=("origin/9.1.0-beta.3",))
+    )
+    assert output == "9.1.0|"
+    # 环境变量的取值不可用时（OBS 上没有包的分支），与不带环境变量时一样按血缘探测。
+    env = dict(CLEAN_ENV, TARGET_BRANCH="9.2.0")
+    output = _pinned_output(_run_pinned(tmp_path / "unusable", env=env, refs=refs))
+    assert output == "9.3.0-beta.3|20261111_newest"
+
+
+@pytest.mark.skipif(not GIT or not CMAKE, reason="git and cmake are required")
+def test_pinned_dir_is_detected_by_ancestry_on_feature_branches(tmp_path):
+    # 从 9.3.0-beta.3 切出的特性分支：分支名不在映射表中，按 git 血缘探测命中。
+    result = _run_pinned(tmp_path / "pinned", refs=("origin/9.3.0-beta.3",))
+    assert _pinned_output(result) == "9.3.0-beta.3|20261111_newest"
+    # 从其他发布线切出的特性分支不算命中。
+    result = _run_pinned(tmp_path / "other", refs=("origin/9.1.0-beta.3",))
+    assert _pinned_output(result) == "9.1.0|"
+
+
+@pytest.mark.skipif(not GIT or not CMAKE, reason="git and cmake are required")
+def test_pinned_dir_uses_current_branch_name_without_remote_refs(tmp_path):
+    # 直接在 9.3.0-beta.3 分支上构建，本地没有远端分支可比时，按当前分支名命中。
+    result = _run_pinned(tmp_path, refs=(), branch="9.3.0-beta.3")
+    assert _pinned_output(result) == "9.3.0-beta.3|20261111_newest"
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "9.3.0-beta.3",
+        "9.3.0-beta.3=20261111;oops",
+        "9.3.0-beta.3=2026-11-11",
+    ],
+    ids=["missing-equals", "valid-then-invalid", "bad-date"],
+)
+@pytest.mark.skipif(not CMAKE, reason="cmake is required")
+def test_invalid_mapping_entry_fails_at_configure_time(tmp_path, table):
+    # 映射表在文件开头展开分支名列表时逐条校验：缺等号、日期格式不对、合法条目后面的
+    # 非法条目，都要在配置阶段报错，不能被静默跳过后回退到 master。
+    content = INSTALL_BUNDLE_CMAKE.read_text(encoding="utf-8")
+    derive = re.search(
+        r'set\(OAM_BUNDLE_PINNED_LINES ""\).*?^endforeach\(\)',
+        content,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert derive, "install_bundle.cmake 应有从映射表派生分支名列表并校验格式的循环"
+    driver = tmp_path / "table.cmake"
+    driver.write_text(
+        "cmake_minimum_required(VERSION 3.18)\n"
+        f'set(OAM_BUNDLE_WEEKLY_PINNED_DIRS "{table}")\n' + derive.group() + "\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [CMAKE, "-P", str(driver)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0, f"非法的映射表条目没有被拒绝: {table}"
+    assert "invalid entry" in result.stdout + result.stderr

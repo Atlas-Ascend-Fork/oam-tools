@@ -263,7 +263,7 @@ Run the download script in a networked environment. This script directly downloa
 python cmake/download_libs.py
 ```
 
-Closed-source binary packages are fetched per branch. By default the script detects the release branch the current git commit belongs to (falling back to `master` when detection fails), using the same branch resolution rules as `build.sh` / `install_bundle.cmake` at build time. To prestage a specific branch, specify it explicitly with `--bundle_branch` (currently `master` or `9.1.0`; any other value fails):
+Closed-source binary packages are fetched per branch. When no branch is given, the script resolves the branch in this order: the target branch exported by the pipeline (`target_branch` or `TARGET_BRANCH`), then the current branch name when it is a special release line in the mapping table, then the release branch detected from the current git commit (falling back to `master` when detection fails), using the same branch resolution rules as `build.sh` / `install_bundle.cmake` at build time. To prestage a specific branch, specify it explicitly with `--bundle_branch` (currently `master`, `9.1.0`, or a special release line from the mapping table such as `9.3.0-beta.3`, which always prestages the `20261111_newest` weekly package; any other value fails):
 
 ```bash
 # Explicitly prestage the closed-source package for the 9.1.0 branch;
