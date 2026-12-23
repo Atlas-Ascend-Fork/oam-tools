@@ -146,88 +146,6 @@ TEST_F(DRIVER_AI_DRV_API_TEST, DrvPeripheralStart)
     EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvPeripheralStart(peripheralCfg));
 }
 
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvTscpuStart)
-{
-    GlobalMockObject::verify();
-
-    analysis::dvvp::driver::DrvPeripheralProfileCfg peripheralCfg;
-    peripheralCfg.profDeviceId = 0;
-    peripheralCfg.profChannel = analysis::dvvp::driver::PROF_CHANNEL_TS_CPU;
-    peripheralCfg.profSamplePeriod = 10;
-    peripheralCfg.profDataFilePath = "/path/to/data";
-
-    std::vector<std::string> prof_events;
-    prof_events.push_back("0x11");
-
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvTscpuStart(peripheralCfg, prof_events));
-
-    EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvTscpuStart(peripheralCfg, prof_events));
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvAicoreStart)
-{
-    GlobalMockObject::verify();
-
-    analysis::dvvp::driver::DrvPeripheralProfileCfg peripheralCfg;
-    peripheralCfg.profDeviceId = 0;
-    peripheralCfg.profChannel = analysis::dvvp::driver::PROF_CHANNEL_AI_CORE;
-    peripheralCfg.profSamplePeriod = 10;
-    peripheralCfg.profDataFilePath = "/path/to/data";
-
-    std::vector<std::string> prof_events;
-    std::vector<int> prof_cores;
-    prof_events.resize(PMU_EVENT_MAX_NUM + 1);
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvAicoreStart(peripheralCfg, prof_cores, prof_events));
-    prof_events.clear();
-
-    prof_events.push_back("0x11");
-    prof_cores.push_back(0);
-
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvAicoreStart(peripheralCfg, prof_cores, prof_events));
-
-    EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvAicoreStart(peripheralCfg, prof_cores, prof_events));
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvAicoreTaskBasedStart)
-{
-    GlobalMockObject::verify();
-
-    int prof_device_id = 0;
-    analysis::dvvp::driver::AI_DRV_CHANNEL prof_channel = analysis::dvvp::driver::PROF_CHANNEL_AI_CORE;
-    std::vector<std::string> prof_events;
-    std::vector<int> prof_cores;
-    std::string prof_data_file_path = "/path/to/data";
-    prof_events.resize(PMU_EVENT_MAX_NUM + 1);
-    EXPECT_EQ(
-        PROFILING_FAILED, analysis::dvvp::driver::DrvAicoreTaskBasedStart(prof_device_id, prof_channel, prof_events));
-    prof_events.clear();
-
-    prof_events.push_back("0x11");
-
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(
-        PROFILING_FAILED, analysis::dvvp::driver::DrvAicoreTaskBasedStart(prof_device_id, prof_channel, prof_events));
-
-    EXPECT_EQ(
-        PROFILING_SUCCESS, analysis::dvvp::driver::DrvAicoreTaskBasedStart(prof_device_id, prof_channel, prof_events));
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvAicpuStart)
-{
-    GlobalMockObject::verify();
-
-    int prof_device_id = 0;
-    analysis::dvvp::driver::AI_DRV_CHANNEL prof_channel = analysis::dvvp::driver::PROF_CHANNEL_AICPU;
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvAicpuStart(prof_device_id, prof_channel));
-    EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvAicpuStart(prof_device_id, prof_channel));
-}
-
 TEST_F(DRIVER_AI_DRV_API_TEST, DrvFftsProfileStart)
 {
     GlobalMockObject::verify();
@@ -369,33 +287,6 @@ TEST_F(DRIVER_AI_DRV_API_TEST, DrvAccProfileStartCoreMask)
     EXPECT_EQ(
         PROFILING_SUCCESS,
         analysis::dvvp::driver::DrvAccProfileStart(peripheralCfg, profCores, profEvents, profCores, profEvents));
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvTsFwStart)
-{
-    GlobalMockObject::verify();
-
-    analysis::dvvp::driver::DrvPeripheralProfileCfg peripheralCfg;
-    peripheralCfg.profDeviceId = 0;
-    peripheralCfg.profChannel = analysis::dvvp::driver::PROF_CHANNEL_TS_FW;
-    peripheralCfg.profSamplePeriod = 10;
-    peripheralCfg.profDataFilePath = "/path/to/data";
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvTsFwStart(peripheralCfg, nullptr));
-
-    auto profileParams = std::make_shared<analysis::dvvp::message::ProfileParams>();
-
-    profileParams->ts_timeline = "on";
-    profileParams->ts_task_track = "on";
-    profileParams->ts_cpu_usage = "on";
-    profileParams->ai_core_status = "on";
-    profileParams->ai_vector_status = "on";
-    profileParams->taskTsfw = "on";
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvTsFwStart(peripheralCfg, profileParams));
-
-    EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvTsFwStart(peripheralCfg, profileParams));
 }
 
 TEST_F(DRIVER_AI_DRV_API_TEST, DrvStarsSocLogStart)
@@ -670,68 +561,6 @@ TEST_F(DRIVER_AI_DRV_API_TEST, DrvProfFlush)
     uint32_t bufSize = 0;
     EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvProfFlush(0U, 0U, bufSize));
 }
-//////////////////////////////////////////////////////////////////////////
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvHwtsLogStart)
-{
-    GlobalMockObject::verify();
-
-    int prof_device_id = 0;
-    analysis::dvvp::driver::AI_DRV_CHANNEL prof_channel = analysis::dvvp::driver::PROF_CHANNEL_HWTS_LOG;
-    int prof_sample_period = 10;
-    std::string prof_data_file_path = "/path/to/data";
-
-    GlobalMockObject::verify();
-
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvHwtsLogStart(prof_device_id, prof_channel));
-
-    EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvHwtsLogStart(prof_device_id, prof_channel));
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvFmkDataStart)
-{
-    GlobalMockObject::verify();
-
-    int prof_device_id = 0;
-    analysis::dvvp::driver::AI_DRV_CHANNEL prof_channel = analysis::dvvp::driver::PROF_CHANNEL_FMK;
-    int prof_sample_period = 10;
-    int real_time = 0;
-    std::string prof_data_file_path = "/path/to/data";
-    std::vector<std::string> prof_events;
-
-    prof_events.push_back("0x5b");
-
-    GlobalMockObject::verify();
-
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvFmkDataStart(prof_device_id, prof_channel));
-
-    EXPECT_EQ(PROFILING_SUCCESS, analysis::dvvp::driver::DrvFmkDataStart(prof_device_id, prof_channel));
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvL2CacheTaskStart)
-{
-    GlobalMockObject::verify();
-
-    int prof_device_id = 0;
-    analysis::dvvp::driver::AI_DRV_CHANNEL prof_channel = analysis::dvvp::driver::PROF_CHANNEL_L2_CACHE;
-
-    std::string prof_data_file_path = "/path/to/data";
-    std::vector<std::string> prof_events;
-
-    prof_events.push_back("0x5b");
-
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    EXPECT_EQ(PROFILING_FAILED, analysis::dvvp::driver::DrvL2CacheTaskStart(prof_device_id, prof_channel, prof_events));
-
-    EXPECT_EQ(
-        PROFILING_SUCCESS, analysis::dvvp::driver::DrvL2CacheTaskStart(prof_device_id, prof_channel, prof_events));
-}
-
 TEST_F(DRIVER_AI_DRV_API_TEST, DrvGetDevIdsStr)
 {
     GlobalMockObject::verify();
@@ -1022,34 +851,4 @@ TEST_F(DRIVER_AI_DRV_API_TEST, DrvGetDeviceFreq)
     EXPECT_EQ(false, analysis::dvvp::driver::DrvGetDeviceFreq(0, freq));
     EXPECT_EQ(true, analysis::dvvp::driver::DrvGetDeviceFreq(0, freq));
     EXPECT_FLOAT_EQ(1.0, std::stof(freq)); // 返回1000Khz在处理完成之后返回1Mhz
-}
-
-TEST_F(DRIVER_AI_DRV_API_TEST, DrvSocPmuTaskStartWithSmmuDFX)
-{
-    GlobalMockObject::verify();
-    constexpr uint32_t SUPPORT_SMMU_DFX_API_VERSION =
-        static_cast<uint32_t>(Analysis::Dvvp::Common::Platform::SMMU_DFX_API_VERSION);
-
-    // Part A: driver supports SMMU DFX — exercises the full pack/copy path.
-    MOCKER_CPP(&Platform::DrvGetApiVersion).stubs().will(returnValue(SUPPORT_SMMU_DFX_API_VERSION));
-    MOCKER_CPP(&Platform::GetSmmuDFXOffset).stubs().will(returnValue(0x0E78U));
-    MOCKER_CPP(&Platform::GetSmmuDFXRegMask).stubs().will(returnValue(0x3FFFFFFFU));
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_ERROR)).then(returnValue(PROF_OK));
-
-    std::string events = "SMMU_DFX:";
-    EXPECT_EQ(PROFILING_FAILED, DrvSocPmuTaskStart(0, PROF_CHANNEL_SOC_PMU, events));
-    EXPECT_EQ(PROFILING_SUCCESS, DrvSocPmuTaskStart(0, PROF_CHANNEL_SOC_PMU, events));
-
-    // Mixed events: HA + SMMU_DFX + SMMU — all three TLV segments packed.
-    events = "HA:0x00,0x81;SMMU_DFX:;SMMU:0x2,0x8a";
-    EXPECT_EQ(PROFILING_SUCCESS, DrvSocPmuTaskStart(0, PROF_CHANNEL_SOC_PMU, events));
-    GlobalMockObject::verify();
-
-    // Part B: old driver does not support SMMU DFX — segment silently dropped.
-    MOCKER_CPP(&Platform::DrvGetApiVersion).stubs().will(returnValue(SUPPORT_SMMU_DFX_API_VERSION - 1));
-    MOCKER(prof_drv_start).stubs().will(returnValue(PROF_OK));
-
-    events = "SMMU_DFX:;HA:0x00";
-    EXPECT_EQ(PROFILING_SUCCESS, DrvSocPmuTaskStart(0, PROF_CHANNEL_SOC_PMU, events));
-    GlobalMockObject::verify();
 }

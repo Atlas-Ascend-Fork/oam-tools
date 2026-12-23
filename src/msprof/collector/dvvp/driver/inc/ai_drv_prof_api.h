@@ -197,11 +197,7 @@ enum STARS_ACSQ_BITMODE {
 using AI_DRV_CHANNEL_PTR = AI_DRV_CHANNEL*;
 using PROF_POLL_INFO_PTR = struct prof_poll_info*;
 constexpr uint16_t PMU_EVENT_MAX_NUM = 8;
-constexpr uint16_t PMU_EVENT_NOC_MAX_NUM = 4;
 constexpr uint16_t ACC_PMU_EVENT_MAX_NUM = 10;
-template <typename T>
-using TEMPLATE_T_PTR = T*;
-
 using TS_PROFILE_COMMAND_TYPE_T = enum TAG_TS_PROFILE_COMMAND_TYPE {
     TS_PROFILE_COMMAND_TYPE_ACK = 0,
     TS_PROFILE_COMMAND_TYPE_PROFILING_ENABLE = 1,
@@ -214,40 +210,6 @@ using TS_PROFILE_COMMAND_TYPE_T = enum TAG_TS_PROFILE_COMMAND_TYPE {
     TS_PROFILE_COMMAND_TS_FW_MANAGEMENT_ENABLE = 0x81000001,
     TS_PROFILE_COMMAND_TS_FW_AICPU_ENABLE = 0x82000001,
     TS_PROFILE_COMMAND_TS_FW_MEMCPY_ENABLE = 0x84000001
-};
-
-using TsTsCpuProfileConfigT = struct TagTsTsCpuProfileConfig {
-    uint32_t period;
-    uint32_t event_num;
-    uint32_t event[0];
-};
-
-using TsAiCpuProfileConfigT = struct TagTsAiCpuProfileConfig {
-    uint32_t period;
-    uint32_t event_num;
-    uint32_t event[0];
-};
-
-using TsAiCoreProfileConfigT = struct TagTsAiCoreProfileConfig {
-    uint32_t type;                     // 0-task base, 1-sample base
-    uint32_t almost_full_threshold;    // sample base
-    uint32_t period;                   // sample base
-    uint32_t core_mask;                // sample base
-    uint32_t event_num;                // public
-    uint32_t event[PMU_EVENT_MAX_NUM]; // public
-    uint32_t tag;                      // 0-enable immediately, 1-enable delay
-};
-
-using TsTsFwProfileConfigT = struct TagTsTsFwProfileConfig {
-    uint32_t period;
-    uint32_t ts_task_track;    // 1-enable,2-disable
-    uint32_t ts_cpu_usage;     // 1-enable,2-disable
-    uint32_t ai_core_status;   // 1-enable,2-disable
-    uint32_t ts_timeline;      // 1-enable,2-disable
-    uint32_t ai_vector_status; // 1-enable,2-disable
-    uint32_t ts_keypoint;      // 1-enable,2-disable
-    uint32_t ts_memcpy;        // 1-enable,2-disable
-    uint32_t tsBlockdim;       // 1-enable,2-disable
 };
 
 using StarsSocLogConfigT = struct TagStarsSocLogConfig {
@@ -352,10 +314,6 @@ using BiuProfileConfigTV2 = struct TagBiuProfileConfigV2 {
 };
 #pragma pack(pop)
 
-using TsHwtsProfileConfigT = struct TagTsHwtsProfileConfig {
-    uint32_t tag; // 0-enable immediately, 1-enable delay
-};
-
 struct TagMemProfileConfig {
     uint32_t period;
     uint32_t res1;
@@ -386,45 +344,6 @@ struct TagTsHbmProfileConfig {
 struct TagLlcProfileConfig {
     uint32_t period;     // sample period
     uint32_t sampleType; // sample data type, 0 read hit rate, 1 write hit rate
-};
-
-struct TagTsL2CacheProfileConfig {
-    uint32_t eventNum;
-    uint32_t event[0];
-};
-
-enum class SocPmuTlvType {
-    SOC_PMU_PARAM_DESC = 0,
-    SOC_PMU_HA_CFG = 1,
-    SOC_PMU_SMMU_CFG = 2,
-    SOC_PMU_NOC_CFG = 3,
-    SOC_PMU_SMMU_DFX_CFG = 4,
-    SOC_PMU_CFG_RESERVE = 5
-};
-
-struct SocPmuTlvCfg {
-    uint16_t eventType;
-    uint16_t eventLen;
-};
-
-struct SocPmuConfig {
-    uint32_t eventNum;
-    uint16_t event[PMU_EVENT_MAX_NUM];
-};
-
-struct SocPmuNocConfig {
-    uint32_t nocNum;
-    uint16_t nocEvent[PMU_EVENT_NOC_MAX_NUM];
-};
-
-struct smmuDFXEventConfig {
-    uint32_t smmuOffset;
-    uint32_t regMask;
-};
-
-struct SocPmuSmmuDFXConfig {
-    uint32_t eventNum;
-    smmuDFXEventConfig smmuDFXEvent[0]; // flexible array, allocate by eventNum
 };
 
 struct DrvPeripheralProfileCfg {
@@ -462,49 +381,6 @@ struct DrvPeripheralProfileCfg {
 int32_t DrvGetChannels(struct DrvProfChannelsInfo& channels);
 int32_t DrvPeripheralStart(DrvPeripheralProfileCfg& peripheralCfg);
 
-template <typename T>
-int32_t DoProfTsCpuStart(
-    const DrvPeripheralProfileCfg& peripheralCfg, const std::vector<std::string>& profEvents, TEMPLATE_T_PTR<T> configP,
-    uint32_t configSize);
-
-int32_t DrvTscpuStart(const DrvPeripheralProfileCfg& peripheralCfg, const std::vector<std::string>& profEvents);
-
-int32_t DrvAicoreStart(
-    const DrvPeripheralProfileCfg& peripheralCfg, const std::vector<int32_t>& profCores,
-    const std::vector<std::string>& profEvents);
-
-int32_t DrvAicoreTaskBasedStart(
-    int32_t profDeviceId, AI_DRV_CHANNEL profChannel, const std::vector<std::string>& profEvents);
-
-int32_t DrvAicpuStart(uint32_t profDeviceId, AI_DRV_CHANNEL profChannel);
-
-int32_t DrvSocPmuTaskStart(int32_t profDeviceId, AI_DRV_CHANNEL profChannel, std::string& multiSocPmuEvents);
-
-size_t DrvPackSocPmuSize(const std::string& socPmuEvents);
-
-void DrvCopySocPmuParam(
-    const std::vector<std::string>& eventsList, void* configP, size_t configSize, size_t& configPos);
-void DrvCopySocPmuNocParam(
-    const std::vector<std::string>& eventsList, void* configP, size_t configSize, size_t& configPos);
-
-void DrvCopySocPmuSmmuDFXParam(void* configP, size_t configSize, size_t& configPos);
-
-void DrvCopySocPmuTlv(analysis::dvvp::driver::SocPmuTlvType type, void* configP, size_t configSize, size_t& configPos);
-
-void DrvPackSocPmuParam(const std::string& socPmuEvents, void* configP, size_t configSize, size_t& configPos);
-
-int32_t DrvL2CacheTaskStart(
-    int32_t profDeviceId, AI_DRV_CHANNEL profChannel, const std::vector<std::string>& profEvents);
-
-int32_t DrvSetTsCommandType(
-    TsTsFwProfileConfigT& configP, const SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> profileParams);
-
-int32_t DrvAdprofStart(int32_t profDeviceId, AI_DRV_CHANNEL profChannel);
-
-int32_t DrvTsFwStart(
-    const DrvPeripheralProfileCfg& peripheralCfg,
-    const SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> profileParams);
-
 int32_t DrvStarsSocLogStart(
     const DrvPeripheralProfileCfg& peripheralCfg,
     const SHARED_PTR_ALIA<analysis::dvvp::message::ProfileParams> profileParams);
@@ -518,13 +394,7 @@ int32_t DrvAccProfileStart(
     const std::vector<std::string>& aicEvents, const std::vector<int32_t>& aivCores,
     const std::vector<std::string>& aivEvents);
 
-int32_t DrvCcuStart(const int32_t deviceId, const AI_DRV_CHANNEL channelId);
-
 int32_t DrvInstrProfileStart(const uint32_t devId, const AI_DRV_CHANNEL channelId, void* userData, size_t dataSize);
-
-int32_t DrvHwtsLogStart(int32_t profDeviceId, AI_DRV_CHANNEL profChannel);
-
-int32_t DrvFmkDataStart(int32_t devId, AI_DRV_CHANNEL profChannel);
 
 int32_t DrvStart(uint32_t profDeviceId, AI_DRV_CHANNEL profChannel, prof_start_para* data);
 
