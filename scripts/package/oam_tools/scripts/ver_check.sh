@@ -16,7 +16,7 @@
 # ----------------------------------------------------------------------------
 
 req_ver_path=$1
-_CURR_PATH=$(dirname $(readlink -f $0))
+_CURR_PATH="$(dirname "$(readlink -f "$0")")"
 _DEFAULT_INSTALL_PATH="/usr/local/Ascend"
 FILE_NOT_EXIST="0x0080"
 

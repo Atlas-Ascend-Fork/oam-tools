@@ -25,7 +25,7 @@ if [ "$(id -u)" != "0" ]; then
     _DEFAULT_INSTALL_PATH="${HOME}/Ascend"
 fi
 # run package's files info
-_CURR_PATH=$(dirname $(readlink -f $0))
+_CURR_PATH="$(dirname "$(readlink -f "$0")")"
 _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
 _VERSION_INFO_FILE="${_CURR_PATH}""/../version.info"

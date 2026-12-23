@@ -21,7 +21,7 @@ FILE_READ_FAILED="0x0082"
 FILE_READ_FAILED_DES="File read failed."
 OPERATE_FAILED="0x0001"
 
-_CURR_PATH=$(dirname $(readlink -f $0))
+_CURR_PATH="$(dirname "$(readlink -f "$0")")"
 _COMMON_INC_FILE="${_CURR_PATH}/common_func.inc"
 _OPP_COMMON_FILE="${_CURR_PATH}/oam_common.sh"
 . "${_COMMON_INC_FILE}"

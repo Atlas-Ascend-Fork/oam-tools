@@ -91,9 +91,9 @@ logandprint() {
 createrelativelysoftlink() {
     local src_path_="$1"
     local dst_path_="$2"
-    local dst_parent_path_=$(dirname ${dst_path_})
+    local dst_parent_path_="$(dirname "${dst_path_}")"
     # echo "dst_parent_path_: ${dst_parent_path_}"
-    local relative_path_=$(realpath --relative-to="$dst_parent_path_" "$src_path_")
+    local relative_path_="$(realpath --relative-to="${dst_parent_path_}" "${src_path_}")"
     # echo "relative_path_: ${relative_path_}"
     if [ -L "$2" ]; then
         return 0

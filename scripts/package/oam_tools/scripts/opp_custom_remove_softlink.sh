@@ -15,7 +15,7 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
-curpath=$(dirname $(readlink -f "$0"))
+curpath="$(dirname "$(readlink -f "$0")")"
 SCENE_FILE="${curpath}""/../scene.info"
 OPP_COMMON="${curpath}""/oam_common.sh"
 common_func_path="${curpath}/common_func.inc"

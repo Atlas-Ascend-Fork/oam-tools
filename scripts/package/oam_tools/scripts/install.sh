@@ -28,7 +28,7 @@ if [ "$(id -u)" != "0" ]; then
 fi
 
 # run package's files info
-_CURR_PATH=$(dirname $(readlink -f $0))
+_CURR_PATH="$(dirname "$(readlink -f "$0")")"
 _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _INSTALL_SHELL_FILE="${_CURR_PATH}""/opp_install.sh"
 _UPGRADE_SHELL_FILE="${_CURR_PATH}""/opp_upgrade.sh"
@@ -714,13 +714,18 @@ path_version_check(){
     path_env_list="$1"
     check_opp_version_file
     ret_check_opp_version_file_name=$opp_ver_info
-    path_list=$(echo "${path_env_list}" | cut -d"=" -f2 )
-    array=$(echo ${path_list} | awk '{split($0,arr,":");for(i in arr) print arr[i]}')
-    for var in ${array}
+    path_list=$(echo "${path_env_list}" | cut -d"=" -f2- )
+    _old_ifs=$IFS
+    IFS=":"
+    set -f
+    set -- ${path_list}
+    IFS=$_old_ifs
+    set +f
+    for var in "$@"
     do
-        path_ccec_compile=$(echo ${var} | grep -w "ccec_compiler")
+        path_ccec_compile=$(printf '%s\n' "${var}" | grep -w "ccec_compiler" || true)
         if [ "${path_ccec_compile}" != "" ]; then
-            pkg_path_val=$(dirname $(dirname "${path_ccec_compile}"))
+            pkg_path_val="$(dirname "$(dirname "${path_ccec_compile}")")"
 # find run pkg name
             select_last_dir_component "${pkg_path_val}"
             ret_pkg_name_val=$last_component

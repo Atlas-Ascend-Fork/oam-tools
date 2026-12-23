@@ -15,7 +15,7 @@
 # limitations under the License.
 # ----------------------------------------------------------------------------
 
-_CURR_PATH=$(dirname $(readlink -f $0))
+_CURR_PATH="$(dirname "$(readlink -f "$0")")"
 
 # error number and description
 FILE_NOT_EXIST="0x0080"
