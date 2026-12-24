@@ -221,7 +221,6 @@ struct ProfileParams : public BaseInfo {
     std::string querySwitch;
     std::string exportSwitch;
     std::string clearSwitch;
-    std::string exportSummaryFormat;
     std::string exportType;
     std::string reportsPath;
     std::string analyzeSwitch;
@@ -333,7 +332,6 @@ struct ProfileParams : public BaseInfo {
           querySwitch("off"),
           exportSwitch("off"),
           clearSwitch("off"),
-          exportSummaryFormat(PROFILING_SUMMARY_FORMAT),
           exportType(PROFILING_EXPORT_TYPE_TEXT),
           reportsPath(""),
           analyzeSwitch("off"),

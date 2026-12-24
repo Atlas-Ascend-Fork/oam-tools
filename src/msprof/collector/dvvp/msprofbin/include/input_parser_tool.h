@@ -54,7 +54,6 @@ enum MsprofArgsType {
     ARGS_SYS_DEVICES,
     ARGS_LLC_PROFILING,
     ARGS_PYTHON_PATH,
-    ARGS_SUMMARY_FORMAT,
     ARGS_EXPORT_TYPE,
     ARGS_REPORTS,
     ARGS_MEM_SERVICEFLOW,
@@ -102,11 +101,12 @@ enum MsprofArgsType {
     ARGS_HARDWARE_MEM_SAMPLING_FREQ, // 50 1-10000 hz
     ARGS_IO_SAMPLING_FREQ,           // 100 1-100 hz
     ARGS_DVPP_FREQ,                  // 50 1-100 hz
-    ARGS_INVALID = 63,               // OsalGetOptLong will return opt = 63 for invalid argument
-    ARGS_CPU_SAMPLING_FREQ,          // 50 1-50 hz
-    ARGS_INTERCONNECTION_FREQ,       // 50 1-50 hz
-    ARGS_HOST_SYS_USAGE_FREQ,        // 50 1-50 hz
-    ARGS_SYS_LOW_POWER_FREQ,         // 10000 1-10000hz
+    ARGS_NTS_METRICS,
+    ARGS_INVALID = 63,         // OsalGetOptLong will return opt = 63 for invalid argument
+    ARGS_CPU_SAMPLING_FREQ,    // 50 1-50 hz
+    ARGS_INTERCONNECTION_FREQ, // 50 1-50 hz
+    ARGS_HOST_SYS_USAGE_FREQ,  // 50 1-50 hz
+    ARGS_SYS_LOW_POWER_FREQ,   // 10000 1-10000hz
     ARGS_EXPORT_ITERATION_ID,
     ARGS_EXPORT_MODEL_ID,
     // host
@@ -122,7 +122,6 @@ enum MsprofArgsType {
     ARGS_HOST_PMU_EVENTS,
     ARGS_HOST_PMU_OS_EVENTS,
     ARGS_HOST_PMU_INTERVAL,
-    ARGS_NTS_METRICS,
     // end
     NR_ARGS
 };
@@ -150,7 +149,6 @@ const OsalStructOption LONG_OPTIONS[] = {
     {"sys-devices", OSAL_OPTIONAL_ARG, nullptr, ARGS_SYS_DEVICES},
     {"llc-profiling", OSAL_OPTIONAL_ARG, nullptr, ARGS_LLC_PROFILING},
     {"python-path", OSAL_OPTIONAL_ARG, nullptr, ARGS_PYTHON_PATH},
-    {"summary-format", OSAL_OPTIONAL_ARG, nullptr, ARGS_SUMMARY_FORMAT},
     {"type", OSAL_OPTIONAL_ARG, nullptr, ARGS_EXPORT_TYPE},
     {"reports", OSAL_OPTIONAL_ARG, nullptr, ARGS_REPORTS},
     {"sys-mem-serviceflow", OSAL_OPTIONAL_ARG, nullptr, ARGS_MEM_SERVICEFLOW},
@@ -198,6 +196,7 @@ const OsalStructOption LONG_OPTIONS[] = {
     {"sys-hardware-mem-freq", OSAL_OPTIONAL_ARG, nullptr, ARGS_HARDWARE_MEM_SAMPLING_FREQ},
     {"sys-io-sampling-freq", OSAL_OPTIONAL_ARG, nullptr, ARGS_IO_SAMPLING_FREQ},
     {"dvpp-freq", OSAL_OPTIONAL_ARG, nullptr, ARGS_DVPP_FREQ},
+    {"nts-metrics", OSAL_REQUIRED_ARG, nullptr, ARGS_NTS_METRICS},
     {"invalid", OSAL_OPTIONAL_ARG, nullptr, ARGS_INVALID},
     {"sys-cpu-freq", OSAL_OPTIONAL_ARG, nullptr, ARGS_CPU_SAMPLING_FREQ},
     {"sys-interconnection-freq", OSAL_OPTIONAL_ARG, nullptr, ARGS_INTERCONNECTION_FREQ},
@@ -222,7 +221,6 @@ const OsalStructOption LONG_OPTIONS[] = {
     {"cpu-core-events", OSAL_OPTIONAL_ARG, nullptr, ARGS_HOST_PMU_EVENTS},
     {"os-events", OSAL_OPTIONAL_ARG, nullptr, ARGS_HOST_PMU_OS_EVENTS},
     {"event-sampling-interval", OSAL_OPTIONAL_ARG, nullptr, ARGS_HOST_PMU_INTERVAL},
-    {"nts-metrics", OSAL_REQUIRED_ARG, nullptr, ARGS_NTS_METRICS},
     // end
     {nullptr, OSAL_NO_ARG, nullptr, ARGS_HELP}};
 
@@ -260,7 +258,6 @@ private:
     int32_t CheckAiCoreMetricsValid(const struct MsprofCmdInfo& cmdInfo, int32_t opt) const;
     std::string GeneratePrompts() const;
     int32_t CheckArgsIsNumber(const struct MsprofCmdInfo& cmdInfo, int32_t opt) const;
-    int32_t CheckExportSummaryFormat(const struct MsprofCmdInfo& cmdInfo) const;
     int32_t CheckExportType(const struct MsprofCmdInfo& cmdInfo) const;
     int32_t CheckReports(const struct MsprofCmdInfo& cmdInfo) const;
     int32_t CheckMemServiceflow(const struct MsprofCmdInfo& cmdInfo) const;

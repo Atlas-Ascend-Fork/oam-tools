@@ -50,7 +50,8 @@ constexpr int32_t CPU_SAMPLING_INTERVAL_FOR_FREQ_TEN = 100;
 constexpr int32_t INVALID_FREQ_OPTION = 100;
 constexpr int32_t DYNAMIC_OUTPUT_ARG_INDEX = 2;
 constexpr int32_t DYNAMIC_APP_ARG_INDEX = 3;
-constexpr int32_t DVPP_FREQ_ARG_INDEX = 62;
+constexpr int32_t DVPP_FREQ_ARG_INDEX = 61;
+constexpr int32_t NTS_METRICS_ARG_INDEX = 62;
 constexpr int32_t INVALID_ARG_INDEX = 63;
 constexpr int32_t CPU_SAMPLING_FREQ_ARG_INDEX = 64;
 constexpr int32_t INTERCONNECTION_FREQ_ARG_INDEX = 65;
@@ -1168,15 +1169,6 @@ TEST_F(INPUT_PARSER_UTEST, CheckBaseInfo)
     configManger->Uninit();
     Platform::instance()->Uninit();
 
-    // check summary format
-    EXPECT_EQ(PROFILING_FAILED, parser.CheckExportSummaryFormat(cmdInfo));
-    cmdInfo.args[ARGS_SUMMARY_FORMAT] = "aaa";
-    EXPECT_EQ(PROFILING_FAILED, parser.CheckExportSummaryFormat(cmdInfo));
-    cmdInfo.args[ARGS_SUMMARY_FORMAT] = "csv";
-    EXPECT_EQ(PROFILING_SUCCESS, parser.CheckExportSummaryFormat(cmdInfo));
-    cmdInfo.args[ARGS_SUMMARY_FORMAT] = "json";
-    EXPECT_EQ(PROFILING_SUCCESS, parser.CheckExportSummaryFormat(cmdInfo));
-
     // check llc
     EXPECT_EQ(PROFILING_FAILED, parser.CheckLlcProfilingValid(cmdInfo));
     cmdInfo.args[ARGS_LLC_PROFILING] = "";
@@ -1361,7 +1353,6 @@ TEST_F(INPUT_PARSER_UTEST, MsprofCmdCheckValid)
     cmdInfo.args[ARGS_AIV_MODE] = "sample-baseddddd";
     cmdInfo.args[ARGS_AIC_METRICS] = "PipeUtilization";
     cmdInfo.args[ARGS_SYS_LOW_POWER] = "bb";
-    cmdInfo.args[ARGS_SUMMARY_FORMAT] = "csv";
     cmdInfo.args[ARGS_PYTHON_PATH] = "123";
     cmdInfo.args[ARGS_DYNAMIC_PROF] = "on";
     cmdInfo.args[ARGS_DYNAMIC_PROF_PID] = "123";
@@ -1372,7 +1363,6 @@ TEST_F(INPUT_PARSER_UTEST, MsprofCmdCheckValid)
     parser.MsprofCmdCheckValid(cmdInfo, ARGS_AIV_MODE);
     parser.MsprofCmdCheckValid(cmdInfo, ARGS_AIC_METRICS);
     parser.MsprofCmdCheckValid(cmdInfo, ARGS_SYS_LOW_POWER);
-    parser.MsprofCmdCheckValid(cmdInfo, ARGS_SUMMARY_FORMAT);
     parser.MsprofCmdCheckValid(cmdInfo, ARGS_PYTHON_PATH);
     EXPECT_EQ(MSPROF_DAEMON_OK, parser.MsprofCmdCheckValid(cmdInfo, ARGS_DYNAMIC_PROF));
     EXPECT_EQ(MSPROF_DAEMON_OK, parser.MsprofCmdCheckValid(cmdInfo, ARGS_DYNAMIC_PROF_PID));
@@ -1626,15 +1616,16 @@ TEST_F(INPUT_PARSER_UTEST, PreCheckSwitch310P)
 TEST_F(INPUT_PARSER_UTEST, PreCheckParamOffset)
 {
     EXPECT_EQ(DVPP_FREQ_ARG_INDEX, ARGS_DVPP_FREQ);
+    EXPECT_EQ(NTS_METRICS_ARG_INDEX, ARGS_NTS_METRICS);
     EXPECT_EQ(CPU_SAMPLING_FREQ_ARG_INDEX, ARGS_CPU_SAMPLING_FREQ);
     EXPECT_EQ(INVALID_ARG_INDEX, ARGS_INVALID);
     EXPECT_EQ(INTERCONNECTION_FREQ_ARG_INDEX, ARGS_INTERCONNECTION_FREQ);
-    EXPECT_EQ("dvpp-freq", LONG_OPTIONS[ARGS_DVPP_FREQ].name);                           // 62
+    EXPECT_EQ("dvpp-freq", LONG_OPTIONS[ARGS_DVPP_FREQ].name);                           // 61
+    EXPECT_EQ("nts-metrics", LONG_OPTIONS[ARGS_NTS_METRICS].name);                       // 62
     EXPECT_EQ("invalid", LONG_OPTIONS[ARGS_INVALID].name);                               // 63
     EXPECT_EQ("sys-cpu-freq", LONG_OPTIONS[ARGS_CPU_SAMPLING_FREQ].name);                // 64
     EXPECT_EQ("sys-interconnection-freq", LONG_OPTIONS[ARGS_INTERCONNECTION_FREQ].name); // 65
-    EXPECT_EQ("nts-metrics", LONG_OPTIONS[ARGS_NTS_METRICS].name);
-    EXPECT_EQ("aicore-shape", LONG_OPTIONS[ARGS_AICORE_SHAPE].name);
+    EXPECT_EQ("aicore-shape", LONG_OPTIONS[ARGS_AICORE_SHAPE].name);                     // 29
 }
 TEST_F(INPUT_PARSER_UTEST, CheckCmdOpTypeIsValid)
 {

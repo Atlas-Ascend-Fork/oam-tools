@@ -158,8 +158,6 @@ const std::string LLC_WRITE = "write";
 const std::string TOOL_NAME_PERF = "perf";
 const std::string TOOL_NAME_LTRACE = "ltrace";
 const std::string TOOL_NAME_IOTOP = "iotop";
-const std::string CSV_FORMAT = "csv";
-const std::string JSON_FORMAT = "json";
 const std::string TEXT_EXPORT_TYPE = "text";
 const std::string DB_EXPORT_TYPE = "db";
 // 一次性导出 timeline、summary 与 db 的导出类型，底层对应解析包的 export all 子命令。
@@ -259,21 +257,11 @@ bool InputParser::HasHelpParamOnly() const
 
 int32_t InputParser::PreCheckPlatform(int32_t opt, CONST_CHAR_PTR argv[])
 {
-    std::vector<MsprofArgsType> socBlackSwith = {ARGS_HOST_SYS,
-                                                 ARGS_HOST_SYS_PID,
-                                                 ARGS_HOST_SYS_USAGE,
-                                                 ARGS_HOST_SYS_USAGE_FREQ,
-                                                 ARGS_PARSE,
-                                                 ARGS_QUERY,
-                                                 ARGS_EXPORT,
-                                                 ARGS_EXPORT_ITERATION_ID,
-                                                 ARGS_EXPORT_MODEL_ID,
-                                                 ARGS_SUMMARY_FORMAT,
-                                                 ARGS_PYTHON_PATH,
-                                                 ARGS_ANALYZE,
-                                                 ARGS_RULE,
-                                                 ARGS_MEM_SERVICEFLOW,
-                                                 ARGS_OP_TYPE};
+    std::vector<MsprofArgsType> socBlackSwith = {
+        ARGS_HOST_SYS,        ARGS_HOST_SYS_PID, ARGS_HOST_SYS_USAGE, ARGS_HOST_SYS_USAGE_FREQ,
+        ARGS_PARSE,           ARGS_QUERY,        ARGS_EXPORT,         ARGS_EXPORT_ITERATION_ID,
+        ARGS_EXPORT_MODEL_ID, ARGS_PYTHON_PATH,  ARGS_ANALYZE,        ARGS_RULE,
+        ARGS_MEM_SERVICEFLOW, ARGS_OP_TYPE};
     Analysis::Dvvp::Common::Config::PlatformType platformType = ConfigManager::instance()->GetPlatformType();
     if (platformType < PlatformType::MINI_TYPE || platformType >= PlatformType::END_TYPE) {
         return PROFILING_FAILED;
@@ -374,7 +362,6 @@ std::vector<MsprofArgsType> InputParser::GeneratePlatSwithList() const
         ARGS_PYTHON_PATH,
         ARGS_PARSE,
         ARGS_DYNAMIC_PROF_PID,
-        ARGS_SUMMARY_FORMAT,
         ARGS_IO_PROFILING,
         ARGS_IO_SAMPLING_FREQ,
         ARGS_TASK_BLOCK,
@@ -756,9 +743,6 @@ int32_t InputParser::MsprofCmdCheckValid2(const struct MsprofCmdInfo& cmdInfo, i
             break;
         case ARGS_PYTHON_PATH:
             ret = CheckPythonPathValid(cmdInfo);
-            break;
-        case ARGS_SUMMARY_FORMAT:
-            ret = CheckExportSummaryFormat(cmdInfo);
             break;
         case ARGS_EXPORT_TYPE:
             ret = CheckExportType(cmdInfo);
@@ -1917,23 +1901,6 @@ int32_t InputParser::CheckPythonPathValid(const struct MsprofCmdInfo& cmdInfo) c
     return MSPROF_DAEMON_OK;
 }
 
-int32_t InputParser::CheckExportSummaryFormat(const struct MsprofCmdInfo& cmdInfo) const
-{
-    if (cmdInfo.args[ARGS_SUMMARY_FORMAT] == nullptr) {
-        CmdLog::CmdErrorLog("Argument --summary-format: expected one argument");
-        return MSPROF_DAEMON_ERROR;
-    }
-    params_->exportSummaryFormat = cmdInfo.args[ARGS_SUMMARY_FORMAT];
-    if (params_->exportSummaryFormat != JSON_FORMAT && params_->exportSummaryFormat != CSV_FORMAT) {
-        CmdLog::CmdErrorLog(
-            "Argument --summary-format: invalid value: %s. "
-            "Please input 'json' or 'csv'.",
-            cmdInfo.args[ARGS_SUMMARY_FORMAT]);
-        return MSPROF_DAEMON_ERROR;
-    }
-    return MSPROF_DAEMON_OK;
-}
-
 int32_t InputParser::CheckExportType(const struct MsprofCmdInfo& cmdInfo) const
 {
     if (cmdInfo.args[ARGS_EXPORT_TYPE] == nullptr) {
@@ -2554,10 +2521,6 @@ void ArgsManager::AddAnalysisArgs()
          "The export model id, only used when argument export is on, "
          "msprof will export minimum accessible model by default.",
          "-1"},
-        {"summary-format",
-         "The export summary file format, only used when argument export is on, "
-         "include csv, json, the default value is csv.",
-         "csv"},
         {"type", typeDesc, "text"},
         {"reports", "Specify the path that is used for controlling the export scope of collecting results"}};
     argsList_.insert(argsList_.end(), argsList.begin(), argsList.end());

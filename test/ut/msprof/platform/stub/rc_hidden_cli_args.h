@@ -38,8 +38,8 @@ inline const std::vector<std::string>& RcAivCliArgs()
 
 inline const std::vector<std::string>& RcAnalysisCliArgs()
 {
-    static const std::vector<std::string> args = {
-        "parse", "query", "export", "iteration-id", "model-id", "python-path", "summary-format", "analyze", "rule"};
+    static const std::vector<std::string> args = {"parse",    "query",       "export",  "iteration-id",
+                                                  "model-id", "python-path", "analyze", "rule"};
     return args;
 }
 

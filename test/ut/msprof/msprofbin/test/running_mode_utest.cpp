@@ -1620,9 +1620,6 @@ TEST_F(RUNNING_MODE_UTEST, ExportModeModeParamsCheck)
     // db 仍要求显式 --type。
     params->usedParams = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_REPORTS};
     EXPECT_EQ(PROFILING_FAILED, rMode.ModeParamsCheck());
-    // db 不产出 summary，--summary-format 仍判为无效参数。
-    params->usedParams = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_EXPORT_TYPE, ARGS_SUMMARY_FORMAT};
-    EXPECT_EQ(PROFILING_FAILED, rMode.ModeParamsCheck());
 }
 
 TEST_F(RUNNING_MODE_UTEST, ExportModeRunModeTasks)

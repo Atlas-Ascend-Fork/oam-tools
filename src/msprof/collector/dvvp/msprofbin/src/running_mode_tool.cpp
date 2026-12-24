@@ -632,8 +632,7 @@ int32_t RunningMode::RunExportDbTask(
 int32_t RunningMode::RunExportSummaryTask(
     const ExecCmdParams& execCmdParams, std::vector<std::string>& envsV, int32_t& exitCode, bool exportAllSupported)
 {
-    std::vector<std::string> argsSummaryV = {
-        analysisPath_, "export", "summary", "-dir=" + jobResultDir_, "--format=" + params_->exportSummaryFormat};
+    std::vector<std::string> argsSummaryV = {analysisPath_, "export", "summary", "-dir=" + jobResultDir_};
     if (params_->clearSwitch == "on") {
         argsSummaryV.emplace_back("--clear");
     }
@@ -707,8 +706,6 @@ int32_t RunningMode::RunExportAllTask(
     if (!params_->reportsPath.empty()) {
         argsAllV.emplace_back("-reports=" + params_->reportsPath);
     }
-    // --summary-format 仍然透传：export all 接受该参数但恒按 csv 产出 summary。
-    argsAllV.emplace_back("--format=" + params_->exportSummaryFormat);
 
     int32_t ret = analysis::dvvp::common::utils::Utils::ExecCmd(execCmdParams, argsAllV, envsV, exitCode, taskPid_);
     if (ret == PROFILING_FAILED) {
@@ -1579,7 +1576,7 @@ int32_t QueryMode::RunModeTasks()
 ExportMode::ExportMode(std::string preCheckParams, SHARED_PTR_ALIA<ProfileParams> params)
     : RunningMode(preCheckParams, "export", params)
 {
-    whiteSet_ = {ARGS_OUTPUT,      ARGS_EXPORT, ARGS_EXPORT_ITERATION_ID, ARGS_EXPORT_MODEL_ID, ARGS_SUMMARY_FORMAT,
+    whiteSet_ = {ARGS_OUTPUT,      ARGS_EXPORT, ARGS_EXPORT_ITERATION_ID, ARGS_EXPORT_MODEL_ID,
                  ARGS_PYTHON_PATH, ARGS_CLEAR,  ARGS_EXPORT_TYPE,         ARGS_REPORTS};
     neccessarySet_ = {ARGS_OUTPUT, ARGS_EXPORT};
     blackSet_ = {ARGS_QUERY, ARGS_PARSE, ARGS_ANALYZE, ARGS_RULE};
@@ -1597,8 +1594,8 @@ int32_t ExportMode::ModeParamsCheck()
         preCheckParams_ = "export and --type";
         whiteSet_ = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_EXPORT_TYPE, ARGS_PYTHON_PATH, ARGS_REPORTS};
         neccessarySet_ = {ARGS_OUTPUT, ARGS_EXPORT, ARGS_EXPORT_TYPE};
-        blackSet_ = {ARGS_QUERY,           ARGS_PARSE,          ARGS_ANALYZE, ARGS_RULE, ARGS_EXPORT_ITERATION_ID,
-                     ARGS_EXPORT_MODEL_ID, ARGS_SUMMARY_FORMAT, ARGS_CLEAR};
+        blackSet_ = {ARGS_QUERY,           ARGS_PARSE, ARGS_ANALYZE, ARGS_RULE, ARGS_EXPORT_ITERATION_ID,
+                     ARGS_EXPORT_MODEL_ID, ARGS_CLEAR};
     }
     if (CheckForbiddenParams() != PROFILING_SUCCESS || CheckNeccessaryParams() != PROFILING_SUCCESS) {
         return PROFILING_FAILED;

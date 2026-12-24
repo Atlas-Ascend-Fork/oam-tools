@@ -266,7 +266,6 @@ const char* const STORAGE_LIMIT_UNIT = "MB";
 // analysis script param
 constexpr char DEFAULT_INTERATION_ID[] = "-1";
 constexpr char DEFAULT_MODEL_ID[] = "-1";
-const char* const PROFILING_SUMMARY_FORMAT = "csv";
 const char* const PROFILING_EXPORT_TYPE_TEXT = "text";
 
 // used for init param
