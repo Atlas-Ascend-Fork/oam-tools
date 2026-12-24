@@ -290,6 +290,91 @@ def test_concurrentexe_match_two_tasks(mocker):
     assert result["5"]["is_concurrentexe"] == "1"
 
 
+def test_concurrentexe_preserves_multiple_threads_and_first_entry(mocker):
+    mocker.patch("os.path.exists", return_value=True)
+    log = (
+        "[file.cc:10]5 first taskid: 1 first streamid: 2 "
+        "second taskid: 3 second streamid: 4 isconcurrentexe: 1\n"
+        "[file.cc:11]6 first taskid: 1 first streamid: 2 "
+        "second taskid: 3 second streamid: 4 isconcurrentexe: 0\n"
+        "[file.cc:12]5 first taskid: 1 first streamid: 2 "
+        "second taskid: 3 second streamid: 4 isconcurrentexe: 0"
+    )
+    mocker.patch("ms_interface.utils.execute_command", return_value=(0, log))
+    result = AicoreErrorParser.get_is_concurrentexe_value("/p")
+    assert set(result.keys()) == {"5", "6"}
+    assert result["5"]["is_concurrentexe"] == "1"
+    assert result["6"]["is_concurrentexe"] == "0"
+
+
+def test_update_dumpinfo_for_outstanding_preserves_multiple_threads(mocker):
+    parser = AicoreErrorParser("/p")
+    mocker.patch.object(
+        parser,
+        "get_is_concurrentexe_value",
+        return_value={
+            "5": {"first": "2.1", "second": "4.3", "is_concurrentexe": "1"},
+            "6": {"first": "2.1", "second": "4.3", "is_concurrentexe": "0"},
+        },
+    )
+    mocker.patch.object(
+        parser,
+        "is_scalar_register_err",
+        side_effect=lambda tid, _rets: tid == "5",
+    )
+    dump_list = [("99", "Op.default"), ("5", "Op.4.3.dump"), ("6", "Op.2.1.dump")]
+    error_stream_task, dump_info = parser.update_dumpinfo_for_outstanding(
+        "/p", dump_list, []
+    )
+    assert error_stream_task["5"] == "4.3"
+    assert error_stream_task["6"] == "2.1"
+    assert error_stream_task["second_error_tids"] == {"5"}
+    assert error_stream_task["is_second_error"] is True
+    assert dump_info == ("5", "Op.4.3.dump")
+
+    normal_only_dump_list = [("99", "Op.default"), ("6", "Op.2.1.dump")]
+    error_stream_task2, dump_info2 = parser.update_dumpinfo_for_outstanding(
+        "/p", normal_only_dump_list, []
+    )
+    assert error_stream_task2["second_error_tids"] == {"5"}
+    assert error_stream_task2["is_second_error"] is False
+    assert dump_info2 == ("6", "Op.2.1.dump")
+
+
+def test_apply_second_error_start_pc_uses_second_error_tids():
+    error_stream_task = {
+        "5": "4.3",
+        "6": "2.1",
+        "is_second_error": True,
+        "second_error_tids": {"5"},
+    }
+    non_second_record = {
+        "thread_id": "6",
+        "start_pc": "0x1000",
+        "s_start_pc": "0x2000",
+    }
+    AicoreErrorParser._apply_second_error_start_pc(non_second_record, error_stream_task)
+    assert non_second_record["start_pc"] == "0x1000"
+
+    second_record = {
+        "thread_id": "5",
+        "start_pc": "0x1000",
+        "s_start_pc": "0x2000",
+    }
+    AicoreErrorParser._apply_second_error_start_pc(second_record, error_stream_task)
+    assert second_record["start_pc"] == "0x2000"
+
+    legacy_record = {
+        "thread_id": "6",
+        "start_pc": "0x1000",
+        "s_start_pc": "0x2000",
+    }
+    AicoreErrorParser._apply_second_error_start_pc(
+        legacy_record, {"is_second_error": True}
+    )
+    assert legacy_record["start_pc"] == "0x2000"
+
+
 def test_concurrentexe_match_too_many_tasks(mocker):
     mocker.patch("os.path.exists", return_value=True)
     log = (

@@ -761,11 +761,14 @@ class AicoreErrorParser:
 
     @staticmethod
     def _apply_second_error_start_pc(aic_err_ret, error_stream_task):
-        if (
-            "s_start_pc" in aic_err_ret.keys()
-            and error_stream_task
-            and error_stream_task["is_second_error"]
-        ):
+        is_second_err = False
+        if error_stream_task:
+            second_error_tids = error_stream_task.get("second_error_tids")
+            if second_error_tids is not None:
+                is_second_err = aic_err_ret.get("thread_id") in second_error_tids
+            else:
+                is_second_err = bool(error_stream_task.get("is_second_error"))
+        if "s_start_pc" in aic_err_ret.keys() and is_second_err:
             aic_err_ret["start_pc"] = aic_err_ret["s_start_pc"]
 
     def set_info(self, aic_err_ret, plog_path, data_name, rts_block_dim, records=None):
@@ -2482,13 +2485,11 @@ exit()"""
             stsk_stream_id,
             is_concurrentexe,
         ) in match_result:
-            if tid not in result.keys():
-                result = {
-                    tid: {
-                        "first": "{}.{}".format(ftsk_stream_id, ftsk_id),
-                        "second": "{}.{}".format(stsk_stream_id, stsk_id),
-                        "is_concurrentexe": is_concurrentexe,
-                    }
+            if tid not in result:
+                result[tid] = {
+                    "first": "{}.{}".format(ftsk_stream_id, ftsk_id),
+                    "second": "{}.{}".format(stsk_stream_id, stsk_id),
+                    "is_concurrentexe": is_concurrentexe,
                 }
         return result
 
@@ -2546,22 +2547,42 @@ exit()"""
         error_stream_task = None
         dump_data_info = dump_data_info_list[0]
         isconcurrentexe_dict = self.get_is_concurrentexe_value(plog_path)
-        for tid, task_info in isconcurrentexe_dict.items():
-            error_stream_task = {tid: task_info["first"], "is_second_error": False}
-            if int(task_info["is_concurrentexe"]) == 1 and self.is_scalar_register_err(
-                tid, aic_err_rets
-            ):
-                error_stream_task[tid] = task_info["second"]
-                error_stream_task["is_second_error"] = True
+        if isconcurrentexe_dict:
+            second_error_tids = set()
+            error_stream_task = {
+                "is_second_error": False,
+                "second_error_tids": second_error_tids,
+            }
+            for tid, task_info in isconcurrentexe_dict.items():
+                error_stream_task[tid] = task_info["first"]
+                if int(
+                    task_info["is_concurrentexe"]
+                ) == 1 and self.is_scalar_register_err(tid, aic_err_rets):
+                    error_stream_task[tid] = task_info["second"]
+                    second_error_tids.add(tid)
+                    error_stream_task["is_second_error"] = True
 
         if error_stream_task is not None:
+            second_error_tids = error_stream_task.get("second_error_tids", set())
+            matched_second = None
+            matched_normal = None
             for dump_info in dump_data_info_list:
                 thread_id, data_name = dump_info
                 if (
-                    thread_id in error_stream_task.keys()
+                    thread_id in error_stream_task
                     and error_stream_task[thread_id] in data_name
                 ):
-                    dump_data_info = dump_info
+                    if thread_id in second_error_tids:
+                        matched_second = dump_info
+                    else:
+                        matched_normal = dump_info
+            if matched_second is not None:
+                dump_data_info = matched_second
+            elif matched_normal is not None:
+                dump_data_info = matched_normal
+            error_stream_task["is_second_error"] = (
+                dump_data_info[0] in second_error_tids
+            )
 
         return error_stream_task, dump_data_info
 
