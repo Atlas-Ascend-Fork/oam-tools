@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -116,4 +117,72 @@ TEST_F(NANO_JSON_UTEST, InvalidJsonThrowsRuntimeError)
     EXPECT_THROW(NanoJson::Json json("[1,2]"), std::runtime_error);
     EXPECT_THROW(NanoJson::JsonValue value(NanoJson::JsonValueType::INVALID);
                  NanoJson::Json json(value), std::runtime_error);
+}
+
+TEST_F(NANO_JSON_UTEST, InvalidNumberThrowsRuntimeErrorInsteadOfCrashing)
+{
+    // std::stod throws std::invalid_argument / std::out_of_range, both derived from std::logic_error.
+    // Json::Parse must convert them to std::runtime_error instead of letting them escape.
+    EXPECT_THROW(NanoJson::Json json("{\"key\":1e400}"), std::runtime_error);
+    EXPECT_THROW(NanoJson::Json json("{\"key\":-1e400}"), std::runtime_error);
+    EXPECT_THROW(NanoJson::Json json("{\"key\":1abc}"), std::runtime_error);
+}
+
+TEST_F(NANO_JSON_UTEST, UintValueAboveInt32MaxIsParsed)
+{
+    const std::string text = "{\"key\":4294967295}";
+    NanoJson::Json json(text);
+    EXPECT_EQ(4294967295ULL, json["key"].GetValue<uint64_t>());
+
+    const std::string textInt64 = "{\"key\":9223372036854775807}";
+    NanoJson::Json jsonInt64(textInt64);
+    EXPECT_EQ(std::numeric_limits<int64_t>::max(), jsonInt64["key"].GetValue<int64_t>());
+}
+
+TEST_F(NANO_JSON_UTEST, NegativeIntBelowInt32MinIsParsed)
+{
+    const std::string text = "{\"key\":-2147483649}";
+    NanoJson::Json json(text);
+    EXPECT_EQ(-2147483649LL, json["key"].GetValue<int64_t>());
+
+    const std::string textMin = "{\"key\":-9223372036854775808}";
+    NanoJson::Json jsonMin(textMin);
+    EXPECT_EQ(std::numeric_limits<int64_t>::min(), jsonMin["key"].GetValue<int64_t>());
+}
+
+TEST_F(NANO_JSON_UTEST, NumberFollowedByGarbageIsStillRejected)
+{
+    // Regression guard: the integer branches must parse exactly the token std::stod recognised,
+    // so a numeric prefix followed by garbage never becomes a silently accepted value.
+    EXPECT_THROW(NanoJson::Json json("{\"key\":12abc}"), std::runtime_error);
+    EXPECT_THROW(NanoJson::Json json("{\"key\":1.5abc}"), std::runtime_error);
+}
+
+TEST_F(NANO_JSON_UTEST, ExponentWithoutFractionIsDouble)
+{
+    // 1e3 contains no '.', so it must not fall into the integer branch where stoull would
+    // consume only the "1" prefix and drop "e3".
+    const std::string positive = "{\"key\":1e3}";
+    NanoJson::Json jsonPositive(positive);
+    EXPECT_DOUBLE_EQ(1000.0, jsonPositive["key"].GetValue<double>());
+
+    const std::string negative = "{\"key\":-1e3}";
+    NanoJson::Json jsonNegative(negative);
+    EXPECT_DOUBLE_EQ(-1000.0, jsonNegative["key"].GetValue<double>());
+
+    const std::string upperCase = "{\"key\":1E3}";
+    NanoJson::Json jsonUpperCase(upperCase);
+    EXPECT_DOUBLE_EQ(1000.0, jsonUpperCase["key"].GetValue<double>());
+}
+
+TEST_F(NANO_JSON_UTEST, Uint64BoundaryIsParsed)
+{
+    const std::string maxValue = "{\"key\":18446744073709551615}";
+    NanoJson::Json jsonMax(maxValue);
+    EXPECT_EQ(std::numeric_limits<uint64_t>::max(), jsonMax["key"].GetValue<uint64_t>());
+
+    // One above UINT64_MAX: stoull throws std::out_of_range, which the integer branch
+    // catches and converts to a parse failure, so the exception must not escape.
+    const std::string overflow = "{\"key\":18446744073709551616}";
+    EXPECT_THROW(NanoJson::Json jsonOverflow(overflow), std::runtime_error);
 }

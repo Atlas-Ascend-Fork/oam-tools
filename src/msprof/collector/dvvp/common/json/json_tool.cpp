@@ -99,14 +99,23 @@ bool GetJsonBool(std::string& json, JsonValue& value)
 
 bool GetJsonNum(std::string& json, JsonValue& value)
 {
-    size_t pos;
-    double num = std::stod(json, &pos);
+    size_t pos = 0;
+    double num = 0.0;
+    try {
+        num = std::stod(json, &pos);
+    } catch (...) {
+        MSPROF_LOGE("Failed to transfer json %s to number.", json.c_str());
+        return false;
+    }
     if ((pos > 1) &&
         ((json[pos - 1] == '.') || ((json[0] == '0') && (json[1] == '0')) || (json[0] == '-' && json[1] == '.'))) {
         return false;
     }
+    // stod recognises the full JSON number token, including exponent forms such as 1e3.
+    // Any token containing '.', 'e' or 'E' must take the DOUBLE branch: stoll/stoull would
+    // only consume the integer prefix and the remainder would be silently dropped.
     for (size_t i = 0; i < pos; i++) {
-        if (json[i] == '.') {
+        if ((json[i] == '.') || (json[i] == 'e') || (json[i] == 'E')) {
             value.type = JsonValueType::DOUBLE;
             value.value.doubleValue = num;
             json = json.substr(pos);
@@ -117,7 +126,7 @@ bool GetJsonNum(std::string& json, JsonValue& value)
     if (json[0] == '-') {
         value.type = JsonValueType::INT;
         try {
-            value.value.intValue = std::stoi(json);
+            value.value.intValue = std::stoll(json.substr(0, pos));
         } catch (...) {
             MSPROF_LOGE("Failed to transfer json %s to int.", json.c_str());
             return false;
@@ -125,7 +134,7 @@ bool GetJsonNum(std::string& json, JsonValue& value)
     } else {
         value.type = JsonValueType::UINT;
         try {
-            value.value.uintValue = std::stoi(json);
+            value.value.uintValue = std::stoull(json.substr(0, pos));
         } catch (...) {
             MSPROF_LOGE("Failed to transfer json %s to uint.", json.c_str());
             return false;
