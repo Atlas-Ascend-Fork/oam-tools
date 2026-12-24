@@ -17,6 +17,7 @@
 # ----------------------------------------------------------------------------
 
 from types import SimpleNamespace
+import numpy as np
 import pytest
 from ms_interface.single_op_test_frame.common.ascend_tbe_op import AscendOpKernelRunner
 
@@ -63,3 +64,30 @@ def test_workspace_copy_failure_propagates(mocker, kernel_mock_device):
     with pytest.raises(RuntimeError, match="copy failed"):
         runner._fill_workspace(kernel, 32, [], [], "magic")
     assert kernel_mock_device.malloc.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "dtype,init_value,expected_payload",
+    [
+        ("int8", 7, bytes([7]) * 64),
+        ("float32", 0, b"\x00" * 64),
+        ("float32", 1, np.ones((16,), dtype=np.float32).tobytes()),
+    ],
+)
+def test_dynamic_workspace_uses_runtime_size_with_initializer(
+    mocker, kernel_mock_device, dtype, init_value, expected_payload
+):
+    device = kernel_mock_device
+    mocker.patch.object(AscendOpKernelRunner, "get_rts_api", return_value=device)
+    runner = AscendOpKernelRunner()
+    kernel = SimpleNamespace(
+        parameters=[{"dtype": dtype, "init_value": init_value}],
+        workspace=[-1],
+    )
+    pointers, args = [], []
+    runner._fill_workspace(kernel, 64, pointers, args, "magic")
+    assert device.malloc.call_count == 1
+    assert len(runner._kernel_params) == 1
+    assert len(pointers) == 1
+    assert len(args) == 1
+    assert device.memcpy.call_args.args[2] == expected_payload

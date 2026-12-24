@@ -494,16 +494,12 @@ class AscendOpKernelRunner:
         mode,
     ):
         for _, workspace_size in enumerate(kernel.workspace):
-            workspace_shape = 0
+            workspace_shape = workspace_size if workspace_size > 0 else workspace
             param_index = len(kernel_args)
             if (
                 param_index >= len(kernel.parameters)
                 or not kernel.parameters[param_index]
             ):
-                if workspace_size > 0:
-                    workspace_shape = workspace_size
-                else:
-                    workspace_shape = workspace
                 kernel_param = AscendOpKernelParam(
                     shape=(workspace_shape,),
                     dtype="int8",
@@ -519,7 +515,7 @@ class AscendOpKernelRunner:
                 data_dtype = kernel.parameters[param_index].get("dtype")
                 init_value = kernel.parameters[param_index].get("init_value")
                 dtype_size = dtype_trans.get_dtype_byte(data_dtype)
-                shape = (math.ceil(workspace_size / dtype_size),)
+                shape = (math.ceil(workspace_shape / dtype_size),)
                 data = (
                     np.ones(shape) * init_value if init_value else np.zeros(shape)
                 ).astype(data_dtype)
