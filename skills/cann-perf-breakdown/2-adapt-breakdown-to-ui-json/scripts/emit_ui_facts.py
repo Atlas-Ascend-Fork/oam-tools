@@ -24,6 +24,7 @@ declared `branches` this stage does not consume.
 """
 import argparse
 import json
+import math
 import os
 import sys
 from collections import Counter, defaultdict
@@ -319,6 +320,13 @@ def strip(node):
     }
 
 
+def validate_metric_inputs(parser, args):
+    if not math.isfinite(args.peak_bf16_tflops) or args.peak_bf16_tflops < 0:
+        parser.error("--peak-bf16-tflops must be finite and non-negative")
+    if args.dtype_bytes <= 0:
+        parser.error("--dtype-bytes must be positive")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="explicit breakdown config path")
@@ -333,10 +341,13 @@ def main():
                         help="device_freq.json from stage 1 device_freq.py. Supplies the "
                              "measured AI Core clock; without it every cycle-derived metric "
                              "is emitted as null rather than against an assumed frequency.")
-    parser.add_argument("--peak-bf16-tflops", type=float, default=0.0)
-    parser.add_argument("--dtype-bytes", type=int, default=2)
+    parser.add_argument("--peak-bf16-tflops", type=float, default=0.0,
+                        help="Finite, non-negative BF16 peak in TFLOPS. Set to 0 to leave MFU null.")
+    parser.add_argument("--dtype-bytes", type=int, default=2,
+                        help="Bytes per element. Must be a positive integer.")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    validate_metric_inputs(parser, args)
 
     breakdown_paths.require_breakdown_ready(
         args.breakdown, args.config, "emit_ui_facts.py")

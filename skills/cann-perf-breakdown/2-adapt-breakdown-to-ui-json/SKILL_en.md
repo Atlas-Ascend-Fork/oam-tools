@@ -229,6 +229,10 @@ Writes `<prefix>_analysis_config.json`, `<prefix>_perf_data.json`, and
 `<prefix>_timeline.json`. It refuses to run below 100% accounting coverage
 (`attributed + excluded`). Only attributed rows feed metrics and timeline events.
 
+Both scripts check metric inputs before processing. `--peak-bf16-tflops` must
+be finite and non-negative. Set it to `0` to omit the peak and report MFU as
+`null`. `--dtype-bytes` must be a positive integer.
+
 A node with zero attributed kernels is emitted into `source_only_structure` with
 a generated `reason`; replace that text with the concrete capture fact once you
 know it, because "no kernel attributed" describes the symptom, not the cause.

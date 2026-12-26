@@ -37,6 +37,25 @@ def kernel(duration=10.0, aicore=None, mac=None, mte2=None, cycles=None,
     return row
 
 
+@pytest.mark.parametrize("flag,value", [
+    ("--peak-bf16-tflops", "nan"),
+    ("--peak-bf16-tflops", "inf"),
+    ("--peak-bf16-tflops", "-1"),
+    ("--dtype-bytes", "0"),
+    ("--dtype-bytes", "-2"),
+])
+def test_invalid_metric_inputs_fail_before_reading_capture(monkeypatch, capsys, flag, value):
+    monkeypatch.setattr(sys, "argv", [
+        "emit_ui_facts.py", "--breakdown", "unused", "--nodes", "unused",
+        "--attribution", "unused", "--model-id", "demo", "--report-id", "demo",
+        "--out", "unused", flag, value,
+    ])
+    with pytest.raises(SystemExit) as exc:
+        ef.main()
+    assert exc.value.code == 2
+    assert flag in capsys.readouterr().err
+
+
 def test_reads_prefixed_csv_key_names():
     """The CSV spells these `aic_mac_ratio`/`aic_mte2_ratio`.
 

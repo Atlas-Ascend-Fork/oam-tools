@@ -78,6 +78,7 @@ STAGE3 = find_peer_skill("cann-perf-ui-json-report")
 
 sys.path.insert(0, HERE)
 import breakdown_paths  # noqa: E402
+from emit_ui_facts import validate_metric_inputs  # noqa: E402
 # Imported rather than redeclared: `build_trace_bindings.py` owns both the default slack and
 # the rule for what a usable value is, and a second copy here would let the pipeline accept a
 # tolerance the join then refuses -- or worse, default to a different number silently.
@@ -185,8 +186,10 @@ def main():
     ap.add_argument("--rename-group", action="append", default=[],
                     help="StructureKey=node-name, repeatable")
     ap.add_argument("--report-id", help="default: <model-id>/from-breakdown")
-    ap.add_argument("--peak-bf16-tflops", default="376")
-    ap.add_argument("--dtype-bytes", default="2")
+    ap.add_argument("--peak-bf16-tflops", type=float, default=376.0,
+                    help="Finite, non-negative BF16 peak in TFLOPS. Set to 0 to leave MFU null.")
+    ap.add_argument("--dtype-bytes", type=int, default=2,
+                    help="Bytes per element. Must be a positive integer.")
     ap.add_argument("--ep-rank", type=int,
                     help="expert-parallel rank of this capture. Only resolves WHICH expert "
                          "indices are resident in the expert inventory; the capture itself "
@@ -209,6 +212,7 @@ def main():
                          "known to disagree by more; widening it re-admits the ambiguity the "
                          "join exists to avoid.")
     args = ap.parse_args()
+    validate_metric_inputs(ap, args)
 
     out = os.path.abspath(args.out)
     work = os.path.join(out, "work")

@@ -40,6 +40,24 @@ def load_join_module():
     return module
 
 
+@pytest.mark.parametrize("flag,value", [
+    ("--peak-bf16-tflops", "nan"),
+    ("--peak-bf16-tflops", "-1"),
+    ("--dtype-bytes", "0"),
+    ("--dtype-bytes", "1.5"),
+])
+def test_pipeline_rejects_invalid_metrics_before_creating_output(tmp_path, flag, value):
+    out = tmp_path / "report"
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "--breakdown", str(tmp_path), "--model-id", "demo",
+         "--out", str(out), flag, value],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 2
+    assert flag in proc.stderr
+    assert not out.exists()
+
+
 def test_pipeline_resolves_peer_skills_from_its_own_collection():
     module = load_pipeline_module()
     collection = SCRIPT.parents[2].resolve()
@@ -109,7 +127,8 @@ def test_help_works_without_third_party_python_packages():
     assert "--breakdown" in proc.stdout
 
 
-def test_pipeline_checks_readiness_before_auxiliary_conversion_inputs(tmp_path):
+@pytest.mark.parametrize("peak", [None, "0", "376"])
+def test_pipeline_checks_readiness_before_auxiliary_conversion_inputs(tmp_path, peak):
     breakdown = tmp_path / "breakdown"
     breakdown.mkdir()
     out = tmp_path / "out"
@@ -120,6 +139,7 @@ def test_pipeline_checks_readiness_before_auxiliary_conversion_inputs(tmp_path):
         "--breakdown", str(breakdown),
         "--model-id", "fixture-model",
         "--out", str(out),
+        *(["--peak-bf16-tflops", peak] if peak is not None else []),
     ], capture_output=True, text=True)
 
     assert proc.returncode == 1
