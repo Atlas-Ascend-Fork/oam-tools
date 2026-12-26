@@ -14,6 +14,13 @@
     "schema_version": {
       "const": 2
     },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "structure_only"
+      ],
+      "description": "Optional Mode B marker: the config was produced from model source only and carries no runtime op bindings. Omitted for Mode A configs."
+    },
     "model_name": {
       "type": "string"
     },

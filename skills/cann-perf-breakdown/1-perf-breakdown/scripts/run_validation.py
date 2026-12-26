@@ -208,8 +208,9 @@ def run_all(config_path, raw_ops_path, manifest_path, source_dirs, mode='A',
         c, i = _run('coverage', _coverage)
         checks.append(c); all_issues.extend(i)
 
-    # sub-layer template consistency (v2 only)
-    if version == 2:
+    # sub-layer template consistency (v2 only). Mode B has no op_indices, so the
+    # op-count/length checks in check_sublayers do not apply and are skipped.
+    if version == 2 and mode != 'B':
         def _sublayers():
             # raw_ops lets SL6 count compute ops only. Without it, communication jitter in
             # one invocation reads as an architecture difference and demands a template split.
@@ -271,7 +272,12 @@ def run_all(config_path, raw_ops_path, manifest_path, source_dirs, mode='A',
             if baseline_path and os.path.exists(baseline_path):
                 with open(baseline_path, 'r', encoding='utf-8') as f:
                     baseline = json.load(f)
-                findings.extend(rc.check_regression(baseline, config))
+                reg_findings = rc.check_regression(baseline, config, mode=mode)
+                if mode == 'B':
+                    # Mode B has no op_indices/kernels: L6/L7/L8 are not comparable,
+                    # matching regression_check.py --mode B.
+                    reg_findings = [f for f in reg_findings if f['id'] not in ('L6', 'L7', 'L8')]
+                findings.extend(reg_findings)
             if manifest_path and os.path.exists(manifest_path):
                 with open(manifest_path, 'r', encoding='utf-8') as f:
                     manifest = json.load(f)

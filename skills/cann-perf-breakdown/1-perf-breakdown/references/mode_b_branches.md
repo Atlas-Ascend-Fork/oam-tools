@@ -19,86 +19,50 @@
 
 | 字段 | Mode A | Mode B |
 |---|---|---|
-| 顶层 `mode` | 不存在 | `"structure_only"` |
+| 顶层 `mode` | 不存在 | 可选 `"structure_only"`（schema 已声明该可选字段） |
 | 叶节点 `op_indices` | 必有 | **必为 `[]`**（无性能数据可绑定） |
 | 节点 `kernels` 数组 | 11 类算子必填 `shape_semantic` | **不填写**（无 raw_ops 可核对） |
-| 节点 `branches` | 不存在 | **可选**：表达静态分析无法消歧的分支 |
+| 节点 `branches` | 可选：schema v2 边式 | **可选**：与 Mode A 相同的 schema v2 边式（`name`/`kind`/`inputs`/`output`） |
 | `representative_step` | step ID（数字） | `null` |
 
 ---
 
-## branches 字段：表达多分支拓扑
+## branches 字段：显式声明非链式数据流边
 
-源码中存在条件分支但**无法仅靠静态分析判定哪条分支会执行**时（典型：MoE-vs-dense layer、sliding-vs-full attention、是否启用 MTP），在节点上加 `branches` 字段，把每条可能的分支作为一个完整子树列出。
+schema v2 中 `children` 只表达包含关系，相邻 child 不构成数据流边；残差汇合、并行支路、跳连、门控与跨调用 carry 必须在节点上用 `branches` 显式声明（完整约定见 `structure_analysis_guide.md` §C.5 与 `analysis_config_v2.schema.json` 的 `branch` 定义）。
 
-### Schema
+Mode B 沿用与 Mode A 完全相同的 schema v2 边式 `branches`，**不使用** `condition`/`children` 子树写法（schema 不接受这两个字段）：
 
 ```json
 {
-  "name": "<branch_parent_name>",
-  "semantic": "<分支语义说明>",
-  "code_ref": "<源码位置>",
-  "branches": [
-    {
-      "condition": "<判断条件，源码原文或等价 Python 表达式>",
-      "name": "<本分支名（建议直接用源码类名/函数名）>",
-      "semantic": "<本分支说明>",
-      "code_ref": "<本分支起止行>",
-      "children": [...]
-    },
-    ...
-  ]
+  "name": "attn_residual",
+  "kind": "residual",
+  "inputs": ["input_layernorm_next"],
+  "output": "post_attention_layernorm",
+  "semantic": "残差从上一调用尾部 norm 汇入 post_attention_layernorm",
+  "source_ref": "modeling.py:45"
 }
 ```
 
-### 示例
+| 字段 | 说明 |
+|---|---|
+| `name` | 边标识（必填） |
+| `kind` | `residual`（默认）/ `parallel` / `skip` / `gate` / `cross_invocation` |
+| `inputs` | 分叉点（一个或多个，必填）；可写声明节点的 bare child name，或完整节点路径（`structures/<group>/<path>` 或结构内完整路径）；顺序参与 L5 比较 |
+| `output` | 汇合点（必填），写法同 `inputs` |
+| `semantic` | 这条边在源码中的含义 |
+| `source_ref` 或 `code_ref` | 源码位置（必填其一，格式 `file:line` 或 `file:start-end`） |
+| `invocation_offset` | 仅 `kind: cross_invocation` 使用：回看多少次调用 |
 
-#### 例 1：MoE vs dense decoder layer
-
-```json
-{
-  "name": "decoder_layer_variants",
-  "semantic": "Decoder layer with MoE-vs-dense topology determined by config.use_moe",
-  "code_ref": "modeling.py:200-350",
-  "branches": [
-    {
-      "condition": "config.use_moe == True",
-      "name": "Gemma4DecoderLayer_moe",
-      "semantic": "MoE decoder layer with topK expert routing",
-      "code_ref": "modeling.py:200-280",
-      "children": [
-        {"name": "input_layernorm", "code_ref": "modeling.py:220"},
-        {"name": "self_attn", "code_ref": "modeling.py:225-260"},
-        {"name": "moe_block", "code_ref": "modeling.py:265-280", "children": [
-          {"name": "gate", "code_ref": "modeling.py:266"},
-          {"name": "experts", "code_ref": "modeling.py:268-278"}
-        ]}
-      ]
-    },
-    {
-      "condition": "config.use_moe == False",
-      "name": "Gemma4DecoderLayer_dense",
-      "semantic": "Dense decoder layer with standard MLP",
-      "code_ref": "modeling.py:285-350",
-      "children": [
-        {"name": "input_layernorm", "code_ref": "modeling.py:295"},
-        {"name": "self_attn", "code_ref": "modeling.py:300-330"},
-        {"name": "mlp", "code_ref": "modeling.py:335-345"}
-      ]
-    }
-  ]
-}
-```
-
-#### 例 2：sliding window vs full attention
+`inputs` 与 `output` 之间的兄弟节点即被绕过的部分。若一组兄弟节点并行消费同一生产者，除了 `kind: parallel` 的边，还可在其父节点上声明 `parallel_siblings`：
 
 ```json
 {
-  "name": "self_attn_variants",
-  "code_ref": "modeling.py:120-180",
+  "parallel_siblings": [
+    {"name": "experts", "members": ["shared_expert", "routed_experts"], "source_ref": "modeling.py:266"}
+  ],
   "branches": [
-    {"condition": "layer_idx in config.sliding_window_layers", "name": "self_attn_sliding", ...},
-    {"condition": "otherwise", "name": "self_attn_full", ...}
+    {"name": "shared_path", "kind": "parallel", "inputs": ["gate"], "output": "combine", "source_ref": "modeling.py:270"}
   ]
 }
 ```
@@ -110,9 +74,9 @@
 1. **读取所有模型源码**（不只是入口文件，包含被引用的子 module 文件）
 2. 识别 `ForCausalLM` 顶层类与其 `forward` 主调用链
 3. 按 `references/structure_analysis_guide.md` §A.1（节点来源）/§A.2（命名）/§A.3（边界）规则提取结构树
-4. 遇到条件分支：
+4. 遇到条件分支或非链式数据流：
    - **若静态可判定**（如 `config.num_experts > 0` 且 config 已知）→ 选定分支，正常拆树
-   - **若静态不可判定** → 用 `branches` 字段保留全部可能性
+   - **若静态不可判定** → 保留候选节点，并用 schema v2 边式 `branches`（见 `structure_analysis_guide.md` §C.5）声明连接；不要使用 schema 不接受的 `condition`/`children` 子树写法
 5. 不绑定 `op_indices`（留空数组）
 6. 不填 `kernels` 与 `shape_semantic`（无 raw_ops 可核对）
 7. 输出 `outputs/model_structure.json`
@@ -134,10 +98,13 @@ python scripts/regression_check.py --mode B \
   --new outputs/model_structure.json
 ```
 
-期望：
-- 所有 Mode A 节点路径都在 Mode B 中存在
-- Mode B 可多出 `branches` 节点（合理）
-- 不应少于 Mode A
+期望（v2 baseline 下 `--mode B` 跳过 L6/L7/L8；L1 忽略 Mode B 的顶层 `mode` 字段，其他顶层 key 仍须一致；L5 仍为软门禁）：
+- 所有 Mode A 的 `structures` 模板 key、叶节点路径、`branches` 拓扑（`name`/`kind`/`inputs`/`output`；endpoints 按结构内节点路径解析，`inputs` 保序）与 `parallel_siblings` 分组都在 Mode B 中存在
+- Mode B 不绑定 `op_indices`，因此 L5 在 `--mode B` 下不比较 Mode A 中间节点上带 `op_indices` 的路径；中间节点作为结构节点仍需保留
+- Mode B 新增的 `branches`/`parallel_siblings` 或模板会改变 L5 的 Jaccard（阈值 0.95），可能被报为 L5 软失败；`--strict-soft` 下会阻断。应确认新增项确实来自源码，或先同步补充到 baseline 再比较
+- 不应少于 Mode A，且不得删除 baseline 已有的叶节点、`branches` 或 `parallel_siblings`
+
+若通过 Step 9 统一校验入口 `run_validation.py --mode B --baseline <Mode A analysis_config.json>` 运行：`regression` 采用相同的 Mode B 语义（忽略顶层 `mode`、跳过 L6/L7/L8），并跳过依赖 `op_indices` 的子层一致性检查；顶层 `mode: "structure_only"` 为 schema 允许的可选字段。
 
 ---
 
