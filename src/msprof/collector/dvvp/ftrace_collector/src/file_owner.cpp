@@ -53,23 +53,35 @@ std::string EnvOrEmpty(const char* name)
 }
 } // namespace
 
-void GiveBackOwnership(const std::string& path)
+void GiveBackOwnership(int32_t fd)
 {
-    if (geteuid() != 0) {
+    if (fd < 0 || geteuid() != 0) {
         return; // started by the profiling user directly, nothing to hand back
     }
     // Read access is what the parser needs; the chown below additionally lets the user clean up.
-    (void)chmod(path.c_str(), kDataFileMode);
+    (void)fchmod(fd, kDataFileMode);
 
     unsigned long uid = 0;
     unsigned long gid = 0;
     if (!ParseId(EnvOrEmpty("SUDO_UID"), uid) || !ParseId(EnvOrEmpty("SUDO_GID"), gid)) {
         return; // real root without sudo: root ownership is the expected outcome
     }
-    if (chown(path.c_str(), static_cast<uid_t>(uid), static_cast<gid_t>(gid)) != 0) {
+    if (fchown(fd, static_cast<uid_t>(uid), static_cast<gid_t>(gid)) != 0) {
         // Read access is already granted by chmod above; only the convenience of the user being
         // able to delete the file is lost, which must not fail the collection.
         return;
     }
+}
+
+uid_t InvokingUid()
+{
+    if (geteuid() != 0) {
+        return getuid(); // started by the profiling user directly
+    }
+    unsigned long uid = 0;
+    if (!ParseId(EnvOrEmpty("SUDO_UID"), uid)) {
+        return 0; // real root without sudo: root is the invoking user
+    }
+    return static_cast<uid_t>(uid);
 }
 } // namespace Ftrace

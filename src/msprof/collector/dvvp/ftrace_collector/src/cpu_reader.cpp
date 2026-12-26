@@ -16,6 +16,7 @@
 #include "cpu_reader.h"
 
 #include "ftrace_path.h"
+#include "ftrace_output.h"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -110,28 +111,27 @@ bool CpuReader::OpenFiles()
         error_ = "open " + rawPath + " failed: " + strerror(errno);
         return false;
     }
-    const std::string outputPath = CanonicalizeFilePath(outputPath_);
-    outFd_ = open(outputPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, kWriterFileMode);
+    outFd_ = OpenOutputFile(outputPath_, false, kWriterFileMode);
     if (outFd_ < 0) {
         std::lock_guard<std::mutex> lock(errorMutex_);
         error_ = "open " + outputPath_ + " failed: " + strerror(errno);
         return false;
     }
-    // Running under sudo makes this file root owned; the parser that reads it later runs as the
-    // profiling user and would report "footer missing or invalid" for every cpu.
-    GiveBackOwnership(outputPath_);
     return true;
 }
 
 void CpuReader::CloseFiles()
 {
+    if (outFd_ >= 0) {
+        // Keep the file root owned while the reader is still writing it; otherwise the invoking
+        // user could rewrite an in-progress artifact. The parser only needs it after we finish.
+        GiveBackOwnership(outFd_);
+        close(outFd_);
+        outFd_ = -1;
+    }
     if (rawFd_ >= 0) {
         close(rawFd_);
         rawFd_ = -1;
-    }
-    if (outFd_ >= 0) {
-        close(outFd_);
-        outFd_ = -1;
     }
 }
 

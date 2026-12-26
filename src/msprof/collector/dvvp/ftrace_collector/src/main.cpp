@@ -45,10 +45,11 @@
 #include "securec.h"
 
 #include "cpu_reader.h"
-#include "ftrace_path.h"
 #include "file_owner.h"
 #include "ftrace_constants.h"
 #include "ftrace_log.h"
+#include "ftrace_output.h"
+#include "ftrace_path.h"
 #include "ftrace_types.h"
 #include "tracefs.h"
 
@@ -562,13 +563,14 @@ bool AppendFooter(const std::string& path, const CpuStats& stats, EndReason reas
     if (memcpy_s(buffer + crcLen, sizeof(buffer) - crcLen, &crc, sizeof(crc)) != EOK) {
         return false;
     }
-    const int32_t fd = open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, kDataFileMode);
+    const int32_t fd = OpenOutputFile(path, true, kDataFileMode);
     if (fd < 0) {
         return false;
     }
     const ssize_t written = write(fd, buffer, sizeof(buffer));
-    close(fd);
-    return written == static_cast<ssize_t>(sizeof(buffer));
+    const bool ok = written == static_cast<ssize_t>(sizeof(buffer));
+    GiveBackOwnership(fd);
+    return (close(fd) == 0) && ok;
 }
 
 // Shown in the version banner; bump together with the oam-tools package version.
@@ -826,9 +828,6 @@ int32_t WriteArtifactMeta(
         FtraceLog::Instance().Write("warn", "write trace_event_meta.json failed");
     }
     (void)TraceFs::WriteThreadMapJson(threadMapPath, MonoRawNs(), 0);
-    // Same reason as the cpu files: the parser runs as the profiling user, not as root.
-    GiveBackOwnership(metaPath);
-    GiveBackOwnership(threadMapPath);
     return EXIT_OK;
 }
 

@@ -15,10 +15,17 @@
  */
 #include <stdio.h>
 
+#include <cstdlib>
+
 #include "gtest/gtest.h"
 
 int main(int argc, char** argv)
 {
+    // Existing output files are accepted only when their owner matches the invoking uid. A test
+    // run under sudo must not inherit SUDO_UID/SUDO_GID from the outer command: all artifacts in
+    // these tests are created by the test process itself.
+    unsetenv("SUDO_UID");
+    unsetenv("SUDO_GID");
     testing::InitGoogleTest(&argc, argv);
 
     return RUN_ALL_TESTS();

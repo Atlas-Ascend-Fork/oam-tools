@@ -13,9 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <fcntl.h>
 #include <getopt.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -30,6 +33,7 @@
 #include "cpu_reader.h"
 #include "file_owner.h"
 #include "ftrace_log.h"
+#include "ftrace_output.h"
 #include "tracefs.h"
 
 // Compiled from main.cpp with __PROF_LLT (see the CMakeLists in this directory).
@@ -144,12 +148,146 @@ TEST(FtraceFileOwnerTest, KeepsWorkingForNonRootCaller)
     const std::string file = dir.At("out.bin");
     ASSERT_TRUE(WriteFile(file, "x"));
 
-    // CI runs as a regular user: GiveBackOwnership returns before chmod/chown, and a missing file
+    // CI runs as a regular user: GiveBackOwnership returns before chmod/chown, and an invalid fd
     // must stay a no-op instead of aborting.
-    Ftrace::GiveBackOwnership(file);
-    Ftrace::GiveBackOwnership(dir.At("missing.bin"));
+    const int32_t fd = open(file.c_str(), O_WRONLY | O_CLOEXEC);
+    ASSERT_GE(fd, 0);
+    Ftrace::GiveBackOwnership(fd);
+    close(fd);
+    Ftrace::GiveBackOwnership(-1);
 
     EXPECT_TRUE(fs::exists(file));
+}
+
+TEST(FtraceOutputFileTest, RejectsSymlinkLeaf)
+{
+    TempDir dir;
+    const std::string victim = dir.At("victim.conf");
+    const std::string link = dir.At("trace.cpu0.bin");
+    ASSERT_TRUE(WriteFile(victim, "IMPORTANT"));
+    std::error_code ec;
+    fs::create_symlink(victim, link, ec);
+    ASSERT_FALSE(ec);
+
+    errno = 0;
+    const int32_t fd = Ftrace::OpenOutputFile(link, false, 0644);
+    EXPECT_LT(fd, 0);
+    EXPECT_EQ(ELOOP, errno);
+    if (fd >= 0) {
+        close(fd);
+    }
+    EXPECT_EQ("IMPORTANT", ReadBack(victim));
+    EXPECT_TRUE(fs::is_symlink(link));
+}
+
+TEST(FtraceOutputFileTest, RejectsHardlinkLeaf)
+{
+    TempDir dir;
+    const std::string victim = dir.At("victim.conf");
+    const std::string link = dir.At("trace.cpu0.bin");
+    ASSERT_TRUE(WriteFile(victim, "IMPORTANT"));
+    std::error_code ec;
+    fs::create_hard_link(victim, link, ec);
+    ASSERT_FALSE(ec);
+
+    errno = 0;
+    const int32_t fd = Ftrace::OpenOutputFile(link, false, 0644);
+    EXPECT_LT(fd, 0);
+    EXPECT_EQ(EMLINK, errno);
+    if (fd >= 0) {
+        close(fd);
+    }
+    EXPECT_EQ("IMPORTANT", ReadBack(victim));
+}
+
+TEST(FtraceOutputFileTest, RejectsExistingFileOwnedByUnexpectedUser)
+{
+    TempDir dir;
+    const std::string path = dir.At("trace.cpu0.bin");
+    ASSERT_TRUE(WriteFile(path, "IMPORTANT"));
+    const int32_t fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
+    ASSERT_GE(fd, 0);
+
+    errno = 0;
+    EXPECT_FALSE(Ftrace::ValidateOutputFile(fd, false, static_cast<uid_t>(getuid() + 1)));
+    EXPECT_EQ(EPERM, errno);
+    close(fd);
+    EXPECT_EQ("IMPORTANT", ReadBack(path));
+}
+
+TEST(FtraceOutputFileTest, RejectsSymlinkParentDirectory)
+{
+    TempDir dir;
+    const std::string realDir = dir.At("real");
+    const std::string linkDir = dir.At("link");
+    std::error_code ec;
+    fs::create_directory(realDir, ec);
+    ASSERT_FALSE(ec);
+    fs::create_directory_symlink(realDir, linkDir, ec);
+    ASSERT_FALSE(ec);
+
+    errno = 0;
+    const int32_t fd = Ftrace::OpenOutputFile(linkDir + "/trace.cpu0.bin", false, 0644);
+    EXPECT_LT(fd, 0);
+    EXPECT_TRUE(errno == ELOOP || errno == ENOTDIR);
+    if (fd >= 0) {
+        close(fd);
+    }
+    EXPECT_FALSE(fs::exists(realDir + "/trace.cpu0.bin"));
+}
+
+TEST(FtraceOutputFileTest, RejectsFifoWithoutBlocking)
+{
+    TempDir dir;
+    const std::string path = dir.At("trace.cpu0.bin");
+    ASSERT_EQ(0, mkfifo(path.c_str(), 0644));
+
+    errno = 0;
+    const int32_t fd = Ftrace::OpenOutputFile(path, false, 0644);
+    EXPECT_LT(fd, 0);
+    if (fd >= 0) {
+        close(fd);
+    }
+    EXPECT_TRUE(errno == ENXIO || errno == EINVAL);
+}
+
+TEST(FtraceOutputFileTest, OpensFileInWriteOnlyDirectory)
+{
+    TempDir dir;
+    const std::string writeOnly = dir.At("writeonly");
+    std::error_code ec;
+    fs::create_directory(writeOnly, ec);
+    ASSERT_FALSE(ec);
+    ASSERT_EQ(0, chmod(writeOnly.c_str(), 0300));
+
+    errno = 0;
+    const int32_t fd = Ftrace::OpenOutputFile(writeOnly + "/trace.cpu0.bin", false, 0644);
+    EXPECT_GE(fd, 0);
+    if (fd >= 0) {
+        EXPECT_TRUE(Ftrace::WriteAll(fd, "ok"));
+        close(fd);
+    }
+    EXPECT_EQ(0, chmod(writeOnly.c_str(), 0700));
+    EXPECT_TRUE(fs::exists(writeOnly + "/trace.cpu0.bin"));
+}
+
+TEST(FtraceOutputFileTest, TruncatesRegularFileAndAppendsOnRequest)
+{
+    TempDir dir;
+    const std::string path = dir.At("trace.cpu0.bin");
+    ASSERT_TRUE(WriteFile(path, "stale"));
+
+    const int32_t fd = Ftrace::OpenOutputFile(path, false, 0644);
+    ASSERT_GE(fd, 0);
+    EXPECT_TRUE(Ftrace::WriteAll(fd, "fresh"));
+    close(fd);
+    EXPECT_EQ("fresh", ReadBack(path));
+
+    const int32_t appendFd = Ftrace::OpenOutputFile(path, true, 0644);
+    ASSERT_GE(appendFd, 0);
+    EXPECT_TRUE(Ftrace::WriteAll(appendFd, "-tail"));
+    close(appendFd);
+    EXPECT_EQ("fresh-tail", ReadBack(path));
 }
 
 TEST(FtraceLogTest, WritesEveryChannel)
@@ -382,4 +520,49 @@ TEST(FtraceCpuReaderTest, OutputPathFailureReportsError)
 
     EXPECT_TRUE(reader.Finished());
     EXPECT_FALSE(reader.Error().empty());
+}
+
+TEST(FtraceCpuReaderTest, SymlinkOutputIsRejected)
+{
+    TempDir dir;
+    ASSERT_TRUE(WriteFile(dir.At("per_cpu/cpu0/trace_pipe_raw"), BuildRawPage()));
+    const std::string victim = dir.At("victim.conf");
+    ASSERT_TRUE(WriteFile(victim, "IMPORTANT"));
+    std::error_code ec;
+    fs::create_symlink(victim, dir.At("cpu0.bin"), ec);
+    ASSERT_FALSE(ec);
+
+    Ftrace::CpuReader reader(0, dir.Path(), dir.At("cpu0.bin"), kPageSize, kPageDataOffset);
+    reader.Start();
+    reader.Join();
+
+    EXPECT_TRUE(reader.Finished());
+    EXPECT_FALSE(reader.Error().empty());
+    EXPECT_EQ(0U, reader.Bytes());
+    EXPECT_EQ("IMPORTANT", ReadBack(victim));
+}
+
+TEST(FtraceTraceFsTest, WritersRejectSymlinkOutput)
+{
+    TempDir dir;
+    BuildTraceTree(dir.Path());
+    const std::vector<Ftrace::EventSpec> specs{{"sched", "sched_switch"}};
+
+    const std::string metaVictim = dir.At("meta_victim");
+    ASSERT_TRUE(WriteFile(metaVictim, "IMPORTANT"));
+    const std::string meta = dir.At("trace_event_meta.json");
+    std::error_code ec;
+    fs::create_symlink(metaVictim, meta, ec);
+    ASSERT_FALSE(ec);
+    EXPECT_FALSE(Ftrace::TraceFs::WriteEventMetaJson(dir.Path(), specs, kPageSize, kPageDataOffset, meta));
+    EXPECT_EQ("IMPORTANT", ReadBack(metaVictim));
+
+    const std::string threadVictim = dir.At("thread_victim");
+    ASSERT_TRUE(WriteFile(threadVictim, "IMPORTANT"));
+    const std::string threads = dir.At("thread_map.json");
+    ec.clear();
+    fs::create_symlink(threadVictim, threads, ec);
+    ASSERT_FALSE(ec);
+    EXPECT_FALSE(Ftrace::TraceFs::WriteThreadMapJson(threads, 1, 2));
+    EXPECT_EQ("IMPORTANT", ReadBack(threadVictim));
 }

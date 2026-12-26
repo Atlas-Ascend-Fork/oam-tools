@@ -16,14 +16,23 @@
 #ifndef MSPROF_FTRACE_COLLECTOR_FILE_OWNER_H
 #define MSPROF_FTRACE_COLLECTOR_FILE_OWNER_H
 
+#include <sys/types.h>
+
+#include <cstdint>
 #include <string>
 
 namespace Ftrace {
 // The collector is started through sudo, so every artifact it creates belongs to root, but the
 // artifacts are parsed later by the unprivileged profiling process. A root owned 0600 cpu file
 // makes the parser fail to open it and report "footer missing or invalid" for every cpu, so the
-// ownership of each created file is handed back to the user that started the profiling.
-void GiveBackOwnership(const std::string& path);
+// ownership of each already validated output fd is handed back to the user that started the
+// profiling. Taking an fd instead of a path keeps the chmod/chown from resolving a path that can
+// be swapped for a symlink between the safe open and the ownership change.
+void GiveBackOwnership(int32_t fd);
+
+// The uid of the user that started the profiling: SUDO_UID when the collector runs as root through
+// sudo, the real uid otherwise. Existing output files may only be overwritten by that user.
+uid_t InvokingUid();
 } // namespace Ftrace
 
 #endif // MSPROF_FTRACE_COLLECTOR_FILE_OWNER_H

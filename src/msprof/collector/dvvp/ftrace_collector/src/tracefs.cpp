@@ -25,12 +25,15 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <ostream>
 #include <sstream>
 
 #include "securec.h"
 
+#include "file_owner.h"
 #include "ftrace_constants.h"
 #include "ftrace_log.h"
+#include "ftrace_output.h"
 
 namespace Ftrace {
 namespace {
@@ -105,6 +108,16 @@ bool IsFile(const std::string& path)
 {
     struct stat st {};
     return (stat(path.c_str(), &st) == 0) && S_ISREG(st.st_mode);
+}
+
+bool WriteOutputText(const std::string& path, const std::string& content)
+{
+    const int32_t fd = OpenOutputFile(path, false, kDataFileMode);
+    if (fd < 0) {
+        return false;
+    }
+    const bool ok = WriteAll(fd, content);
+    return FinishOutputFile(fd, ok);
 }
 } // namespace
 
@@ -370,7 +383,7 @@ std::string TraceFs::HashOf(const std::string& content)
 
 namespace {
 // "sources" lists the distinct subsystems once; "types" carries one entry per event.
-void WriteSourceList(std::ofstream& out, const std::vector<EventSpec>& specs)
+void WriteSourceList(std::ostream& out, const std::vector<EventSpec>& specs)
 {
     out << "  \"sources\": [\n";
     std::vector<std::string> systems;
@@ -390,7 +403,7 @@ void WriteSourceList(std::ofstream& out, const std::vector<EventSpec>& specs)
     out << "  ],\n  \"types\": [\n";
 }
 
-void WriteTypeList(std::ofstream& out, const std::string& root, const std::vector<EventSpec>& specs)
+void WriteTypeList(std::ostream& out, const std::string& root, const std::vector<EventSpec>& specs)
 {
     bool firstType = true;
     for (const auto& spec : specs) {
@@ -447,7 +460,7 @@ bool ReadThreadStatus(const std::string& statusPath, ThreadStatus& status)
 
 // Writes every thread of one process. ftrace's common_pid is a TID, so worker threads have to be
 // listed as well; writing them here keeps the caller a plain directory walk.
-void WriteProcessThreads(std::ofstream& out, const std::string& procDir, bool& first)
+void WriteProcessThreads(std::ostream& out, const std::string& procDir, bool& first)
 {
     const std::string taskDir = procDir + "/task";
     DIR* tasks = opendir(taskDir.c_str());
@@ -473,6 +486,31 @@ void WriteProcessThreads(std::ofstream& out, const std::string& procDir, bool& f
     closedir(tasks);
 }
 
+bool WriteOneProcEntry(int32_t fd, const struct dirent* entry, bool& first)
+{
+    if (entry->d_name[0] < '0' || entry->d_name[0] > '9') {
+        return true;
+    }
+    std::ostringstream chunk;
+    WriteProcessThreads(chunk, std::string("/proc/") + entry->d_name, first);
+    return WriteAll(fd, chunk.str());
+}
+
+bool WriteProcThreads(int32_t fd, bool& first)
+{
+    DIR* proc = opendir("/proc");
+    if (proc == nullptr) {
+        return false;
+    }
+    bool ok = true;
+    struct dirent* entry = nullptr;
+    while (ok && (entry = readdir(proc)) != nullptr) {
+        ok = WriteOneProcEntry(fd, entry, first);
+    }
+    closedir(proc);
+    return ok;
+}
+
 } // namespace
 
 bool TraceFs::WriteEventMetaJson(
@@ -484,10 +522,7 @@ bool TraceFs::WriteEventMetaJson(
     std::string clock;
     (void)ReadText(root, "trace_clock", clock);
 
-    std::ofstream out(CanonicalizeFilePath(path));
-    if (!out.is_open()) {
-        return false;
-    }
+    std::ostringstream out;
     out << "{\n";
     out << "  \"clock\": \"" << JsonEscape(CLOCK_NAME) << "\",\n";
     out << "  \"pageSize\": " << pageSize << ",\n";
@@ -499,31 +534,26 @@ bool TraceFs::WriteEventMetaJson(
     WriteSourceList(out, specs);
     WriteTypeList(out, root, specs);
     out << "  ]\n}\n";
-    return out.good();
+    return WriteOutputText(path, out.str());
 }
 
 bool TraceFs::WriteThreadMapJson(const std::string& path, uint64_t snapshotStartNs, uint64_t snapshotEndNs)
 {
-    std::ofstream out(CanonicalizeFilePath(path));
-    if (!out.is_open()) {
+    const int32_t fd = OpenOutputFile(path, false, kDataFileMode);
+    if (fd < 0) {
         return false;
     }
-    out << "{\n  \"snapshotStart\": " << snapshotStartNs << ",\n  \"snapshotEnd\": " << snapshotEndNs
-        << ",\n  \"threads\": [\n";
-    DIR* proc = opendir("/proc");
-    if (proc == nullptr) {
-        return false;
-    }
+    std::ostringstream header;
+    header << "{\n  \"snapshotStart\": " << snapshotStartNs << ",\n  \"snapshotEnd\": " << snapshotEndNs
+           << ",\n  \"threads\": [\n";
+    bool ok = WriteAll(fd, header.str());
     bool first = true;
-    struct dirent* entry = nullptr;
-    while ((entry = readdir(proc)) != nullptr) {
-        if (entry->d_name[0] < '0' || entry->d_name[0] > '9') {
-            continue;
-        }
-        WriteProcessThreads(out, std::string("/proc/") + entry->d_name, first);
+    if (ok) {
+        ok = WriteProcThreads(fd, first);
     }
-    closedir(proc);
-    out << "\n  ]\n}\n";
-    return out.good();
+    if (ok) {
+        ok = WriteAll(fd, "\n  ]\n}\n");
+    }
+    return FinishOutputFile(fd, ok);
 }
 } // namespace Ftrace
