@@ -8,6 +8,9 @@ HCCL Test工具依赖MPI启动多个进程，所以需要先安装MPI软件，�
 > 以下MPI软件的相关操作仅供参考，相关步骤仅在EulerOS 2.12 SP12（aarch64架构，内核：5.10.0-136.12.0.86.h1498）的操作系统上经过验证，其他MPI版本可能存在兼容性问题，用户实际安装配置MPI时请以对应MPI版本的官方文档为准。
 
 - 如果通信网卡仅使用IPv4协议：
+    <!-- npu="960" id6 -->
+  - 针对Ascend 960DT系列产品，请安装[MPICH 4.1.3](https://www.mpich.org/static/downloads/)版本或者[Open MPI-4.1.5](https://www.open-mpi.org/software/ompi/v4.1/)版本。
+    <!-- end id6 -->
     <!-- npu="950" id1 -->
   - 针对Ascend 950PR&950DT系列产品，请安装[MPICH 4.1.3](https://www.mpich.org/static/downloads/)版本或者[Open MPI-4.1.5](https://www.open-mpi.org/software/ompi/v4.1/)版本。
     <!-- end id1 -->

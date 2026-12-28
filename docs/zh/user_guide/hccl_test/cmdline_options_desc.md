@@ -143,7 +143,7 @@
   - 仅支持通信算法的编排展开位置在AI CPU的场景。
   <!-- end id1 -->
 
-  <!-- npu="950,A3" id2 -->
+  <!-- npu="960,950,A3" id2 -->
 - **-m \<0/1>或--symmetric_memory \<0/1>**：可选，是否开启对称内存功能。
 
   单算子模式下由于输入输出buffer动态变化，所以HCCL会使用中间buffer进行中转完成集合通信，但会引入额外的内存拷贝开销。对称内存功能可以降低内存拷贝开销，直接对业务传入的内存进行操作，从而提升性能。
@@ -153,25 +153,45 @@
   - 1：开启对称内存功能。
 
   **对称内存功能生效有如下约束条件：**
-  - 仅支持Ascend 950PR&950DT系列产品、Atlas A3系列产品。
+  - 仅支持如下系列产品：
+      <!-- npu="960" id5 -->
+    - Ascend 960DT系列产品
+      <!-- end id5 -->
+      <!-- npu="950" id6 -->
+    - Ascend 950PR&950DT系列产品
+      <!-- end id6 -->
+      <!-- npu="A3" id7 -->
+    - Atlas A3系列产品
+      <!-- end id7 -->
   - 仅支持通信算子展开模式为AI CPU的场景。
+    <!-- npu="960" id10 -->
+  - 针对Ascend 960DT系列产品：
+    - 仅支持超节点内通信。
+    - 仅支持执行reduce_scatter_test、reduce_scatterv_test、all_gather_test、all_gatherv_test、all_reduce_test、alltoall_test、alltoallvc_test、broadcast_test、scatter_test、reduce_test命令。
+      关于通信算子展开模式的详细说明可参见HCCL_OP_EXPANSION_MODE环境变量。
+    - 仅支持URMA通信场景。
+    <!-- end id10 -->
+    <!-- npu="950" id8 -->
   - 针对Ascend 950PR&950DT系列产品：
     - 仅支持超节点内通信。
     - 仅支持执行reduce_scatter_test、reduce_scatterv_test、all_gather_test、all_gatherv_test、all_reduce_test、alltoall_test、alltoallvc_test、broadcast_test、scatter_test、reduce_test命令。
       关于通信算子展开模式的详细说明可参见HCCL_OP_EXPANSION_MODE环境变量。
     - 仅支持URMA通信场景。
+    <!-- end id8 -->
+    <!-- npu="A3" id9 -->
   - 针对Atlas A3系列产品：
     - 仅支持超节点内通信。
     - 仅支持执行reduce_scatter_test、all_gather_test、all_reduce_test、alltoall_test命令。
       关于通信算子展开模式的详细说明可参见HCCL_OP_EXPANSION_MODE环境变量。
     - 仅支持超节点内AI Server间使用HCCS链路进行SDMA通信的场景，不支持使用RoCE进行RDMA通信的场景（即不支持设置环境变量HCCL_INTER_HCCS_DISABLE为“TRUE”，单机场景该环境变量无效）。
     - 仅支持对称组网，即每个server内卡数相同的场景。
+    <!-- end id9 -->
 
   **注：不支持零拷贝和对称内存功能同时开启。**
   <!-- end id2 -->
 
-  <!-- npu="950" id3 -->
-- **-a \<HcclAccelerator\>或--accelerator \<HcclAccelerator\>**：可选，该参数仅支持Ascend 950PR&950DT系列产品，用于设置加速模式。
+  <!-- npu="960,950" id3 -->
+- **-a \<HcclAccelerator\>或--accelerator \<HcclAccelerator\>**：可选，用于设置加速模式。
   - default：使用默认自适应加速模式，会根据组网、数据量等情况自动选择合适的模式。
   - aicpu_ts：使用Device侧的AI CPU计算单元加速。
   - aiv：使用Device侧的Vector Core计算单元加速，大数据量情况下可能会回退到其他加速模式。
@@ -183,7 +203,13 @@
   - aiv_only：使用Device侧的AI Core计算单元加速，相较于aiv加速模式，不会发生回退情况。
   - aiv_urma：使用Device侧的Vector Core（AIV）展开，通过URMA（Unified Remote Memory Access：统一远程内存访问）直驱通信。
 
-  **注：该配置的优先级高于环境变量HCCL_OP_EXPANSION_MODE。**
+  **注：该配置仅支持如下系列产品，且优先级高于环境变量HCCL_OP_EXPANSION_MODE。**
+    <!-- npu="960" id11 -->
+  - Ascend 960DT系列产品
+    <!-- end id11 -->
+    <!-- npu="950" id12 -->
+  - Ascend 950PR&950DT系列产品
+    <!-- end id12 -->
   <!-- end id3 -->
 
   <!-- npu="A3,910b,910,310p" id4 -->

@@ -100,7 +100,7 @@
          export HCCL_TEST_USE_DEVS="4,5,6,7"
          ```
 
-        - 执行HCCL Test时采集性能数据。
+      - 执行HCCL Test时采集性能数据。
 
           ```bash
           # 取值：0|1|off|all|L0|L1，默认值为“0”（关闭）；1/all/L0/L1表示开启profiling及对应采集级别。
