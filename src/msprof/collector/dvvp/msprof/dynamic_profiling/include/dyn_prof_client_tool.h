@@ -67,12 +67,15 @@ private:
     int32_t DynProfCliConnectSocket(const int32_t cliSockFd, const std::string& srvSockDomain) const;
     void DynProfCliStopSocket(int32_t cliSockFd);
     void CheckServerPidsIfValid();
-    int TryReadInputCmd(std::string& inputCmd) const;
+    int TryReadInputCmd(std::string& inputCmd, int& waitErrno, size_t& lineLength, int& eintrCount, int& readErrno);
+    int FinishReadLine(std::string& inputCmd, size_t& lineLength, int& readErrno);
     void SetSocketTimeout();
 
     std::set<int32_t> cliSockFds_;
     std::atomic<bool> cliStarted_{false};
     std::string dynProfParams_;
+    // Bytes of the current command that arrived without a newline yet.
+    std::string inputPending_;
     std::map<DynProfCliCmd, ProcFunc> procFuncMap_;
     std::map<DynProfCliCmd, DynProfMsgType> cmdReqMap_;
     std::map<int32_t, int32_t> cliSockFdMap_;

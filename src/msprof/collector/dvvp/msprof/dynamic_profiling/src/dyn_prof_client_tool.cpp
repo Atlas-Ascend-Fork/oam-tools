@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 #include "dyn_prof_client_tool.h"
+#include "dyn_prof_read_input.h"
 #include <poll.h>
 #include <sys/socket.h>
 #include <algorithm>
@@ -53,6 +54,66 @@ using namespace Analysis::Dvvp::MsprofErrMgr;
 namespace {
 // 单调时钟毫秒值，用于计算 poll 的剩余超时预算，避免受系统时间跳变影响。
 int64_t GetMonotonicMs() { return static_cast<int64_t>(Utils::GetClockMonotonicRaw()) / DYN_PROF_NS_PER_MS; }
+
+// 真正的 read() 失败带上 ReadErrorToCode 当场保存的 errno。其它负值没有这次 read 的 errno，不能编一个。
+// 返回值不是负值时调用方继续处理这一行。
+bool ReportReadFailure(int readRet, int readErrno)
+{
+    if (readRet >= 0) {
+        return false;
+    }
+    if (readRet == DYN_PROF_READ_INPUT_READ_FAIL) {
+        MSPROF_LOGE("read stdin line failed, ret:%d, errno:%d, exit dynamic profiler client.", readRet, readErrno);
+        std::cout << std::endl;
+        CmdLog::CmdErrorLog(
+            "read stdin line failed, ret:%d, errno:%d, exit dynamic profiler client.", readRet, readErrno);
+        return true;
+    }
+    MSPROF_LOGE("read stdin line failed, ret:%d, exit dynamic profiler client.", readRet);
+    std::cout << std::endl;
+    CmdLog::CmdErrorLog("read stdin line failed, ret:%d, exit dynamic profiler client.", readRet);
+    return true;
+}
+
+// 调用方已经用 ShouldRetryReadInput 滤掉超时。其余负值都无法继续读，必须退出。
+// 等待失败和 EINTR 超限用失败点保存的 errno。行长和打断次数在返回前量好并传入。
+// read() 失败只用 ReadErrorToCode 保存的 errno，并且只在 READ_FAIL 时打印。
+bool ReportInputFault(int readRet, int waitErrno, size_t lineLength, int eintrCount, int readErrno)
+{
+    if (readRet == DYN_PROF_READ_INPUT_EOF) {
+        MSPROF_LOGI("stdin is closed, exit dynamic profiler client.");
+        std::cout << std::endl;
+        CmdLog::CmdLogNoLevel("stdin is closed, exit dynamic profiler client.");
+        return true;
+    }
+    if (readRet == DYN_PROF_READ_INPUT_ERROR) {
+        MSPROF_LOGE("wait for stdin input failed, errno:%d, exit dynamic profiler client.", waitErrno);
+        std::cout << std::endl;
+        CmdLog::CmdErrorLog("wait for stdin input failed, errno:%d, exit dynamic profiler client.", waitErrno);
+        return true;
+    }
+    if (readRet == DYN_PROF_READ_INPUT_EINTR) {
+        MSPROF_LOGE(
+            "stdin wait interrupted %d times, exceeds max %d, errno:%d, exit dynamic profiler client.", eintrCount,
+            DYN_PROF_WAIT_EINTR_MAX, waitErrno);
+        std::cout << std::endl;
+        CmdLog::CmdErrorLog(
+            "stdin wait interrupted %d times, exceeds max %d, errno:%d, exit dynamic profiler client.", eintrCount,
+            DYN_PROF_WAIT_EINTR_MAX, waitErrno);
+        return true;
+    }
+    if (readRet == DYN_PROF_READ_INPUT_TOO_LONG) {
+        MSPROF_LOGE(
+            "stdin line length %zu exceeds max %zu bytes, exit dynamic profiler client.", lineLength,
+            DYN_PROF_READ_PENDING_MAX);
+        std::cout << std::endl;
+        CmdLog::CmdErrorLog(
+            "stdin line length %zu exceeds max %zu bytes, exit dynamic profiler client.", lineLength,
+            DYN_PROF_READ_PENDING_MAX);
+        return true;
+    }
+    return ReportReadFailure(readRet, readErrno);
+}
 } // namespace
 
 void DynProfClient::SetParams(const std::string& params)
@@ -121,18 +182,32 @@ void DynProfClient::DynProfCliStopSocket(int32_t cliSockFd)
 
 bool DynProfClient::IsCliStarted() const { return cliStarted_; }
 
-int DynProfClient::TryReadInputCmd(std::string& inputCmd) const
+int DynProfClient::FinishReadLine(std::string& inputCmd, size_t& lineLength, int& readErrno)
 {
-    timeval timeout = {DYN_PROF_READ_INPUT_CMD_WAIT_TIME, 0};
-    fd_set fdSet;
-    FD_ZERO(&fdSet);
-    FD_SET(0, &fdSet);
-    if (select(1, &fdSet, nullptr, nullptr, &timeout) == 0) {
-        return -1;
+    const int readRet = ReadReadyInputLine(STDIN_FILENO, inputPending_, inputCmd, &lineLength, &readErrno);
+    if (readRet < 0) {
+        return readRet;
     }
-    (void)getline(std::cin, inputCmd);
     inputCmd = Utils::Trim(inputCmd);
-    return inputCmd.size();
+    return static_cast<int>(inputCmd.size());
+}
+
+int DynProfClient::TryReadInputCmd(
+    std::string& inputCmd, int& waitErrno, size_t& lineLength, int& eintrCount, int& readErrno)
+{
+    waitErrno = 0;
+    lineLength = 0;
+    eintrCount = 0;
+    readErrno = 0;
+    if (!HasBufferedInputLine(inputPending_)) {
+        timeval timeout = {DYN_PROF_READ_INPUT_CMD_WAIT_TIME, 0};
+        const int waitRet = WaitForInputFd(STDIN_FILENO, timeout, &eintrCount);
+        const int mapped = MapWaitResult(waitRet, waitErrno);
+        if (mapped != 0) {
+            return mapped;
+        }
+    }
+    return FinishReadLine(inputCmd, lineLength, readErrno);
 }
 
 void DynProfClient::CheckServerPidsIfValid()
@@ -186,8 +261,17 @@ void DynProfClient::Run(const error_message::ErrorManagerContext& errorContext)
         if (cliSockFds_.empty()) {
             break;
         }
-        if (TryReadInputCmd(inputCmd) < 0) {
+        int waitErrno = 0;
+        size_t lineLength = 0;
+        int eintrCount = 0;
+        int readErrno = 0;
+        const int readRet = TryReadInputCmd(inputCmd, waitErrno, lineLength, eintrCount, readErrno);
+        if (ShouldRetryReadInput(readRet)) {
             continue;
+        }
+        // 结束、等待失败或读行失败都不会自愈，再等会立刻返回并空转，直接退出。
+        if (ReportInputFault(readRet, waitErrno, lineLength, eintrCount, readErrno)) {
+            break;
         }
         if (inputCmd.empty()) {
             std::cout << "> " << std::flush;
