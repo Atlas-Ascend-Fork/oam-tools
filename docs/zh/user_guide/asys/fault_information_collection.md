@@ -41,10 +41,10 @@ asys collect --task_dir=$HOME/cache_path --tar="True" --output=$HOME/dfx_info
        ├── stackcore                // 报错触发coredump时的core文件信息
        ├── atrace                   // trace落盘信息，包括trace二进制文件解析的明文文件
        ├── system_info              // 其他模块维测信息，如事件调度模块维测信息、驱动proc日志、TEE日志等
-       ├── ub_info                  // UB（Unified Bus）维测信息；仅Ascend 950PR&950DT系列、Ascend 960DT系列环境收集
-       ├── ao_info                  // AO（Always Online）维测信息：ao_self（AO区日志）、ao_cnt（AO计数）、ao_uart（串口录音）；仅Ascend 950PR&950DT系列、Ascend 960DT系列环境收集
-       ├── ccu_info                 // CCU维测信息；仅Ascend 950PR&950DT系列、Ascend 960DT系列环境收集
-       ├── network_info             // network维测信息；仅Ascend 950PR&950DT系列、Ascend 960DT系列环境收集
+       ├── ub_info                  // UB（Unified Bus）维测信息
+       ├── ao_info                  // AO（Always Online）维测信息：ao_self（AO区日志）、ao_cnt（AO计数）、ao_uart（串口录音）
+       ├── ccu_info                 // CCU维测信息
+       ├── network_info             // network维测信息
        └── log
            ├── device
            │     ├──dev-os-{id}
@@ -58,6 +58,10 @@ asys collect --task_dir=$HOME/cache_path --tar="True" --output=$HOME/dfx_info
                 ├── cann            // 应用类日志
                 └── driver          // Host侧驱动日志
 ```
+
+<!-- npu="A3,910b,310b,310p,910" id2 -->
+对于Atlas A3系列产品、Atlas A2系列产品、Atlas 200I/500 A2推理产品、Atlas推理系列产品、Atlas训练系列产品，不支持收集ub\_info、ao\_info、ccu\_info、network\_info目录。
+<!-- end id2 -->
 
 上述system\_info、ub\_info、ao\_info、ccu\_info和network\_info目录内容的详细信息，请参见[《msnpureport工具使用指南》](https://support.huawei.com/enterprise/zh/ascend-computing/ascend-hdk-pid-252764743?category=reference-guides&subcategory=command-reference)。
 

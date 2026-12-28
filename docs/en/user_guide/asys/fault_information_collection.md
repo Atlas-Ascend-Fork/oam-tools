@@ -41,10 +41,10 @@ After the command is executed, the fault information files in  **\{output\}/asys
        ├── stackcore                // Information about the core file generated when a core dump is triggered by an error.
        ├── atrace                  // Trace flush information, including the plaintext file parsed from the trace binary file.
        ├── system_info              // Other module maintenance and test information, such as event scheduling module information, driver proc logs, and TEE logs.
-       ├── ub_info                  // UB (Unified Bus) maintenance and test information. Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
-       ├── ao_info                  // AO (Always Online) maintenance and test information: ao_self (AO logs), ao_cnt (AO counters), and ao_uart (UART recordings). Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
-       ├── ccu_info                 // CCU maintenance and test information. Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
-       ├── network_info             // network maintenance and test information. Collected only on Ascend 950PR&950DT series and Ascend 960DT series environments.
+       ├── ub_info                  // UB (Unified Bus) maintenance and test information.
+       ├── ao_info                  // AO (Always Online) maintenance and test information: ao_self (AO logs), ao_cnt (AO counters), and ao_uart (UART recordings).
+       ├── ccu_info                 // CCU maintenance and test information.
+       ├── network_info             // network maintenance and test information.
        └── log
            ├── device
            │     ├──dev-os-{id}
@@ -58,6 +58,10 @@ After the command is executed, the fault information files in  **\{output\}/asys
                 ├── cann            // Application logs.
                 └── driver          // Driver logs on the host.
 ```
+
+<!-- npu="A3,910b,310b,310p,910" id2 -->
+For Atlas A3 series products, Atlas A2 series products, Atlas 200I/500 A2 inference products, Atlas inference series products, and Atlas training series products, collecting the ub\_info, ao\_info, ccu\_info, and network\_info directories is not supported.
+<!-- end id2 -->
 
 For details about the content in the system\_info, ub\_info, ao\_info, ccu\_info, and network\_info directories, see [msnpureport Tool User Guide](https://support.huawei.com/enterprise/en/ascend-computing/ascend-hdk-pid-252764743?category=reference-guides&subcategory=command-reference).
 
