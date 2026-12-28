@@ -502,7 +502,7 @@ class DeviceInfo:
             return NOT_SUPPORT
         if not self.check_status(ret, "Get voltage info failed"):
             return NOT_SUPPORT
-        return int(p_voltage.contents.value * 0.01 * 1000)
+        return int(p_voltage.contents.value) * 10
 
     def get_device_utilization_rate(self, device_id, device_type):
         """

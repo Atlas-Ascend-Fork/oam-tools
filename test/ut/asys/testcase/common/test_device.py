@@ -468,6 +468,20 @@ class TestDevice(AssertTest):
         res = deviceinfo.get_device_voltage(0)
         self.assertTrue(res == 350)
 
+    def test_get_device_voltage_no_float_truncation(self, mocker):
+        class DrvDsmi:
+            @staticmethod
+            def dsmi_get_device_voltage(device_id, p_memory_info):
+                return 0
+
+        mocker.patch("drv.LoadSoType.get_env_type", return_value="EP")
+        mocker.patch.object(LoadSoType, "get_drvdsmi_env_type", return_value=DrvDsmi())
+        deviceinfo = DeviceInfo()
+        # 803 * 0.01V = 8.03V -> 8030 mV；int(803 * 0.01 * 1000) 的浮点截断会得到 8029
+        mocker.patch("ctypes.c_uint", return_value=ctypes.c_uint(803))
+        res = deviceinfo.get_device_voltage(0)
+        self.assertTrue(res == 8030)
+
     def test_get_device_temperature(self, mocker):
         self.assertTrue(True)
 
