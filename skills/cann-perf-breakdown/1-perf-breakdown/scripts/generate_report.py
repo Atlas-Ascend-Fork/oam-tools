@@ -20,6 +20,7 @@ import copy
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, List, Tuple
 
@@ -3607,12 +3608,58 @@ def _load_validation_gate(validation_report_path, allow_warnings):
     return ok, banner, None
 
 
+def _report_path_key(path):
+    resolved = Path(path).resolve()
+    try:
+        info = resolved.stat()
+    except FileNotFoundError:
+        return resolved
+    return info.st_dev, info.st_ino
+
+
+def _new_outputs_alias(markdown, html):
+    if not markdown or not html:
+        return False
+    first, second = Path(markdown).resolve(), Path(html).resolve()
+    if first.name.casefold() != second.name.casefold() or first.exists():
+        return False
+    if not first.parent.samefile(second.parent):
+        return False
+    with tempfile.NamedTemporaryFile(dir=first.parent, prefix="Report-") as probe:
+        path = Path(probe.name)
+        return path.with_name(path.name.swapcase()).exists()
+
+
+def _check_report_paths(inputs, outputs):
+    if _new_outputs_alias(*outputs):
+        raise ValueError(
+            "report output conflicts on a case-insensitive filesystem: "
+            f"Markdown {outputs[0]!r} and HTML {outputs[1]!r}"
+        )
+    used = {_report_path_key(path) for path in inputs if path}
+    for output in filter(None, outputs):
+        key = _report_path_key(output)
+        if key in used:
+            raise ValueError(f"report output conflicts with an input or another output: {output}")
+        used.add(key)
+
+
 def generate_report(raw_ops_path: str, config_path: str, output_path: str = None,
                     depth: int = 3, html: bool = False, html_output: str = None,
                     theme: str = 'vscode-dark', kernel_display_fields: list = None,
                     validation_report: str = None, allow_warnings: bool = False) -> str:
     raw_ops_file = validate_file_exists(raw_ops_path)
     config_file = validate_file_exists(config_path)
+
+    html_path = None
+    if html:
+        if html_output:
+            html_path = html_output
+        elif output_path:
+            html_path = str(Path(output_path).with_suffix('.html'))
+        else:
+            html_path = 'report.html'
+    _check_report_paths((raw_ops_file, config_file, validation_report), (output_path, html_path))
 
     raw_ops = load_json(raw_ops_file)
     config = load_json(config_file)
@@ -3662,12 +3709,6 @@ def generate_report(raw_ops_path: str, config_path: str, output_path: str = None
                                             raw_ops_path, config_path, theme,
                                             kernel_display_fields=kernel_display_fields,
                                             gate_banner=gate_banner)
-        if html_output:
-            html_path = html_output
-        elif output_path:
-            html_path = str(Path(output_path).with_suffix('.html'))
-        else:
-            html_path = 'report.html'
         with open(html_path, 'w', encoding='utf-8') as f:
             f.write(html_content)
         print(f"HTML report generated: {html_path}")
