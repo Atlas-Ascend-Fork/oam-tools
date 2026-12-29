@@ -3,8 +3,8 @@
 当用户需要定位应用程序或上层框架程序的性能瓶颈时，可通过特定接口，记录应用程序执行期间特定事件发生的时间跨度，写入性能数据文件。
 
 <!-- npu="960,950,A3,910b,910,310p,310b" id1 -->
-- 通用场景：推荐使用[mstx API](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/menu_Pytorch_API.md)（也可选[msproftx API](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/latest/API/runtimeapi/docs/zh/api_ref/19-02_msproftx_extension_apis.md)）。
-- PyTorch场景：使用[TorchNPU Profiler API](https://gitcode.com/Ascend/pytorch/blob/master/docs/zh/developer_notes/ascend_pytorch_profiler_user_guide.md)。
+- 通用场景：推荐使用[mstx API](https://gitcode.com/Ascend/mstx/blob/master/docs/zh/api_reference/README.md)（也可选[msproftx API](https://gitcode.com/cann/runtime/blob/master/docs/zh/api_ref/19-02_msproftx_extension_apis.md)）。
+- PyTorch场景：使用[torch_npu.npu.mstx API](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu_list.md)。
 
 <!-- end id1 -->
 

@@ -91,6 +91,10 @@ aclprofFinalize();
 //......
 ```
 
+<!-- npu="960,950,A3,910b,910,310p,310b,IPV350" id7 -->
+完整调用示例请参考[采集并落盘性能数据](https://gitcode.com/cann/runtime/blob/master/example/5_performance/profiling/0_create_config/README.md)。
+<!-- end id7 -->
+
 ## 使用msproftx扩展接口采集并落盘性能数据
 
 为了获取用户和上层框架程序的性能数据，在Profiling开启msproftx功能之前，需要在程序内调用msproftx相关接口来对用户程序进行打点以输出对应的性能数据。
@@ -298,6 +302,10 @@ aclprofFinalize();
 > [!NOTE]说明
 >msproftx扩展接口在main函数内调用。
 
+<!-- npu="960,950,A3,910b,910,310p,310b,IPV350" id8 -->
+完整调用示例请参考[使用msproftx扩展接口采集并落盘性能数据](https://gitcode.com/cann/runtime/blob/master/example/5_performance/profiling/1_msproftx/README.md)。
+
+<!-- end id8 -->
 ## 订阅算子信息
 
 通过调用消息订阅接口实现将采集到的Profiling数据解析后写入管道，由用户读入内存，再由用户调用API获取性能数据。当前支持获取网络模型中算子的性能数据，包括算子名称、算子类型名称、算子执行时间等。
@@ -316,6 +324,10 @@ aclprofFinalize();
 
 > [!NOTE]说明
 >接口详细说明，请参见《[Runtime运行时API](https://gitcode.com/cann/runtime/blob/master/docs/zh/api_ref/README.md)》。
+
+<!-- npu="960,950,A3,910b,910,310p,310b,IPV350" id9 -->
+完整调用示例请参考[订阅算子信息](https://gitcode.com/cann/runtime/blob/master/example/5_performance/profiling/2_subscribe_model/README.md)。
+<!-- end id9 -->
 
 ## 采集数据说明
 

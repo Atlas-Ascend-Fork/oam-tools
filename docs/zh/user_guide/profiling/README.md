@@ -27,7 +27,6 @@
   - [安装perf、iotop、ltrace工具](./appendices/install_perf_iotop_ltrace.md)<!-- end id6 -->
   <!-- npu="960,950,A3,910b,910,310p,310b" id7 -->
   - [配置用户权限](./appendices/config_user_permission.md)<!-- end id7 -->
-  - [mstx API使用示例](./appendices/mstxapi_usage_example.md)
   <!-- npu="960,950,A3,910b,910" id8 -->
   - [Profiling options参数解释](./appendices/profiling_options_parameter.md)<!-- end id8 -->
 <!-- @ref: oam-tools/res/docs/zh/profiling/index_res.md#id00002 -->
