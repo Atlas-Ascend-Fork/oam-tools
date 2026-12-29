@@ -823,7 +823,8 @@ bool HcclTest::IsNewGenSoc()
         return false;
     }
     std::string socVersion(socName);
-    if (socVersion.find("Ascend950") != std::string::npos || socVersion.find("Ascend960") != std::string::npos) {
+    if (socVersion.find("Ascend950") != std::string::npos || socVersion.find("Ascend960") != std::string::npos
+        || socVersion.find("Ascend350") != std::string::npos) {
         return true;
     }
     return false;
