@@ -718,8 +718,11 @@ class DumpDataParser:
         self.dump_path = os.path.abspath(self.dump_path)
         dump_file_dir, dump_file_name = os.path.split(self.dump_path)
         file_base_name = os.path.splitext(dump_file_name)[0]
+        # dtype 名称存在前缀关系（如 hifloat4 是 hifloat4_scale 的前缀），
+        # 按最长优先匹配，避免短前缀抢先命中导致原 dtype 判断错误。
+        dtype_order = sorted(ConstManager.VALID_DTYPES, key=len, reverse=True)
         original_dtype = None
-        for dtype in ConstManager.VALID_DTYPES:
+        for dtype in dtype_order:
             if f".{dtype}" in file_base_name:
                 original_dtype = dtype
                 break
@@ -734,9 +737,11 @@ class DumpDataParser:
         output_dir = self.output_path or dump_file_dir
         os.makedirs(output_dir, exist_ok=True)
 
-        for dtype in ConstManager.VALID_DTYPES:
+        # 只剥离命中的那一个 dtype（最长优先），且只剥离一次，避免残留多余后缀。
+        for dtype in dtype_order:
             if f".{dtype}" in file_base_name:
-                file_base_name = file_base_name.replace(f".{dtype}", "")
+                file_base_name = file_base_name.replace(f".{dtype}", "", 1)
+                break
         npy_file_name = f"{file_base_name}.{self.dest_dtype}.npy"
         npy_file_path = os.path.join(output_dir, npy_file_name)
 
