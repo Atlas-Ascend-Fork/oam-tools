@@ -346,30 +346,48 @@ def collect_all_op_indices(config):
     return out
 
 
-def collect_kernels_with_shape(config):
-    """返回 {(path, op_index): (kernel_name, has_shape_semantic)}"""
-    out = {}
-
-    def walk(node, path):
-        if not isinstance(node, dict):
-            return
-        for ks in node.get('kernels', []) or []:
+def _walk_kernels_with_shape(node, path, out):
+    if not isinstance(node, dict):
+        return
+    kernels = node.get('kernels')
+    if isinstance(kernels, list):
+        for ks in kernels:
+            if not isinstance(ks, dict):
+                continue
             kn = ks.get('name', '') or ''
             kn = kn.split('/')[-1] if '/' in kn else kn
             idx = ks.get('index')
             if idx is not None:
                 out[(path, idx)] = (kn, bool(ks.get('shape_semantic')))
-        for child in node.get('children', []) or []:
-            walk(child, f'{path}/{child.get("name", "?")}')
+    children = node.get('children')
+    if isinstance(children, list):
+        for child in children:
+            if isinstance(child, dict):
+                _walk_kernels_with_shape(
+                    child, f'{path}/{child.get("name", "?")}', out)
 
-    for sname, s in (config.get('stages') or {}).items():
-        walk(s, f'stages/{sname}')
-    for ltype, ls in (config.get('layer_structure') or {}).items():
-        walk(ls, f'layer_structure/{ltype}')
-    for i, aux in enumerate(config.get('runtime_auxiliary') or []):
-        walk(aux, f'runtime_auxiliary[{i}]')
+
+def collect_kernels_with_shape(config):
+    """返回 {(path, op_index): (kernel_name, has_shape_semantic)}"""
+    out = {}
+    bc = _load_breakdown_common()
+    stages = config.get('stages')
+    if isinstance(stages, dict):
+        for sname, s in stages.items():
+            _walk_kernels_with_shape(s, f'stages/{sname}', out)
+    if bc.detect_schema_version(config) == 2:
+        for ltype, ls in _v2_structures(config).items():
+            _walk_kernels_with_shape(ls, f'structures/{ltype}', out)
+    else:
+        layer_structure = config.get('layer_structure')
+        if isinstance(layer_structure, dict):
+            for ltype, ls in layer_structure.items():
+                _walk_kernels_with_shape(ls, f'layer_structure/{ltype}', out)
+    runtime_aux = config.get('runtime_auxiliary')
+    if isinstance(runtime_aux, list):
+        for i, aux in enumerate(runtime_aux):
+            _walk_kernels_with_shape(aux, f'runtime_auxiliary[{i}]', out)
     return out
-
 
 def check_regression(baseline, new, l5_threshold=0.95, l6_threshold=0.90, mode='A'):
     findings = []

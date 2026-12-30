@@ -697,3 +697,40 @@ def test_v2_architecture_fact_change_fails_l2(
     assert findings["L2"]["pass"] is False
     assert findings["L2"]["detail"]["new"][detail_key] == expected
     assert all(item["pass"] for key, item in findings.items() if key != "L2")
+
+
+def test_v2_structure_missing_shape_semantic_fails_l8(tmp_path, config):
+    updated = deepcopy(config)
+    updated["structures"]["SynDecoderLayer_dense"]["children"][2]["kernels"] = [
+        {"index": 8, "name": "MatMul", "semantic": "dense mlp projection"}
+    ]
+    result, data = _run(tmp_path, config, updated)
+    findings = _findings(data)
+    assert result.returncode == 0
+    assert data["soft_fails"] == 1
+    assert findings["L8"]["pass"] is False
+    assert findings["L8"]["missing_count"] == 1
+    assert findings["L8"]["missing_examples"] == [
+        ["structures/SynDecoderLayer_dense/dense_mlp", 8, "MatMul"]
+    ]
+
+    strict, strict_data = _run(tmp_path, config, updated, "--strict-soft")
+    assert strict.returncode == 1
+    assert strict_data["hard_fails"] == 1
+
+
+def test_v2_structure_present_shape_semantic_passes_l8(tmp_path, config):
+    updated = deepcopy(config)
+    updated["structures"]["SynDecoderLayer_dense"]["children"][2]["kernels"] = [
+        {
+            "index": 8,
+            "name": "MatMul",
+            "semantic": "dense mlp projection",
+            "shape_semantic": "[1, 4096] x [4096, 4096]",
+        }
+    ]
+    result, data = _run(tmp_path, config, updated, "--strict-soft")
+    findings = _findings(data)
+    assert result.returncode == 0
+    assert findings["L8"]["pass"] is True
+    assert findings["L8"]["missing_count"] == 0
