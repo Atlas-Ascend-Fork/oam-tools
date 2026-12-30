@@ -12,7 +12,7 @@ asys collect --task_dir=path1 --tar="True" --output=path2
 
 ## 参数说明
 
-- **task\_dir**：可选参数，用于指定收集算子编译文件（包括.o、.json等文件）和dump文件（包括GE dump图、TF Adapter dump图、exception dump等文件）的目录。如果没有指定task\_dir参数或从task\_dir参数指定的目录下没有收集到，则asys工具会从环境上自动收集。
+- **task\_dir**：可选参数，用于指定收集算子编译文件（包括.o、.json等文件）和dump文件（包括GE dump图、TF Adapter dump图、exception dump等文件）的目录。若未指定task\_dir参数，或未能从task\_dir参数指定的目录下收集到相关文件，则asys工具会自动从当前环境中收集。
 
     自动收集会受环境变量影响，因此执行asys命令收集时，环境变量值需与业务运行时的值保持一致，否则可能收集到的信息不准确。涉及的环境变量如下：ASCEND\_PROCESS\_LOG\_PATH、NPU\_COLLECT\_PATH、DUMP\_GRAPH\_PATH、ASCEND\_WORK\_PATH、ASCEND\_CACHE\_PATH、ASCEND\_CUSTOM\_OPP\_PATH，各环境变量的详细说明及约束，请参见[《环境变量参考》](https://hiascend.com/document/redirect/CannCommunityEnvRef)。
 

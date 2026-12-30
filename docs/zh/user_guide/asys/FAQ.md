@@ -4,7 +4,7 @@
 
 - **问题现象**
 
-  先使用ctrl+z中止业务复跑task，接着再次拉起业务复跑task，屏显日志显示业务复跑task错误，如下所示。
+  先使用Ctrl+Z中止业务复跑task，接着再次拉起业务复跑task，屏显日志显示业务复跑task错误，如下所示。
 
   ```bash
   [INFO]: launch task start, running:
@@ -20,7 +20,7 @@
 
 - **可能原因**
 
-  执行ctrl+z操作等导致任务异常终止，但还存在任务进程残留（且仍在进行重定向写文件等操作），与后面新启动的asys复跑任务相互冲突，导致复跑异常。
+  执行Ctrl+Z操作等导致任务异常终止，但还存在任务进程残留（且仍在进行重定向写文件等操作），与后面新启动的asys复跑任务相互冲突，导致复跑异常。
 
 - **处理方法**
 
@@ -30,7 +30,7 @@
 
 - **问题现象**
 
-    使用asys工具导出实时堆栈时，存在部分场景下导出超时报错，报错如下：
+    使用asys工具导出实时堆栈时，部分场景下会出现导出超时报错，报错信息如下：
 
     ```bash
     [ASYS] [ERROR]: Generating the stackcore bin file timeout. For details, see the related description in the document.
@@ -51,4 +51,4 @@
 
     4. 实时堆栈导出功能异常。
 
-        这时，可在plog日志（默认路径为$HOME/ascend/log/run|debug/plog/plog-_pid_\_\*.log）中搜**ERROR**关键字，查看具体报错信息，联系技术支持。单击[Link](https://www.hiascend.com/support)联系技术支持。
+        这时，可在plog日志（默认路径为$HOME/ascend/log/run|debug/plog/plog-_pid_\_\*.log）中搜索**ERROR**关键字，查看具体报错信息；如需帮助，请单击[Link](https://www.hiascend.com/support)反馈问题。

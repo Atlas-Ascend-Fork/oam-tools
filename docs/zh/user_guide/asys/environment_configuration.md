@@ -25,9 +25,9 @@ asys config -d=deviceId --restore --stress_detect
 ## 参数说明
 
 - **d**：可选参数，指定待操作的deviceId，不设置该参数，默认获取或恢复device 0的配置。
-- **get**：获取指定配置。
-- **restore**：恢复指定配置。
-- **stress\_detect**：表示压测相关配置。get和stress\_detect配合使用，用于获取压测相关配置；restore和stress\_detect配合使用，用于恢复压测相关配置。
+- **get**：获取指定配置，必须选择get参数或restore参数中的一个，两者不能同时存在。
+- **restore**：恢复指定配置，与get参数互斥。
+- **stress\_detect**：必选参数，表示压测相关配置。get和stress\_detect配合使用，用于获取压测相关配置；restore和stress\_detect配合使用，用于恢复压测相关配置。
 
 ## 使用示例和输出说明
 
@@ -45,5 +45,5 @@ asys config -d=0 --get --stress_detect
 
 # 恢复压测配置
 asys config -d=0 --restore --stress_detect
-[ASYS] [INFO]: Configuration successfully restore, on device 0.
+[ASYS] [INFO]: Configuration restored successfully on device 0.
 ```

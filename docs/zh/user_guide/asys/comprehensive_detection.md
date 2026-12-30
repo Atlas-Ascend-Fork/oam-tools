@@ -64,7 +64,7 @@ asys diagnose -r=aicore_stl_detect -d=deviceId --output=path
         - 不指定device但device只有一个时，仅显示这个device的状态。
         - 显示所有device的检测结果时，若所有device的检测结果状态一致，直接显示汇总标签（如 Pass - All、Warn - All 或 Fail - All）。
         - 若存在device状态不一致的情况，则依次列出每个device的具体状态，例如在4个device场景下显示为 Pass, Warn, Warn, Fail。
-        - **若检测结果为Fail**，表示检测出硬件故障，需联系技术支持。
+        - **若检测结果为Fail**，表示检测出硬件故障，请单击[Link](https://www.hiascend.com/support)反馈问题。
         - **若检测结果为Warn**，表示检测过程中任务调度出现问题。可查看Host侧plog日志（默认路径为$HOME/ascend/log/run|debug/plog/plog-_pid_\_\*.log）中的详细信息定位问题，可先根据关键字“\[ERROR\] AML”筛选日志信息。
         - **若检测结果为Pass**，表示检测成功。
 
@@ -78,12 +78,12 @@ asys diagnose -r=aicore_stl_detect -d=deviceId --output=path
         - 不指定device但device只有一个时，仅显示这个device的状态。
         - 显示所有device的检测结果时，若所有device的检测结果状态一致，直接显示汇总标签（如 Pass - All、Warn - All 或 Fail - All）。
         - 若存在device状态不一致的情况，则依次列出每个device的具体状态，例如在4个device场景下显示为 Pass, Warn, Warn, Fail。
-        - **若检测结果为Fail**，表示检测出硬件故障，需联系技术支持。
+        - **若检测结果为Fail**，表示检测出硬件故障，请单击[Link](https://www.hiascend.com/support)反馈问题。
         - **若检测结果为Warn**，表示检测过程中任务调度出现问题，可能是硬件故障或软件问题。可查看Host侧plog日志（默认路径为$HOME/ascend/log/run|debug/plog/plog-_pid_\_\*.log）中的详细信息定位问题，可先根据关键字“\[ERROR\] AML”筛选日志信息。
         - **若检测结果为Pass**，表示检测成功。
 
 - **d**：可选参数，指定待检测的deviceId，不设置该参数，默认显示所有device的检测结果。
-- **timeout**：可选参数，指定硬件检测时间，单位秒。不传默认检测600秒。仅HBM检测、CPU检测时生效，HBM检测时取值范围：\[0, 604800\]，设置为0时表示仅执行一轮HBM检测；CPU检测时取值范围：\[1, 604800\]。
+- **timeout**：可选参数，指定硬件检测时间，单位秒。未指定时默认检测600秒。仅HBM检测、CPU检测时生效，HBM检测时取值范围：\[0, 604800\]，设置为0时表示仅执行一轮HBM检测；CPU检测时取值范围：\[1, 604800\]。
 - **output**：可选参数，其值作为检测结果文件diagnose\_result\_\{time\_stamp\}.txt的保存目录。命令行中不带output参数时，输出结果不落盘仅在终端屏幕显示；若output指定值为空、无效字符串、或指定路径目录无写权限、或创建目录失败，则asys工具退出执行并报错。
 
 ## 使用示例和输出说明
