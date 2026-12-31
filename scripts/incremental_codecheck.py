@@ -51,15 +51,16 @@ def staged_added_lines(path):
     # G.EDV.05：用绝对路径调外部程序，git 不在 PATH 时直接报错而非静默退化。
     git_bin = shutil.which("git")
     if not git_bin:
-        logger.error("git not found in PATH")
-        return set()
-    out = subprocess.run(
+        raise RuntimeError("git not found in PATH")
+    result = subprocess.run(
         [git_bin, "diff", "--cached", "--unified=0", "--", path],
         capture_output=True, text=True, check=False,
-    ).stdout
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"git diff failed for {path}: {result.stderr.strip()}")
     added = set()
     new_ln = 0
-    for line in out.splitlines():
+    for line in result.stdout.splitlines():
         if line.startswith("@@"):
             # 形如 @@ -a,b +c,d @@
             seg = line.split("+", 1)[1].split("@@", 1)[0].strip()
@@ -145,10 +146,15 @@ def main(argv):
         return 0
     hits = []
     for path in files:
-        added = staged_added_lines(path)
-        if not added:
-            continue
-        for lineno, text in ruff_msgs(path):
+        try:
+            added = staged_added_lines(path)
+            if not added:
+                continue
+            messages = ruff_msgs(path)
+        except RuntimeError as error:
+            logger.error("check staged lines failed for %s: %s", path, error)
+            return 1
+        for lineno, text in messages:
             if lineno in added:
                 hits.append(f"{path}:{lineno}: {text}")
     if hits:
