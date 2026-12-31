@@ -33,6 +33,7 @@
 （重复代码 R0801 为跨文件块级，ruff 不查；其余华为专有规则若 ruff 无对应，
 仍以云端结果为准。新增可查规则时，往 RULES 里追加即可。）
 """
+import json
 import logging
 import shutil
 import subprocess
@@ -74,6 +75,13 @@ def staged_added_lines(path):
     return added
 
 
+def _ruff_report_error(message, path, proc):
+    return RuntimeError(
+        f"{message} for {path} (exit={proc.returncode}), "
+        f"stderr={proc.stderr.strip()[:64]!r}, stdout={proc.stdout[:64]!r}"
+    )
+
+
 def ruff_msgs(path):
     """跑 ruff，返回 [(lineno, text)]，只含 RULES 选中的规则。
 
@@ -87,29 +95,47 @@ def ruff_msgs(path):
             "--preview",
             f"--select={RULES}",
             f"--line-length={MAX_LINE}",
-            "--output-format=concise",
+            "--output-format=json",
             "--no-cache",
             path,
         ],
         capture_output=True, text=True, check=False,
     )
-    # ruff 退出码：0=无诊断、1=有诊断（均为正常结果）；>=2 表示工具/配置错误
-    # （如非法规则、参数错误）。但 `python -m ruff` 在 ruff 模块缺失/启动失败时也
-    # 可能返回 1（stderr 有错、stdout 为空），若按"有诊断"解析空 stdout 会静默放行。
-    # 故：>=2 直接判工具错误；==1 时再以 "stdout 为空且 stderr 非空" 兜底判启动失败。
-    tool_error = proc.returncode >= 2 or (
-        proc.returncode == 1 and not proc.stdout.strip() and proc.stderr.strip()
-    )
+    # 退出码 1 应伴随诊断。模块缺失或启动失败也可能返回 1，此时 stdout 为空。
+    stdout = proc.stdout.strip()
+    tool_error = proc.returncode not in (0, 1) or (proc.returncode == 1 and not stdout)
     if tool_error:
         raise RuntimeError(
             f"ruff 执行失败 (exit={proc.returncode})，本地增量门禁不可靠：\n{proc.stderr.strip()}"
         )
+    if not stdout:
+        return []
+    # Only ignore warning lines outside the report. Brackets can also occur in warnings.
+    lines = stdout.split("\n")
+    while lines and lines[0].lstrip().lower().startswith(("warning:", "warn:")):
+        lines.pop(0)
+    while lines and lines[-1].lstrip().lower().startswith(("warning:", "warn:")):
+        lines.pop()
+    try:
+        diagnostics = json.loads("\n".join(lines))
+    except json.JSONDecodeError as error:
+        raise _ruff_report_error("Failed to parse Ruff JSON diagnostics", path, proc) from error
+    if not isinstance(diagnostics, list) or (proc.returncode == 1 and not diagnostics):
+        raise _ruff_report_error("Invalid Ruff diagnostics", path, proc)
+
     msgs = []
-    for line in proc.stdout.splitlines():
-        # concise 格式：path:line:col: CODE message
-        parts = line.split(":", 3)
-        if len(parts) == 4 and parts[1].isdigit():
-            msgs.append((int(parts[1]), parts[3].strip()))
+    for diagnostic in diagnostics:
+        if not isinstance(diagnostic, dict):
+            raise _ruff_report_error("Invalid Ruff diagnostic", path, proc)
+        location = diagnostic.get("location")
+        lineno = location.get("row") if isinstance(location, dict) else None
+        if not isinstance(lineno, int) or isinstance(lineno, bool) or lineno < 1:
+            raise _ruff_report_error("Invalid Ruff diagnostic location", path, proc)
+        message = diagnostic.get("message")
+        if not isinstance(message, str):
+            raise _ruff_report_error("Invalid Ruff diagnostic message", path, proc)
+        rule_code = diagnostic.get("code") or "invalid-syntax"
+        msgs.append((lineno, f"{rule_code} {message}"))
     return msgs
 
 
